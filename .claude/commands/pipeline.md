@@ -137,6 +137,10 @@ Antes de escribir el guion, desplegar SIEMPRE esta lista numerada y esperar que 
 2. Arco "La Mujer Que Controló la Versión" — 8 beats, imagen icónica → poder real (27,000–30,000 chars)
 3. Arco "Porque Vive Así" — por qué un famoso eligió esta vida (9 bloques, 24,500–25,500 chars)
 4. Arco "Detrás de Cámaras" — secretos del elenco de una producción icónica (series/, 20,000–22,000 chars)
+5. Arco Tragedia — crisis médica (ACV / hospitalización de emergencia) — testigo central, 9 bloques (24,500–25,500 chars)
+6. Arco Traición — drama doméstico conyugal, ficción genérica, 13 bloques (24,500–25,500 chars)
+7. Arco Legado — épica biográfica de ícono cultural: origen doloroso → ascenso heroico → caídas + traición económica → redención → crepúsculo digno (7 fases, 24,500–25,500 chars)
+8. Arco Última Hora — investigación serial episódica: allanamiento / arresto / dinero oculto / funeral / drama judicial — 9 bloques, hook in medias res, tono documental + telenovela (30,000–40,000 chars)
 
 Escribe el número y avanzo:
 ```
@@ -145,6 +149,10 @@ Escribe el número y avanzo:
 - **Arco 2** → leer `riqueza/arco_narrativo_2.md` y seguir su estructura
 - **Arco 3** → leer `riqueza/arco_narrativo_pva.md` y seguir su estructura
 - **Arco 4** → leer `series/arco_narrativo_3.md` y seguir su estructura — carpeta `series/<produccion>/`, script `generar_timeline_arco3.py`
+- **Arco 5** → leer memory `project_arco_tragedia.md` y seguir su estructura — script `generar_timeline_tragedia.py`, triggers SOLO crisis médica (hospital, ambulancia, UCI, rehabilitación), NUNCA riqueza/lujo
+- **Arco 6** → leer memory `project_arco_traicion.md` y seguir su estructura — script `generar_timeline_traicion.py`, triggers domésticos (home_exterior, living_room, bedroom, kitchen, car_interior, etc.), ⛔ NUNCA triggers médicos, ⛔ NUNCA rostros
+- **Arco 7** → leer memory `project_arco_legado.md` y seguir su estructura — script `generar_timeline_legado.py`, carpeta `riqueza/<personaje>/`, ⛔ NO correr validar_arco.py, ⛔ NO usar título «Así es/fue la lujosa vida»
+- **Arco 8** → seguir la estructura de 9 bloques descrita en la sección **"Arco 8 — Última Hora"** más abajo — script `generar_timeline_ultimahora.py`, carpeta `riqueza/<personaje>/` o `noticias/<personaje>/`, ⛔ NO correr validar_arco.py, ⛔ NO usar título «Así es/fue la lujosa vida»
 
 **Solo cuando el usuario responda con un número → leer el archivo del arco elegido y continuar.**
 No proponer arco por defecto ni continuar sin respuesta.
@@ -170,6 +178,35 @@ No proponer arco por defecto ni continuar sin respuesta.
 - Buscar en internet datos reales del personaje antes de escribir
 - Guardar en `<nicho>/<personaje>/<personaje>.txt`
 
+### ⛔ CONFIRMACIÓN OBLIGATORIA ANTES DE ESCRIBIR — ARCO 3
+
+**ANTES de abrir el archivo del guion**, investigar al personaje y mostrar esta ficha de una sola vez. Esperar "sí" antes de escribir una sola palabra del guion:
+
+```
+📋 FICHA PVA — <Personaje>
+
+Subtipo: <A/B/C/D/E> — <nombre del subtipo>
+Contraste central: <una sola frase — qué tenía vs cómo vive hoy>
+Eje del guion: <qué responde el video — la pregunta "¿por qué vive así?">
+Dato gancho (B1): <el hecho concreto más sorprendente para abrir>
+
+¿Arranco con este ángulo?
+```
+
+Ejemplo real:
+```
+📋 FICHA PVA — Catherine Siachoque
+
+Subtipo: E — Vida inesperada
+Contraste central: tuvo todo en Telemundo durante 20 años, podría tener un emporio, y en cambio vive en Miami sin hijos, casi invisible, con el mismo hombre desde hace 28 años
+Eje del guion: ¿por qué alguien con esa fama eligió desaparecer y vivir así?
+Dato gancho (B1): Miami, una actriz que llenó pantallas en 60 países, hoy sin Instagram activo, sin marca, sin hijos, sin el lujo que el público esperaría
+
+¿Arranco con este ángulo?
+```
+
+**Solo cuando el usuario diga "sí" o "adelante" → empezar a escribir.**
+
 **Si el usuario eligió Arco 4 ("Detrás de Cámaras"):**
 - ⛔ NO usar el título "Así es/fue la lujosa vida de X" — usar formato del arco (ver `series/arco_narrativo_3.md`)
 - ⛔ NO correr `validador_guion.py` — saltarlo completamente
@@ -180,8 +217,232 @@ No proponer arco por defecto ni continuar sin respuesta.
 - Buscar en internet datos reales de la producción antes de escribir
 - Guardar en `series/<produccion>/<produccion>.txt`
 
+**Si el usuario eligió Arco 5 (Tragedia — Crisis Médica):**
+- ⛔ NO usar el título "Así es/fue la lujosa vida de X" — Arco 5 tiene formato propio
+- ⛔ NO correr `validador_guion.py` — saltarlo completamente
+- ⛔ NO usar `generar_timeline_riqueza.py` — usar SIEMPRE `generar_timeline_tragedia.py`
+- Longitud: 24,500–25,500 chars — medir con `wc -m`
+- Leer memory `project_arco_tragedia.md` ANTES de escribir una línea
+- Elegir UN testigo central (familiar/pareja) antes de comenzar — lleva toda la narrativa
+- 9 bloques obligatorios: B1 Hook → B2 Mañana normal → B3 Síntomas → B4 Dos pistas paralelas → B5 Sala de espera + comunicado público → B6 Primer movimiento → B7 Rehabilitación → B8 Pronóstico honesto → B9 Alta + promesa cumplida
+- Script de timeline: `generar_timeline_tragedia.py <nicho>/<personaje>/`
+- Triggers SOLO: hospital, ambulance, icu, waiting_room, medical_equipment, past_scene, rehabilitation, exit_hospital — NUNCA mansiones, Ferrari, lujo
+- Correr `validar_arco.py` ANTES del TTS
+- Buscar en internet la crisis médica real del personaje antes de escribir
+- Guardar en `<nicho>/<personaje>/<personaje>.txt`
+
+**Si el usuario eligió Arco 6 (Traición — Drama Doméstico):**
+- ⛔ NO usar el título "Así es/fue la lujosa vida de X" — el Arco 6 tiene su propio formato de título
+- ⛔ NO correr `validador_guion.py` — saltarlo completamente
+- ⛔ NO usar `generar_timeline_riqueza.py` ni `generar_timeline_tragedia.py` — usar SIEMPRE `generar_timeline_traicion.py`
+- ⛔ NUNCA triggers médicos (hospital, ambulance, ICU) — pertenecen al Arco 5
+- ⛔ NUNCA primer plano de rostros en las fotos IA — figuras a lo lejos, siluetas o de espaldas SÍ están permitidas
+- ⛔ NUNCA framing de "breaking news" — Arco 6 SIEMPRE en pasado ("aquella mañana", "fue entonces cuando")
+- El personaje PUEDE ser real — buscar datos reales antes de escribir
+- Si falleció → narrar en pasado con respeto adicional (igual que Framing B del Arco 5)
+- Longitud: 24,500–25,500 chars — `wc -m` (13 bloques × ~1,885 chars)
+- Leer memory `project_arco_traicion.md` ANTES de escribir una línea
+
+**⛔ OBLIGATORIO ANTES DE ESCRIBIR EL GUION — confirmar con el usuario:**
+
+Presentar SIEMPRE esta confirmación y esperar respuesta antes de escribir una sola línea:
+
+```
+Arco 6 detectado. Antes de empezar necesito confirmar dos cosas:
+
+1. VARIANTE:
+   A — Protagonista masculino traicionado (título descriptivo)
+   B — Protagonista femenina traicionada (título = frase que ella dijo)
+   ¿Cuál usamos?
+
+2. TÍTULO — propongo estas opciones según la variante elegida:
+   [listar 3 opciones concretas basadas en los datos del personaje]
+   ¿Cuál te gusta o quieres ajustar?
+```
+
+Solo cuando el usuario confirme variante Y título → empezar el guion.
+
+**Variante A — Protagonista masculino traicionado:**
+- Voz narrativa centrada en él
+- Antagonista: mujer joven ~28 años, empleada/asistente/chófer
+- Título: descriptivo — *"Lo que [nombre] nunca imaginó encontrar en su propia casa"*
+
+**Variante B — Protagonista femenina traicionada:**
+- Voz narrativa más introspectiva — centrada en la experiencia emocional de ella
+- Antagonista: puede ser hombre O mujer — NO asumir; verificar los datos reales del caso
+- Título: **frase dicha por ella entre comillas + contexto**
+  - Formato: `"[frase impactante]", [nombre] [verbo] [contexto breve]`
+  - Ej: *"¡Ya no lo soporto!", confesó Catherine Fulop, revelando una impactante verdad sobre su marido*
+  - Ej: *¡Es hora de decir la verdad! [Nombre] admite que vivir con él fue una pesadilla*
+- B12: incluir escena con amiga confidente — "¿Qué necesitas ahora?" / "Necesito recordar quién soy"
+- B13 cierre: frase viral de reconstrucción — *"El amor no debe doler más de lo que sana"*
+
+**13 bloques:** B1 Hook → B2 El matrimonio → B3 El tercero → B4 Vida normal → B5 Primera señal → B6 Pistas (3–4) → B7 Confirmación → B8 Evidencia → B9 Confrontación → B10 Cronología completa → B11 Perspectiva del traidor → B12 Separación → B13 Resolución digna
+- Script: `generar_timeline_traicion.py <nicho>/<personaje>/`
+- Guardar en `<nicho>/<personaje>/<personaje>.txt`
+
+**Si el usuario eligió Arco 7 (Legado — Épica Biográfica):**
+- ⛔ NO usar el título "Así es/fue la lujosa vida de X" — Arco 7 tiene su propio formato
+- ⛔ NO correr `validador_guion.py` ni `validar_arco.py` — saltarlos completamente
+- ⛔ NO usar `generar_timeline_riqueza.py` — usar SIEMPRE `generar_timeline_legado.py`
+- ⛔ NO abrir con el pasado glorioso — el hook SIEMPRE abre en la crisis del PRESENTE
+- Longitud: 24,500–25,500 chars — `wc -m` (7 fases; F4 y F7 las más largas ~4,500 chars)
+- Leer memory `project_arco_legado.md` ANTES de escribir una línea
+- Buscar en internet antes de escribir: edad actual, tragedias personales verificadas, fracasos y redempciones, estado económico/de salud actual
+- Verificar si el personaje está vivo o falleció (ajusta tono pero no estructura)
+- 7 fases obligatorias:
+  - F1 Hook: presente + edad + situación límite + dato concreto + secreto prometido + pregunta retórica + mini-CTA
+  - F2 Origen: fecha + lugar adverso + defecto físico/social + trauma + primer milagro + apuesta suicida
+  - F3 Ascenso: noches en la calle → primer gran papel → sufrimiento físico en rodaje → datos numéricos del éxito
+  - F4 Caída: traición económica (cifra exacta) + 2 pérdidas de seres queridos (descripción física) + fracaso humillante + papel rechazado
+  - F5 Redención: alguien inesperado creyó + dolor personal = arte + validación formal
+  - F6 Hoy: cuerpo como mapa de sacrificio + gestos de despedida + cierra loop del hook
+  - F7 Cierre + CTA triple: tesis filosófica + comunidad + suscripción + preguntas comentarios + palabra clave (2 palabras emocionales) + like
+- Script de timeline: `generar_timeline_legado.py riqueza/<personaje>/`
+- Triggers del timeline: poverty, place, cinema, concert, hospital, illness, press, document, money, interior, accident, romance, funeral
+- Carpeta: `riqueza/<personaje>/` (misma estructura que Arco 1)
+- Guardar en `riqueza/<personaje>/<personaje>.txt`
+- Título formato: «A sus [X] años, [Nombre] [acción presente límite]: [lo que nadie imaginaba]» — CAPS en VERDAD/REAL/NUNCA/NADIE/SECRETO/SILENCIO
+
+---
+
+**Si el usuario eligió Arco 8 (Última Hora — Investigación Serial):**
+- ⛔ NO usar el título "Así es/fue la lujosa vida de X" — Arco 8 tiene su propio formato de título
+- ⛔ NO correr `validar_arco.py` ni `validador_guion.py` — saltarlos completamente
+- ⛔ NO usar `generar_timeline_riqueza.py` — usar SIEMPRE `generar_timeline_ultimahora.py`
+- ⛔ NUNCA triggers de lujo (mansión, Ferrari, lujo, joyas) — pertenecen al Arco 1
+- ⛔ NUNCA triggers médicos (hospital, ambulance, ICU) del Arco 5 en este arco
+- Longitud: 30,000–40,000 chars — `wc -m` (9 bloques × ~3,500–4,500 chars promedio)
+- Buscar en internet antes de escribir: datos del caso, fechas, montos, nombres involucrados
+- Carpeta: `riqueza/<personaje>/` o `noticias/<personaje>/` según el canal
+- Guardar en `<nicho>/<personaje>/<personaje>.txt`
+- Script de timeline: `generar_timeline_ultimahora.py <nicho>/<personaje>/`
+
+**9 bloques obligatorios del Arco 8:**
+- **B1 GANCHO IN MEDIAS RES** (~3,500 chars): Arranca en el momento de mayor tensión dramática sin introducción. Opciones: puerta rompiéndose / cateo, féretro llegando al pueblo, detención en la calle, revelación explosiva. Primera frase impacta ANTES de que el espectador sepa nada. Nunca empezar con "Hoy te voy a contar".
+- **B2 ESCALADA DE STAKES** (~2,500 chars): "Lo que encontraron dentro cambia todo lo que creías saber." Promete una revelación al final sin revelar aún nada. Sube la apuesta. Puede incluir cifras concretas (3,000 millones, 5 años, 1,400 operaciones) para anclar credibilidad.
+- **B3 CTA INTEGRADO** (~800 chars): Breve, anclado en la promesa investigativa: *"si te gusta que los casos se investiguen con este nivel de detalle, suscríbete"*. No suena a publicidad, suena a contrato con el espectador.
+- **B4 CONTEXTO / QUIÉN ES** (~4,000 chars): Presenta al protagonista o al caso desde cero. Datos concretos. Números. Fechas. Establece credibilidad. ¿Quién es esta persona? ¿Cómo llegó aquí? Narrado con detalle pero sin perder la tensión del B1.
+- **B5 LAS PIEZAS DEL ROMPECABEZAS / TAXONOMÍA** (~4,500 chars): El canal da su propia taxonomía o análisis (ej: "tres tipos de cómplices", "tres piezas del expediente", "así funciona una red de protección"). Funciona como gancho de autoridad: *"aprende a ver esto con otros ojos"*. Siempre anclar la taxonomía en personas o hechos reales del caso, nunca en concepto abstracto.
+- **B6 MECÁNICA DEL EVENTO CENTRAL** (~5,000 chars): La operación, el careo, la última mañana, el operativo. Narrado con detalle cinematográfico. Segunda persona directa. Muchos detalles sensoriales (el pasillo de linóleo frío, los chalecos antibalas, la bata de la empleada). Es el bloque más largo y el que más retiene.
+- **B7 EL HALLAZGO / REVELACIÓN** (~4,000 chars): Lo que salió de esa casa. Lo que dijo la promesa. Lo que encontraron enterrado. La máxima tensión del video. Pagar la promesa del B1.
+- **B8 IMPLICACIONES / QUÉ SIGUE** (~3,000 chars): Lectura política o emocional del hallazgo. Dos interpretaciones posibles. Deja la pregunta abierta. *"¿Por qué ahora?"*. No cerrar — el espectador debe querer el siguiente video.
+- **B9 CIERRE EMOCIONAL + TEASER** (~2,500 chars): Resolución emocional (la promesa cumplida, el legado, la hija). Luego gancho explícito para el siguiente video: *"lo que viene no se lo van a querer perder"* + CTA final (like, suscripción, comentario con pregunta de comunidad).
+
+**Reglas de escritura Arco 8:**
+- Tono: documental investigativo + telenovela — serio, intenso, cinematográfico
+- Voz: segunda persona directa ("fíjate en este detalle", "piénsalo fríamente", "para que entiendas")
+- Preguntas retóricas que se responden solas en la misma oración
+- Taxonomías propias del canal (siempre numeradas: "tres tipos", "cuatro piezas")
+- Detalles sensoriales concretos en cada escena clave
+- Cada bloque termina dejando una pregunta abierta que el siguiente responde
+
+**Título formato Arco 8:**
+- Formato A (allanamiento/operativo): *"Lo que encontraron [dentro/enterrado/escondido] en la casa de [nombre]: [dato concreto más impactante]"*
+- Formato B (arresto/fuga): *"Así cayó [nombre] después de [X] años: [el detalle que nadie esperaba]"*
+- Formato C (funeral/muerte): *"El último [día/deseo/adiós] de [nombre]: [la promesa/revelación más impactante]"*
+- CAPS en ENTERRADO/ESCONDIDO/CAYÓ/VERDAD/SECRETO/NADIE
+
+---
+
+### ⛔ REGLA DURA ARCO 5 — DETECTAR SI EL PERSONAJE YA FALLECIÓ
+
+**ANTES de escribir una sola línea, verificar si el personaje ya falleció.**
+
+- Si el personaje **está vivo** → aplicar framing de breaking news (sección siguiente)
+- Si el personaje **ya falleció** → aplicar framing de homenaje/tributo (ver más abajo)
+
+**Cómo verificar:** buscar en internet `"<nombre> fallecimiento"` o `"<nombre> murió"` antes de elegir el framing.
+
+---
+
+### ⛔ REGLA DURA ARCO 5 — FRAMING SEGÚN ESTADO DEL PERSONAJE
+
+#### A) PERSONAJE VIVO — Framing "HACE MINUTOS" (breaking news)
+
+**SIEMPRE escribir el guion en framing de urgencia extrema: la tragedia acaba de ocurrir hace minutos, no hace días ni semanas.**
+
+**Técnicas obligatorias:**
+- El narrador habla como si estuviera dando una noticia de última hora: "Mientras grabamos esto…", "Acabamos de confirmar…", "En estos momentos…", "Hace apenas unos minutos…"
+- El testigo central está EN el hospital AHORA MISMO — no "fue al hospital", sino "está ahí en este momento"
+- Los médicos están evaluando la situación EN ESTE INSTANTE
+- Usar "se rumora", "fuentes cercanas confirman", "circulan versiones" para detalles no oficiales — esto genera intriga y retención
+- El espectador debe sentir que si deja de ver el video se va a perder la última actualización
+- En B5 (comunicado): el comunicado "acaba de circular hace minutos en redes sociales"
+
+#### B) PERSONAJE FALLECIDO — Framing de homenaje/tributo (pasado)
+
+**NUNCA usar "en este momento", "acaba de ocurrir", "en estos instantes" — el personaje ya no está.**
+
+**Técnicas obligatorias:**
+- Todo el guion en tiempo pasado: "aquel día", "cuando ocurrió", "en aquella tarde de…"
+- B1 Hook: ancla al momento exacto del fallecimiento conocido — "El [fecha], a las [hora si se sabe], el mundo recibió una noticia que nadie quería escuchar"
+- B2–B6: reconstrucción cronológica de lo que pasó desde el inicio de la crisis hasta el desenlace
+- B7–B9: el impacto, el duelo, el legado — no hay "recuperación" posible, el arco cierra con la memoria que queda
+- Tono: dolor contenido, respeto, nostalgia — NUNCA sensacionalismo ni frases de morbo
+- CTA diferente: "¿Cuál es tu recuerdo favorito de [nombre]? Déjalo en los comentarios." (no urgencia, sí comunidad)
+- En B8 (pronóstico): "los médicos acaban de hablar con la familia hace momentos"
+- En B9 (salida): "mientras terminas de ver este video, la situación sigue desarrollándose"
+
+**Nunca escribir frases como:**
+- "Días después…" → reemplazar por "Horas más tarde, según fuentes cercanas…"
+- "Una semana después…" → reemplazar por "En las últimas horas…"
+- Cualquier referencia a tiempo pasado que enfríe la urgencia
+
+**La sensación correcta:** el espectador siente que está viendo una transmisión en vivo de algo que está pasando AHORA.
+
+---
+
+### ⛔ REGLA DURA ARCO 5 — RETENCIÓN (derivada de métricas reales: retención 4:50 / 19.6%)
+
+**El problema:** CTR alto (el título engancha) pero el espectador abandona alrededor del minuto 5 — exactamente en B2 (la mañana normal). La urgencia del título no fue respondida a tiempo.
+
+#### B1 — "CONFIRMAR + COBERTURA EN VIVO" en los primeros 90 segundos (regla absoluta)
+
+**Ojo:** como la noticia acaba de ocurrir hace minutos, NO se puede entregar un diagnóstico completo — aún no existe. Lo que sí se puede y se DEBE hacer en los primeros 90 segundos es:
+
+1. Ancla temporal (ya existía)
+2. **Confirmar lo poco que se sabe**: que está en el hospital, que la situación es grave, los primeros datos que circulan — aunque sean incompletos o no confirmados
+3. **Establecer que el video es cobertura en vivo**: "a medida que avance este video iremos trayendo las últimas actualizaciones" → el espectador se queda porque sabe que más datos llegan después
+4. Testigo devastado + escena emocional
+5. Pivot a B2: "Mientras esperamos más información desde el hospital, aquí está el contexto de quién es [nombre] y cómo comenzó este día que nadie esperaba."
+
+El espectador no necesita la respuesta completa — necesita sentir que su pregunta está siendo **atendida** y que si sigue viendo, llegará más información. Si en B1 no se confirma nada de lo que el título prometió → abandona.
+
+**Lo que NO hacer:** no inventar detalles que "suenen a diagnóstico completo" solo para dar certeza. La incertidumbre real de "aún no sabemos todo" ES la tensión — usarla a favor.
+
+#### B2 — INSERT DE URGENCIA OBLIGATORIO A LA MITAD
+
+B2 no puede ser un flashback tranquilo ininterrumpido. A la mitad del bloque (~50%), insertar UNA frase que reancle al espectador en la emergencia presente:
+
+> "Pero mientras te contamos cómo comenzó ese día, en estos momentos [nombre] sigue bajo observación médica. Las próximas horas serán decisivas."
+
+Esto evita que el espectador sienta que "ya pasó" la urgencia y abandone durante el flashback.
+
+#### B5 — CTA DE COMUNIDAD OBLIGATORIO
+
+Dentro de B5 (el communicado viral — punto de mayor emoción del video), incluir UNA llamada a la acción corta y natural antes del pivot a B6:
+
+> "Si también te acordaste de [nombre] en este momento, deja un comentario con tu recuerdo favorito. Eso es lo que más le llega a su familia en estos momentos."
+
+**Reglas del CTA:**
+- Una sola frase, integrada al flujo narrativo — no interrumpe, acompaña la emoción
+- Nunca "dale like y suscríbete" — demasiado mecánico para el tono del arco
+- Siempre sobre recuerdos o momentos con el protagonista — genera comunidad real
+- Máximo 2 líneas — no más
+
+#### B4-B6 — "ACTUALIZACIÓN" MID-VIDEO (minuto ~10-12)
+
+Para videos de 24+ minutos, insertar una frase de "nueva actualización" alrededor del minuto 10-12 (inicio de B5 o transición B4→B5):
+
+> "En estos momentos, mientras su familia espera en el pasillo del hospital, acabamos de recibir una nueva actualización desde adentro."
+
+Esto frena la caída de retención en la parte media del video.
+
+---
+
 ## PASO 3 — Validar guion
-⛔ **Si el arco elegido fue Arco 3 (PVA) o Arco 4 (Detrás de Cámaras) → SALTARSE ESTE PASO COMPLETAMENTE. Ir directo al PASO 4.**
+⛔ **Si el arco elegido fue Arco 3 (PVA), Arco 4 (Detrás de Cámaras) o Arco 5 (Tragedia) → SALTARSE ESTE PASO COMPLETAMENTE. Ir directo al PASO 4.**
 
 ```bash
 python3 validador_guion.py <nicho>/<personaje>/
@@ -207,6 +468,8 @@ bash run_timeout.sh 360 srt python3 srt_single.py <nicho>/<personaje>/
 python3 generar_timeline_riqueza.py <nicho>/<personaje>/
 # Para fútbol:
 python3 generar_timeline_futbol.py <nicho>/<personaje>/
+# Para Arco 5 (Tragedia — crisis médica):
+python3 generar_timeline_tragedia.py <nicho>/<personaje>/
 ```
 - Genera `05-montaje/timeline.json` con 7-15 inserts específicos en timestamps exactos
 
@@ -592,6 +855,7 @@ ffmpeg -y -i vfull.mp4 -i <personaje>.mp3 \
 - **Muerto → "Así fue la lujosa vida de X"**
 Buscar en el guion o en internet. Si hay duda, usar "es".
 
+
 Crear `<nicho>/<personaje>/upload_pack.json`:
 ```json
 {
@@ -600,9 +864,18 @@ Crear `<nicho>/<personaje>/upload_pack.json`:
   "tags": ["tag1", "tag2"],
   "timestamps": ["0:00 — Intro", "..."],
   "prompt_miniatura": "...",
+  "comentario_fijado": "...",
   "ficha_tecnica": {}
 }
 ```
+
+**Campo `comentario_fijado` — OBLIGATORIO para Arco 5 (Tragedia):**
+Generar una pregunta que invite a recordar al protagonista o a compartir un momento que lo marcó como figura pública. Formato: pregunta corta + emoji. Ejemplos:
+- "¿Cuál es tu recuerdo favorito de [nombre]? Déjalo en los comentarios 👇"
+- "¿Recuerdas la primera vez que escuchaste a [nombre]? Cuéntanos 🎶"
+- "¿Qué canción / película / momento de [nombre] nunca vas a olvidar? 💬"
+
+Fijar este comentario en YouTube Studio inmediatamente después de subir el video.
 
 ## PASO 13 — Miniaturas ⚠️ NO BLOQUEA LA SUBIDA
 
