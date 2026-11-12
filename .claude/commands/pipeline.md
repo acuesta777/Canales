@@ -363,19 +363,43 @@ Los hechos del caso son los mismos. Lo que cambia es **el ángulo de entrada y e
 - El CTA del B3 puede variar el gancho ("esta investigación", "esta serie", "este expediente")
 - Puedes usar los mismos datos/cifras pero en contexto distinto — el número $3,000 millones puede aparecer en B2 de V1 y en B6 de V2
 
-#### Reglas de diferenciación entre versiones (clips)
+#### Reglas de clips — Arco 8 (multi-URL)
 
-clips.py ya aplica doble shuffle aleatorio (Fisher-Yates + derangement) en cada ejecución — cada video tendrá un orden de clips estadísticamente distinto sin intervención adicional.
+El Arco 8 recibe **una URL principal + N URLs adicionales**. Su rol es distinto:
 
-**Sin embargo**, para garantizar que nunca coincida el orden de los primeros 20 clips (el segmento más visible):
+| URL | Rol | Qué se hace con ella |
+|-----|-----|----------------------|
+| **URL 1 (primera)** | Fuente de la noticia | Descargar transcript → escribir el guion. También descargar y cortar clips. |
+| **URLs 2…N (adicionales)** | Solo clips | Descargar y cortar clips únicamente. No leer transcript. |
 
-Al lanzar clips.py para V2+, agregar el flag `--seed <N>` donde N = número de versión:
+**Flujo de PASO 1 cuando hay URLs adicionales:**
+
+1. Lanzar clips.py para CADA URL en background, todas en paralelo, cada una a la misma carpeta `clips/` del personaje:
 ```bash
-bash run_timeout.sh 900 clips python3 clips.py "<youtube_url>" <nicho>/<personaje_v2>/ --seed 2
+bash run_timeout.sh 900 clips python3 clips.py "<url_1>" <nicho>/<personaje>/ > logs/clips_<personaje>_u1.log 2>&1 &
+bash run_timeout.sh 900 clips python3 clips.py "<url_2>" <nicho>/<personaje>/ > logs/clips_<personaje>_u2.log 2>&1 &
+bash run_timeout.sh 900 clips python3 clips.py "<url_3>" <nicho>/<personaje>/ > logs/clips_<personaje>_u3.log 2>&1 &
 ```
-Si clips.py no soporta `--seed`, lanzarlo sin el flag — el shuffle aleatorio es suficiente.
 
-Los clips de cada versión viven en su propia carpeta `<personaje_vN>/clips/` — nunca compartir clips entre versiones del mismo caso (mismo clip en el mismo segundo = Content ID exacto).
+2. clips.py deposita los clips en `<nicho>/<personaje>/clips/` con nombres únicos (ya incluye el ID del video en el nombre) — no hay colisiones entre URLs.
+
+3. Cuando TODOS los procesos terminen (esperar todos los logs), hacer un shuffle final de TODOS los clips juntos:
+```bash
+python3 -c "
+import pathlib, random, os
+clips_dir = pathlib.Path('<nicho>/<personaje>/clips/')
+clips = sorted(clips_dir.glob('*.mp4'))
+random.shuffle(clips)
+for i, c in enumerate(clips):
+    new = clips_dir / f'clip_{i:06d}.mp4'
+    c.rename(new)
+print(f'Shuffle final: {len(clips)} clips de todas las URLs mezclados')
+"
+```
+
+4. El resultado es una carpeta `clips/` con clips de TODAS las URLs en orden completamente aleatorio → garantiza mezcla de fuentes y rompe el patrón de Content ID.
+
+**Para versiones V2, V3, etc.** del mismo caso: cada versión descarga sus propias URLs a su propia carpeta `<personaje_vN>/clips/` — nunca compartir clips entre versiones (mismo clip en el mismo segundo = Content ID exacto).
 
 #### Reglas de diferenciación entre versiones (timeline / imágenes Flow)
 
