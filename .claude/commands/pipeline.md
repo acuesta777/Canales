@@ -314,9 +314,78 @@ Solo cuando el usuario confirme variante Y título → empezar el guion.
 - ⛔ NUNCA triggers médicos (hospital, ambulance, ICU) del Arco 5 en este arco
 - Longitud: 30,000–40,000 chars — `wc -m` (9 bloques × ~3,500–4,500 chars promedio)
 - Buscar en internet antes de escribir: datos del caso, fechas, montos, nombres involucrados
-- Carpeta: `riqueza/<personaje>/` o `noticias/<personaje>/` según el canal
-- Guardar en `<nicho>/<personaje>/<personaje>.txt`
-- Script de timeline: `generar_timeline_ultimahora.py <nicho>/<personaje>/`
+- Carpeta: ver reglas de versioning más abajo
+- Guardar en `<nicho>/<personaje_vN>/<personaje_vN>.txt`
+- Script de timeline: `generar_timeline_ultimahora.py <nicho>/<personaje_vN>/`
+
+### ⛔ REGLA DURA ARCO 8 — MULTI-VIDEO DEL MISMO TEMA (versioning)
+
+El Arco 8 está diseñado para producir N videos del mismo caso. Cada sesión que llega con la misma URL produce un video distinto pero no tan diferente — lo suficiente para que YouTube no lo detecte como copia, no tanto que traicione la noticia.
+
+#### Paso 0 — Detectar si ya existe carpeta del personaje
+
+**AL IDENTIFICAR EL PERSONAJE**, antes de cualquier otra acción:
+
+```bash
+ls -d <nicho>/<personaje>*/ 2>/dev/null
+```
+
+- Si NO existe ninguna carpeta → crear `<nicho>/<personaje>/` (V1, carpeta base sin sufijo)
+- Si existe `<nicho>/<personaje>/` pero NO `<nicho>/<personaje>_v2/` → esta sesión produce la **V2** → carpeta `<nicho>/<personaje>_v2/`
+- Si existe hasta `_v2` → esta sesión produce la **V3** → carpeta `<nicho>/<personaje>_v3/`
+- Y así sucesivamente: detectar el mayor N existente → crear `_v{N+1}`
+
+**Comunicar siempre al usuario qué versión es:**
+```
+📋 Versión detectada: V2
+   Carpeta base encontrada: riqueza/messi/
+   Esta sesión produce:    riqueza/messi_v2/
+```
+
+Nunca preguntar — calcular automáticamente y continuar.
+
+#### Reglas de diferenciación entre versiones (guion)
+
+Los hechos del caso son los mismos. Lo que cambia es **el ángulo de entrada y el recorrido narrativo**:
+
+| Bloque | V1 | V2 | V3 |
+|--------|----|----|-----|
+| **B1 Hook** | La escena más dramática del operativo (puerta, arresto) | La perspectiva de alguien afectado (viuda, testigo, familiar) | El momento en que "todo cambió" — la pieza que destapó el caso |
+| **B4 Contexto** | ¿Quién es el acusado? Su ascenso, su fama | ¿Cómo funcionaba la red? El mecanismo interno | ¿Quiénes son los cómplices? Los nombres secundarios |
+| **B5 Taxonomía** | Tipos de cómplices / piezas del expediente | Cómo opera el silencio / la fuga en casos de alto perfil | El perfil psicológico del acusado / patrón de comportamiento |
+| **B6 Evento central** | El cateo / el operativo / la detención | El careo / la confesión / el momento en que se rompió la lealtad | La cronología completa de la fuga / el dinero / los movimientos |
+| **B7 Revelación** | Lo que encontraron (objetos, dinero, evidencia) | Lo que dijo alguien (testimonio, frase clave, traición) | Lo que muestra el expediente (cifras, fechas, nombre en código) |
+| **B9 Teaser** | "El próximo video revela los nombres en la libreta" | "El próximo video entra a la confesión completa" | "El próximo video reconstruye cómo salió el dinero del país" |
+
+**Reglas adicionales de diferenciación:**
+- La pregunta de comunidad del B9 debe ser DISTINTA en cada versión
+- El título NUNCA puede empezar igual que una versión anterior del mismo caso
+- El CTA del B3 puede variar el gancho ("esta investigación", "esta serie", "este expediente")
+- Puedes usar los mismos datos/cifras pero en contexto distinto — el número $3,000 millones puede aparecer en B2 de V1 y en B6 de V2
+
+#### Reglas de diferenciación entre versiones (clips)
+
+clips.py ya aplica doble shuffle aleatorio (Fisher-Yates + derangement) en cada ejecución — cada video tendrá un orden de clips estadísticamente distinto sin intervención adicional.
+
+**Sin embargo**, para garantizar que nunca coincida el orden de los primeros 20 clips (el segmento más visible):
+
+Al lanzar clips.py para V2+, agregar el flag `--seed <N>` donde N = número de versión:
+```bash
+bash run_timeout.sh 900 clips python3 clips.py "<youtube_url>" <nicho>/<personaje_v2>/ --seed 2
+```
+Si clips.py no soporta `--seed`, lanzarlo sin el flag — el shuffle aleatorio es suficiente.
+
+Los clips de cada versión viven en su propia carpeta `<personaje_vN>/clips/` — nunca compartir clips entre versiones del mismo caso (mismo clip en el mismo segundo = Content ID exacto).
+
+#### Reglas de diferenciación entre versiones (timeline / imágenes Flow)
+
+Flow genera imágenes distintas aunque el prompt sea idéntico — no hay riesgo de duplicado visual entre versiones.
+
+Lo que sí puede variar entre versiones para reforzar diferenciación:
+- En V2+, el primer segmento del timeline (t=0) debe usar un trigger DIFERENTE al de V1 (si V1 abrió con `raid`, V2 puede abrir con `mourning` o `place`)
+- El order de triggers a lo largo del video puede diferir porque el guion tiene un B1 distinto
+
+No es necesario modificar el script — el guion diferente produce automáticamente un timeline diferente.
 
 **9 bloques obligatorios del Arco 8:**
 - **B1 GANCHO IN MEDIAS RES** (~3,500 chars): Arranca en el momento de mayor tensión dramática sin introducción. Opciones: puerta rompiéndose / cateo, féretro llegando al pueblo, detención en la calle, revelación explosiva. Primera frase impacta ANTES de que el espectador sepa nada. Nunca empezar con "Hoy te voy a contar".
