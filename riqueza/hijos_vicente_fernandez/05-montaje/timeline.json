@@ -1,0 +1,323 @@
+{
+  "visual_timeline": [
+    {
+      "segment_id": 1,
+      "source": "flow",
+      "start_seconds": 0,
+      "end_seconds": 8,
+      "duration": 8,
+      "scene_description_es": "Vista aérea del rancho Los Tres Potrillos en Jalisco, cerca de Guadalajara, con extensas tierras.",
+      "ia_prompt": "Cinematic hyperrealistic photo of Los Tres Potrillos ranch in Jalisco, near Guadalajara, vast lands, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "En el estado de Jalisco, a pocos kilómetros de Guadalajara, existe un rancho que durante décadas fue mucho más que una propiedad. Los Tres Potrillos no era solo el hogar de",
+      "trigger_type": "place"
+    },
+    {
+      "segment_id": 2,
+      "source": "flow",
+      "start_seconds": 13,
+      "end_seconds": 17,
+      "duration": 4,
+      "scene_description_es": "Exterior de una gran hacienda mexicana en el rancho Los Tres Potrillos, vista a través de un arco de piedra.",
+      "ia_prompt": "Cinematic hyperrealistic photo of the exterior of a large Mexican hacienda at Los Tres Potrillos ranch, viewed through a stone archway, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "la familia Fernández, era el centro de un mundo, un lugar",
+      "trigger_type": "property"
+    },
+    {
+      "segment_id": 3,
+      "source": "flow",
+      "start_seconds": 28,
+      "end_seconds": 32,
+      "duration": 4,
+      "scene_description_es": "Caballos e instrumentos musicales en un paisaje rural.",
+      "ia_prompt": "Cinematic hyperrealistic photo of horses and musical instruments in a rural landscape, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "trigger_type": "possessions",
+      "covers_text": "entre caballos, música y el peso silencioso"
+    },
+    {
+      "segment_id": 4,
+      "source": "flow",
+      "start_seconds": 37,
+      "end_seconds": 40,
+      "duration": 3,
+      "scene_description_es": "Una pila de discos de vinilo que representan las ventas de música.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a stack of vinyl records representing music sales, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "trigger_type": "money",
+      "covers_text": "la música ranchera durante más de 50 años. Vendió más"
+    },
+    {
+      "segment_id": 5,
+      "source": "flow",
+      "start_seconds": 45,
+      "end_seconds": 50,
+      "duration": 5,
+      "scene_description_es": "Tres premios Grammy Latinos y dos premios Grammy honoríficos.",
+      "ia_prompt": "Cinematic hyperrealistic photo of three Grammy Latin awards and two honorary Grammy awards, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "trigger_type": "concert",
+      "covers_text": "de veces que cualquier otro artista en la historia. Recibió 3 Grammy Latinos, 2 Grammy Honoríficos, Y fue reconocido por generaciones"
+    },
+    {
+      "segment_id": 6,
+      "source": "flow",
+      "start_seconds": 55,
+      "end_seconds": 59,
+      "duration": 4,
+      "scene_description_es": "Un retrato familiar en un gran salón, representando a los hijos teniendo un legado.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a family portrait in a grand hall, representing children having a legacy, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "trigger_type": "possessions",
+      "covers_text": "enteras como el último gran rey de la música mexicana. Todo eso lo construyó para su familia, para que sus hijos tuvieran"
+    },
+    {
+      "segment_id": 7,
+      "source": "flow",
+      "start_seconds": 64,
+      "end_seconds": 67,
+      "duration": 3,
+      "scene_description_es": "Una calle humilde en Huentitán el Alto, con casas modestas y ropa tendida.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a humble street in Huentitán el Alto, with modest houses and clothes hanging on a line, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "trigger_type": "poverty",
+      "covers_text": "lo que él nunca tuvo cuando era un niño pobre en Huentitán el Alto. Pero el 12 de diciembre de 2021,"
+    },
+    {
+      "segment_id": 8,
+      "source": "flow",
+      "start_seconds": 72,
+      "end_seconds": 75,
+      "duration": 3,
+      "scene_description_es": "Un ataúd cerrado cubierto con una bandera mexicana, en una capilla tenuemente iluminada.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a closed coffin draped with a Mexican flag, in a dimly lit chapel, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "trigger_type": "funeral",
+      "covers_text": "Don Vicente murió. Y detrás de él quedaron 4 hijos, un rancho, un apellido que vale millones,"
+    },
+    {
+      "segment_id": 9,
+      "source": "flow",
+      "start_seconds": 80,
+      "end_seconds": 84,
+      "duration": 4,
+      "scene_description_es": "Billetes de peso esparcidos sobre escritorio de madera",
+      "ia_prompt": "Cinematic hyperrealistic photo of peso bills scattered on a worn wooden desk, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "trigger_type": "money",
+      "covers_text": "y 4 historias completamente distintas de lo que significa heredar todo eso. Alejandro se convirtió en estrella"
+    },
+    {
+      "segment_id": 10,
+      "source": "flow",
+      "start_seconds": 151,
+      "end_seconds": 158,
+      "duration": 7,
+      "scene_description_es": "La fachada de un rancho con un jardín iluminado al anochecer.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a ranch facade with illuminated garden at dusk, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "durmiendo bajo el mismo techo del rancho, y que hoy representan 4 respuestas muy diferentes a la misma pregunta: ¿Qué haces cuando tu apellido ya llegó a la cima antes de que tú nacieras?",
+      "trigger_type": "property"
+    },
+    {
+      "segment_id": 11,
+      "source": "flow",
+      "start_seconds": 166,
+      "end_seconds": 174,
+      "duration": 8,
+      "scene_description_es": "Un estadio masivo lleno de fanáticos en la noche, con el escenario principal iluminado y listo para la actuación de Alejandro Fernández.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a massive stadium packed with fans at night, the main stage lit up and ready for Alejandro Fernandez's performance, full color vivid, crisp, hyperrealistic, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Alejandro Fernández hoy llena estadios en México, Estados Unidos y América Latina. Tiene más de 30 años de carrera",
+      "trigger_type": "concert"
+    },
+    {
+      "segment_id": 12,
+      "source": "flow",
+      "start_seconds": 179,
+      "end_seconds": 184,
+      "duration": 5,
+      "scene_description_es": "Veinte millones de discos de vinilo apilados.",
+      "ia_prompt": "Cinematic hyperrealistic photo of 20 million vinyl records stacked, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "más de 20 millones de discos vendidos en el mundo",
+      "trigger_type": "money"
+    },
+    {
+      "segment_id": 13,
+      "source": "flow",
+      "start_seconds": 191,
+      "end_seconds": 199,
+      "duration": 8,
+      "scene_description_es": "Un aula de arquitectura en Guadalajara en los años 70, con planos y maquetas sobre los escritorios.",
+      "ia_prompt": "Cinematic hyperrealistic photo of an architecture classroom in Guadalajara, with blueprints and architectural models on desks, 1970s aesthetic, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "en un aula de arquitectura en Guadalajara sin saber exactamente a dónde iba a llevarle la vida. Alejandro Fernández Abarca nació el 24 de abril de 1971 en Guadalajara, Jalisco.",
+      "trigger_type": "place"
+    },
+    {
+      "segment_id": 14,
+      "source": "flow",
+      "start_seconds": 210,
+      "end_seconds": 218,
+      "duration": 8,
+      "scene_description_es": "El Rancho Los Tres Potrillos con caballos pastando al amanecer.",
+      "ia_prompt": "Cinematic hyperrealistic photo of the 'Rancho Los Tres Potrillos' with horses grazing in the background, early morning light, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Creció en el rancho Los Tres Potrillos, rodeado de caballos, de música y de una figura",
+      "trigger_type": "property"
+    },
+    {
+      "segment_id": 15,
+      "source": "flow",
+      "start_seconds": 234,
+      "end_seconds": 242,
+      "duration": 8,
+      "scene_description_es": "El edificio de la Universidad del Valle de Atemajac en Guadalajara en los años 80.",
+      "ia_prompt": "Cinematic hyperrealistic photo of the Universidad del Valle de Atemajac building in Guadalajara, 1980s aesthetic, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "que sorprendió a más de uno: ingresó a estudiar arquitectura en la Universidad del Valle de Atemajac en Guadalajara. Esa elección decía algo sobre él:",
+      "trigger_type": "place"
+    },
+    {
+      "segment_id": 17,
+      "source": "flow",
+      "start_seconds": 290,
+      "end_seconds": 298,
+      "duration": 8,
+      "scene_description_es": "Un joven Alejandro Fernández en un escenario tenuemente iluminado en 1991, sosteniendo un micrófono bajo un foco.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a young Alejandro Fernández on a dimly lit stage in 1991, holding a microphone, bathed in a single spotlight, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Y fue precisamente ese profesor quien lo convenció de que tenía algo que decir desde un escenario. En 1991 debutó profesionalmente Y desde el primer momento quedó",
+      "trigger_type": "concert"
+    },
+    {
+      "segment_id": 18,
+      "source": "flow",
+      "start_seconds": 307,
+      "end_seconds": 315,
+      "duration": 8,
+      "scene_description_es": "Alejandro Fernández en un escenario que mezcla elementos de mariachi con diseño pop de principios de los 90.",
+      "ia_prompt": "Cinematic hyperrealistic photo of Alejandro Fernández on a stage, blending mariachi elements with pop stage design, early 1990s aesthetic, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Alejandro comenzó a mezclar ese estilo con elementos del pop latino. Una decisión que a muchos puristas del género les pareció",
+      "trigger_type": "concert"
+    },
+    {
+      "segment_id": 19,
+      "source": "flow",
+      "start_seconds": 332,
+      "end_seconds": 337,
+      "duration": 5,
+      "scene_description_es": "La portada del álbum \"Me estoy enamorando\" de Alejandro Fernández, que incluyó el éxito \"Si tú supieras\", marcando su proyección internacional.",
+      "ia_prompt": "Cinematic hyperrealistic photo of the album cover for \"Me estoy enamorando\" by Alejandro Fernández, featuring the song \"Si tú supieras\". The cover art should reflect the early 1990s pop-latin fusion aesthetic. Vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "El álbum que lo catapultó fue Me estoy enamorando, que incluyó el éxito Si tú supieras y marcó definitivamente su proyección",
+      "trigger_type": "radio"
+    },
+    {
+      "segment_id": 20,
+      "source": "flow",
+      "start_seconds": 347,
+      "end_seconds": 355,
+      "duration": 8,
+      "scene_description_es": "Múltiples premios Grammy sobre un pedestal.",
+      "ia_prompt": "Cinematic hyperrealistic photo of multiple Grammy awards on a pedestal, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Con el tiempo acumularía premios Grammy, colaboraciones con artistas de todo el continente y",
+      "trigger_type": "possessions"
+    },
+    {
+      "segment_id": 21,
+      "source": "flow",
+      "start_seconds": 381,
+      "end_seconds": 388,
+      "duration": 7,
+      "scene_description_es": "Ataúd cerrado en capilla oscura con flores blancas",
+      "ia_prompt": "Cinematic hyperrealistic photo of closed coffin in a dim chapel with white flowers, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Tras la muerte de Vicente Fernández en 2021",
+      "trigger_type": "funeral"
+    },
+    {
+      "segment_id": 22,
+      "source": "flow",
+      "start_seconds": 393,
+      "end_seconds": 401,
+      "duration": 8,
+      "scene_description_es": "Un libro de contabilidad abierto en una página con cifras financieras y la palabra 'legado'.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a ledger book open to a page with financial figures and the word 'legado' visible, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Pasó a ocupar la posición más visible como heredero musical del legado",
+      "trigger_type": "money"
+    },
+    {
+      "segment_id": 23,
+      "source": "flow",
+      "start_seconds": 408,
+      "end_seconds": 416,
+      "duration": 8,
+      "scene_description_es": "Un gran escenario de concierto con focos e instrumentos musicales.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a large concert stage with spotlights and musical instruments, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "que sigue recorriendo los escenarios más grandes de México y Estados Unidos. En esos conciertos",
+      "trigger_type": "concert"
+    },
+    {
+      "segment_id": 24,
+      "source": "flow",
+      "start_seconds": 426,
+      "end_seconds": 433,
+      "duration": 7,
+      "scene_description_es": "Vista aérea de Guadalajara, México, con énfasis en el centro histórico y su arquitectura.",
+      "ia_prompt": "Cinematic hyperrealistic photo of an aerial view of Guadalajara, Mexico, focusing on the historic center and its architecture, full color vivid, crisp, hyperrealistic, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Alejandro Fernández vive hoy en Guadalajara. Mantiene su base en Jalisco,",
+      "trigger_type": "place"
+    },
+    {
+      "segment_id": 25,
+      "source": "flow",
+      "start_seconds": 465,
+      "end_seconds": 473,
+      "duration": 8,
+      "scene_description_es": "Una silueta de una persona de espaldas camina hacia un imponente escenario con luces tenues.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a person's silhouette walking towards an imposing stage with dim spotlights, the person wears a suit and seems to carry a heavy burden, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "la manera en que enfrenta la presión de ser el hijo más famoso de una leyenda. Durante algún tiempo se habló públicamente de episodios en los que el peso del nombre parecía demasiado.",
+      "trigger_type": "romance"
+    },
+    {
+      "segment_id": 26,
+      "source": "flow",
+      "start_seconds": 498,
+      "end_seconds": 506,
+      "duration": 8,
+      "scene_description_es": "Un grupo de figuras sombreadas en silueta abuchea ante un moderno micrófono de radio, con luces de neón tenues reflejándose en el suelo.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a group of shadowed figures in silhouette booing at a modern radio microphone, with dim neon lights reflecting on the floor, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "La decisión de fusionar el pop con la ranchera tampoco fue bien recibida por todos desde el principio. Hubo críticos y seguidores del género que lo acusaron de traicionar la esencia de lo que su padre había construido.",
+      "trigger_type": "radio"
+    },
+    {
+      "segment_id": 27,
+      "source": "flow",
+      "start_seconds": 517,
+      "end_seconds": 524,
+      "duration": 7,
+      "scene_description_es": "Un escenario de concierto vacío bañado en luces doradas y vibrantes, con humo ascendiendo desde el suelo.",
+      "ia_prompt": "Cinematic hyperrealistic photo of an empty concert stage bathed in golden and vibrant lights, with smoke rising from the floor, modern color, slightly warm, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Alejandro respondió a eso de la única manera posible: con resultados. Décadas después,",
+      "trigger_type": "concert"
+    },
+    {
+      "segment_id": 28,
+      "source": "flow",
+      "start_seconds": 533,
+      "end_seconds": 537,
+      "duration": 4,
+      "scene_description_es": "Una portada de revista Billboard antigua y ligeramente arrugada, con un titular sobre música.",
+      "ia_prompt": "Cinematic hyperrealistic photo of an old and slightly crumpled vintage Billboard magazine cover, with a headline about music, vintage warm color, faded film look, period-accurate, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "En una entrevista con Billboard",
+      "trigger_type": "press"
+    },
+    {
+      "segment_id": 29,
+      "source": "flow",
+      "start_seconds": 562,
+      "end_seconds": 570,
+      "duration": 8,
+      "scene_description_es": "Un hombre con traje elegante, de espaldas, saliendo de un edificio de oficinas de lujo y caminando hacia una calle concurrida de una gran ciudad, iluminada por el sol. El enfoque está en el movimiento hacia adelante, representando su compromiso con el trabajo.",
+      "ia_prompt": "Cinematic hyperrealistic photo of a distinguished man in an elegant suit, seen from behind, exiting a modern luxury office building and walking towards a bustling city street bathed in sunlight. The focus is on his forward movement, symbolizing his dedication to work. modern color, slightly warm, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "Es el que más trabaja, el que más viaja, el que representa al apellido Fernández frente al mundo con mayor consistencia.",
+      "trigger_type": "interior"
+    },
+    {
+      "segment_id": 30,
+      "source": "flow",
+      "start_seconds": 578,
+      "end_seconds": 586,
+      "duration": 8,
+      "scene_description_es": "Un escenario de concierto vacío con focos dorados apuntando al centro, representando la continuidad y el legado de la música.",
+      "ia_prompt": "Cinematic hyperrealistic photo of an empty concert stage with golden spotlights focused on the center, symbolizing continuity and musical legacy. modern color, slightly warm, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9",
+      "covers_text": "La gira De Rey a Rey no es solo un homenaje, es la manera que él encontró de no dejar morir lo que su padre construyó.",
+      "trigger_type": "concert"
+    }
+  ]
+}
