@@ -23,3 +23,6 @@ Leer antes de integrar a /pipeline. Todavía es un generador aparte.
 - Integrado solo en riqueza. Cuando quede bien, llevarlo a todos los arcos de /pipeline.
 - Redactar los titulares de los #26 que avise `agregar_planos.py`.
 - Crear o revisar contra el prompt real: #03, #07, #09, #11, #13, #35.
+
+## Estilos del Atlas (2026-12-19)
+Los 19 estilos pedidos ya tienen plantilla en atlas_templates/ y están conectados en generar_clips_remotion.py (_tsx_con_foto) y agregar_planos.py (TEMAS / NUEVOS). Pendiente: elegir la foto según la frase (hoy rota por número de segmento), bajar la frecuencia de Diario Antiguo, titulares de #26 y llevarlo a los demás arcos.

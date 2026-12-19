@@ -13,17 +13,23 @@ AQUI = Path(__file__).resolve().parent
 POR_MINUTO = 4
 MINIMO, MAXIMO, CADA, AIRE = 5.0, 10.0, 60.0 / POR_MINUTO, 4.0
 # estilos que ya tienen plantilla aprobada
-CON_PLANTILLA = {"#31", "#32", "#33", "#05", "#27", "#28", "#01", "#03", "#13", "#08", "#10", "#14", "#15", "#16", "#17", "#18", "#20", "#29", "#30", "#34", "#35", "#21", "#22", "#23", "#26"}
+CON_PLANTILLA = {"#36", "#37", "#40", "#42", "#31", "#32", "#33", "#05", "#27", "#28", "#01", "#03", "#13", "#08", "#10", "#14", "#15", "#16", "#17", "#18", "#20", "#29", "#30", "#34", "#35", "#21", "#22", "#23", "#26"}
 AJUSTES = ("periodico", "plano", "cuaderno", "postits", "cinetica", "manga",
            "acuarela", "diorama", "topografico", "sumie",
-           "vitral", "origami", "noir", "ukiyo", "deco", "neon", "ciencia", "brillo", "pizarron", "lowpoly", "lino", "bauhaus", "psico", "carta", "agujero")
+           "vitral", "origami", "noir", "ukiyo", "deco", "neon", "ciencia", "brillo", "pizarron", "lowpoly", "lino", "bauhaus", "psico", "carta", "agujero", "termica", "synth", "terminal", "arcade")
 NUEVOS = [("Vitral", "#17", "frase"), ("Origami", "#20", "frase"), ("Grabado Japonés", "#29", "frase"),
           ("Art Déco", "#30", "frase"), ("Cartel de Neón", "#34", "frase"),
           ("Clase en Pizarrón", "#13", "frase"), ("Ciencia Vectorial", "#01", "frase"), ("Brillo Tech", "#03", "frase"),
           ("Low Poly", "#05", "frase"), ("Linograbado", "#27", "frase"), ("Afiche Bauhaus", "#28", "frase"),
-          ("Afiche Psicodélico", "#31", "frase"), ("Carta Estelar", "#32", "frase"), ("Agujero Negro", "#33", "frase")]
+          ("Afiche Psicodélico", "#31", "frase"), ("Carta Estelar", "#32", "frase"), ("Agujero Negro", "#33", "frase"),
+          ("Cámara Térmica", "#36", "frase"), ("Synthwave", "#37", "frase"), ("Terminal de Fósforo", "#40", "frase"),
+          ("Arcade Vectorial", "#42", "frase")]
 # frases que piden un estilo concreto cuando no hay un dato que animar
-TEMAS = [(r"ca[íi]da|oscur|abismo|se derrumb|perdi[óo] todo|hundi", ("Agujero Negro", "#33", "frase")),
+TEMAS = [(r"198\d|a[ñn]os (80|ochenta)", ("Synthwave", "#37", "frase")),
+         (r"archivo|documento|denuncia|demanda|registro|tribunal", ("Terminal de Fósforo", "#40", "frase")),
+         (r"bajo la lupa|presi[óo]n|tensi[óo]n|calor|peligro", ("Cámara Térmica", "#36", "frase")),
+         (r"juego|partido|puntos|marca|compet", ("Arcade Vectorial", "#42", "frase")),
+         (r"ca[íi]da|oscur|abismo|se derrumb|perdi[óo] todo|hundi", ("Agujero Negro", "#33", "frase")),
          (r"destino|estrella|sue[ñn]o|camino|leyenda", ("Carta Estelar", "#32", "frase")),
          (r"fiesta|m[úu]sica|locura|a[ñn]os (60|70)|197\d|196\d", ("Afiche Psicodélico", "#31", "frase")),
          (r"trabaj|sacrificio|esfuerzo|obrero|humilde|barrio", ("Linograbado", "#27", "frase")),

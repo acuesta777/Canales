@@ -107,7 +107,7 @@ def build_tsx(seg, bg_filename=None, foto_filename=None, carpeta=None):
         return _tsx_cinetica(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#09":
         return _tsx_grafico_editorial(stat or covers[:40], covers, duration_f)
-    if atlas_id in ("#01", "#03", "#05", "#13", "#27", "#28", "#31", "#32", "#33", "#17", "#20", "#29", "#30", "#34", "#35"):
+    if atlas_id in ("#36", "#37", "#40", "#42", "#01", "#03", "#05", "#13", "#27", "#28", "#31", "#32", "#33", "#17", "#20", "#29", "#30", "#34", "#35"):
         return _tsx_con_foto(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#08":
         return _tsx_mapa_topografico(covers, duration_f, bg_import, bg_element)
@@ -890,6 +890,22 @@ def _tsx_con_foto(seg, carpeta, duration_f):
             tpl, comp, props = "carta_32.tsx", "Carta32", dict(titulo=titulo, bajada=frase, estrella=apellido)
         else:
             tpl, comp, props = "agujero_33.tsx", "Agujero33", dict(titulo=titulo, remate=apellido, etiqueta=nombre)
+    elif aid in ("#36", "#37", "#40", "#42"):
+        import textwrap
+        frase = _re.sub(r"(\s*,)+", ",", resto if len(resto.split()) >= 3 else nombre)
+        apellido = nombre.split()[-1].upper()
+        anio = _re.search(r"\b(19|20)\d\d\b", covers)
+        if aid == "#36":
+            tpl, comp, props = "termica_36.tsx", "Termica36", dict(titulo=titulo, alerta=f"DETECTADO: {apellido}",
+                                                                  clave=max((w.strip("…") for w in titulo.split()), key=len))
+        elif aid == "#37":
+            tpl, comp, props = "synth_37.tsx", "Synth37", dict(titulo=titulo, bajada=anio.group(0) if anio else nombre)
+        elif aid == "#40":
+            tpl, comp, props = "terminal_40.tsx", "Terminal40", dict(
+                titulo=titulo, lineas=textwrap.wrap(frase, 38)[:3], final=f"ARCHIVO {anio.group(0) if anio else apellido}")
+        else:
+            tpl, comp, props = "arcade_42.tsx", "Arcade42", dict(titulo=titulo, jugador=nombre.upper(),
+                                                                final=anio.group(0) if anio else apellido)
     elif aid == "#20":
         tpl, comp, props = "origami_20.tsx", "Origami20", dict(titulo=titulo, bajada=nombre, palabra=nombre.upper())
     else:
@@ -897,7 +913,7 @@ def _tsx_con_foto(seg, carpeta, duration_f):
         tpl, comp, props = "noir_35.tsx", "Noir35", dict(titulo=titulo, remate=nombre,
                                                           sello="Sin resolver" if dudoso else "Expediente")
     props["foto"] = "retrato.jpg"
-    props.update(seg.get({"#31": "psico", "#32": "carta", "#33": "agujero", "#05": "lowpoly", "#27": "lino", "#28": "bauhaus", "#01": "ciencia", "#03": "brillo", "#13": "pizarron", "#17": "vitral", "#20": "origami", "#29": "ukiyo", "#30": "deco", "#34": "neon",
+    props.update(seg.get({"#36": "termica", "#37": "synth", "#40": "terminal", "#42": "arcade", "#31": "psico", "#32": "carta", "#33": "agujero", "#05": "lowpoly", "#27": "lino", "#28": "bauhaus", "#01": "ciencia", "#03": "brillo", "#13": "pizarron", "#17": "vitral", "#20": "origami", "#29": "ukiyo", "#30": "deco", "#34": "neon",
                           "#35": "noir"}[aid], {}))
     return ((TEMPLATES_DIR / tpl).read_text() + f"\n\nconst PROPS = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
@@ -977,7 +993,7 @@ def render_segment(seg, carpeta, key):
             return False, seg_id, f"FALTA TITULAR (máx. 32 caracteres) para: {seg.get('covers_text','')}"
 
     # Sin plantilla propia no se renderiza: nada de caer en tipografía cinética
-    if seg.get("plano_tipo") != "pregunta" and atlas_id not in ("#01", "#03", "#05", "#27", "#28", "#31", "#32", "#33", "#07", "#08", "#09", "#10", "#13", "#14", "#15", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35"):
+    if seg.get("plano_tipo") != "pregunta" and atlas_id not in ("#36", "#37", "#40", "#42", "#01", "#03", "#05", "#27", "#28", "#31", "#32", "#33", "#36", "#37", "#40", "#42", "#07", "#08", "#09", "#10", "#13", "#14", "#15", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35"):
         return False, seg_id, f"FALTA PLANTILLA {atlas_id} ({seg.get('atlas_style')})"
 
     # 2. Generar TSX
@@ -1088,7 +1104,7 @@ def main():
     print(f"  Segmentos: {len(segs)} | Workers: {args.workers}")
     print(f"{'='*60}\n")
 
-    if any(s.get("atlas_id") in ("#01", "#03", "#05", "#27", "#28", "#31", "#32", "#33", "#13", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35") for s in segs) and not asegurar_fotos(carpeta):
+    if any(s.get("atlas_id") in ("#36", "#37", "#40", "#42", "#01", "#03", "#05", "#27", "#28", "#31", "#32", "#33", "#13", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35") for s in segs) and not asegurar_fotos(carpeta):
         sys.exit(f"⛔ SIN FOTOS: no hay en la carpeta ni se encontraron en Brave. Poné fotos en {carpeta}/fotos_protagonista/")
 
     ok_count = 0
