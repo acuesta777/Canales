@@ -1,0 +1,1003 @@
+#!/usr/bin/env python3
+"""
+generar_clips_remotion.py — Genera clips de plano_animado post-aprobación del timeline.
+
+Flujo por segmento aprobado:
+  1. Si atlas_id en STYLES_NEED_BG → genera imagen de fondo con AI33 Pro v3
+  2. Genera TSX en <carpeta>/<seg_id>/remotion/Composition.tsx usando prompt del Atlas
+  3. Copia imagen (si aplica) a public/bg_<seg_id>.jpg
+  4. Renderiza con npx remotion render → 03-imagenes/plano_animado_<seg_id>.mp4
+
+Uso:
+    python3 generar_clips_remotion.py <carpeta_personaje> [--seg N] [--workers N]
+
+Env: SCRATCHPAD — trabaja en scratchpad, NO toca pipeline hasta integración.
+"""
+
+import sys, os, json, time, subprocess, shutil, urllib.request, tempfile, argparse
+from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+# ── Estilos que necesitan imagen de fondo AI33 ────────────────────────────────
+STYLES_NEED_BG = {"#07", "#35"}
+# Estilos que necesitan FOTO REAL del protagonista (carpeta fotos_protagonista/), no imagen AI
+STYLES_NEED_PHOTO = {"#26"}
+TEMPLATES_DIR = Path(__file__).resolve().parent / "atlas_templates"
+PLANO_TIPOS_NEED_BG = {"pregunta"}
+
+# Prompt de fondo por estilo + datos del segmento
+def build_bg_prompt(seg):
+    atlas_id   = seg.get("atlas_id", "")
+    covers     = seg.get("covers_text", "")
+    origen     = seg.get("traslado_origen", "")
+    destino    = seg.get("traslado_destino", "")
+    stat       = seg.get("stat_display", "")
+    location   = seg.get("propiedad_location", "")
+
+    if atlas_id == "#07":  # Mapa de Transporte
+        cities = f"{origen} y {destino}" if origen and destino else covers[:60]
+        return (
+            f"Vista satelital nocturna desde el espacio mostrando {cities}. "
+            "Luces de ciudades brillantes, océano oscuro, nubes sutiles. "
+            "Estilo Google Earth de noche, fotorrealista, 4K cinematográfico. Sin texto ni etiquetas."
+        )
+    if atlas_id == "#08":  # Mapa Topográfico
+        lugar = location or covers[:60]
+        return (
+            f"Vista aérea cinematográfica sobre {lugar}. "
+            "Terreno natural con montañas, valles y ríos visto desde el aire. "
+            "Luz dorada de amanecer o atardecer, fotorrealista, 4K. Sin texto."
+        )
+    if atlas_id == "#35":  # Noir Detective
+        return (
+            f"Escena noir blanco y negro: {covers[:80]}. "
+            "Iluminación dura, foco cenital, sombras profundas, atmósfera de los años 40. "
+            "Blanco y negro de alto contraste, cinematográfico. Sin texto."
+        )
+    if seg.get("plano_tipo") == "pregunta":  # Pregunta sobre imagen
+        # Usar ia_prompt del segmento directamente — ya fue definido al crear el segmento
+        return seg.get("ia_prompt", f"Imagen cinematográfica relacionada con: {covers[:80]}. Fotorrealista, 4K, sin texto.")
+    return None
+
+# ── Prompts TSX completos del Atlas (un componente listo para render) ─────────
+# Cada función recibe el segmento y retorna el TSX completo parametrizado
+def build_tsx(seg, bg_filename=None, foto_filename=None, carpeta=None):
+    atlas_id    = seg.get("atlas_id", "")
+    covers      = seg.get("covers_text", "")[:120]
+    origen      = seg.get("traslado_origen", "")
+    destino     = seg.get("traslado_destino", "")
+    stat        = seg.get("stat_display", "")
+    duration_f  = max(90, min(300, int(seg.get("duration", 6.0) * 30)))
+    seg_id      = seg.get("segment_id", 0)
+
+    # Importaciones base
+    bg_import = ""
+    bg_element = ""
+    if bg_filename:
+        bg_import = ', Img, staticFile'
+        bg_element = f'''
+      {{/* Fondo AI33 */}}
+      <Img src={{staticFile("{bg_filename}")}} style={{{{ position:"absolute", top:0, left:0, width:1920, height:1080, objectFit:"cover" }}}} />
+      <div style={{{{ position:"absolute", top:0, left:0, width:1920, height:1080, background:"rgba(0,0,20,0.42)" }}}} />'''
+
+    if atlas_id == "#26":
+        return _tsx_diario(seg, foto_filename, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#23":
+        return _tsx_manga(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#16":
+        return _tsx_acuarela(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#21":
+        return _tsx_diorama(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#08":
+        return _tsx_topografico(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#18":
+        return _tsx_sumie(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#22":
+        return _tsx_postits(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#14":
+        return _tsx_plano(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#15" and len(_cuaderno_props(seg)["items"]) >= 2:
+        return _tsx_cuaderno(seg, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if seg.get("plano_tipo") == "pregunta":
+        pregunta = seg.get("pregunta_texto", covers[:60].upper())
+        return _tsx_pregunta(pregunta, duration_f, bg_import, bg_element)
+    if atlas_id == "#07":
+        return _tsx_mapa_transporte(origen, destino, covers, duration_f, bg_import, bg_element)
+    if atlas_id == "#10":
+        return _tsx_cinetica(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+    if atlas_id == "#09":
+        return _tsx_grafico_editorial(stat or covers[:40], covers, duration_f)
+    if atlas_id == "#13":
+        return _tsx_pizarron(stat or covers[:60], covers, duration_f)
+    if atlas_id == "#35":
+        return _tsx_noir(covers, duration_f, bg_import, bg_element)
+    if atlas_id == "#08":
+        return _tsx_mapa_topografico(covers, duration_f, bg_import, bg_element)
+    # Fallback: tipografía cinética con el texto del segmento
+    return _tsx_tipografia_cinetica(covers[:60], covers, duration_f)
+
+
+# ── TSX #07 Mapa de Transporte ────────────────────────────────────────────────
+def _tsx_mapa_transporte(origen, destino, covers, duration_f, bg_import, bg_element):
+    bg_color = "#000" if bg_element else "#f4f1ea"
+    station_dark = "#1a1a2e"
+    return f'''import {{ AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig, Easing{bg_import} }} from "remotion";
+
+export const FPS = 30;
+export const DURACION_F = {duration_f};
+
+const CREAM="#f4f1ea"; const DARK="#1a1a2e";
+const LINE_Y="#f4a261"; const LINE_R="#e63946"; const LINE_B="#457b9d";
+const GRID="#d4c5b2";
+
+const PTS=[{{x:260,y:480}},{{x:420,y:480}},{{x:560,y:540}},{{x:760,y:440}},{{x:960,y:380}},{{x:1200,y:420}},{{x:1480,y:480}}];
+function totalLen(pts){{let l=0;for(let i=1;i<pts.length;i++){{const dx=pts[i].x-pts[i-1].x,dy=pts[i].y-pts[i-1].y;l+=Math.sqrt(dx*dx+dy*dy);}}return l;}}
+function ptAt(pts,p){{const tot=totalLen(pts);let t=tot*p;for(let i=1;i<pts.length;i++){{const dx=pts[i].x-pts[i-1].x,dy=pts[i].y-pts[i-1].y,s=Math.sqrt(dx*dx+dy*dy);if(t<=s){{const u=t/s;return{{x:pts[i-1].x+dx*u,y:pts[i-1].y+dy*u}};}}t-=s;}}return pts[pts.length-1];}}
+function polyD(pts){{return pts.map((p,i)=>`${{i===0?"M":"L"}} ${{p.x}} ${{p.y}}`).join(" ");}}
+
+export function MetroComp(){{
+  const frame=useCurrentFrame();
+  const fIn=interpolate(frame,[0,15],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const fOut=interpolate(frame,[{duration_f}-25,{duration_f}],[1,0],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const lineP=interpolate(frame,[10,Math.floor({duration_f}*0.55)],[0,1],{{easing:Easing.inOut(Easing.cubic),extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const trainP=interpolate(frame,[20,Math.floor({duration_f}*0.88)],[0,1],{{easing:Easing.inOut(Easing.cubic),extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const pathLen=Math.round(totalLen(PTS));
+  const trainPos=ptAt(PTS,trainP);
+  const angle=(()=>{{const e=0.01,p0=ptAt(PTS,Math.max(0,trainP-e)),p1=ptAt(PTS,Math.min(1,trainP+e));return Math.atan2(p1.y-p0.y,p1.x-p0.x)*180/Math.PI;}})();
+
+  return(
+    <AbsoluteFill style={{{{opacity:fIn*fOut,background:"{bg_color}"}}}}>
+{bg_element}
+      <svg width={{1920}} height={{1080}} style={{{{position:"absolute",top:0,left:0}}}}>
+        <defs>
+          <radialGradient id="vig" cx="50%" cy="50%" r="70%"><stop offset="60%" stopColor="transparent"/><stop offset="100%" stopColor="rgba(60,40,20,0.4)"/></radialGradient>
+          <filter id="gn"><feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch" result="n"/><feColorMatrix type="saturate" values="0" in="n" result="g"/><feBlend in="SourceGraphic" in2="g" mode="multiply" result="b"/><feComposite in="b" in2="SourceGraphic" operator="in"/></filter>
+        </defs>
+        {"" if bg_element else '<rect width={1920} height={1080} fill="#f4f1ea"/>'}
+        <g opacity={{0.07}}>
+          {{Array.from({{length:54}}).map((_,i)=><line key={{`v${{i}}`}} x1={{i*36}} y1={{0}} x2={{i*36}} y2={{1080}} stroke="#c5b8a5" strokeWidth={{0.8}}/>)}}
+          {{Array.from({{length:30}}).map((_,i)=><line key={{`h${{i}}`}} x1={{0}} y1={{i*36}} x2={{1920}} y2={{i*36}} stroke="#c5b8a5" strokeWidth={{0.8}}/>)}}
+        </g>
+        {{[300,480,660].map((r,i)=><circle key={{i}} cx={{960}} cy={{540}} r={{r}} fill="none" stroke="#c5b8a5" strokeWidth={{1}} opacity={{0.15}}/>)}}
+        <path d={{polyD(PTS)}} fill="none" stroke="#f4f1ea" strokeWidth={{28}} strokeLinejoin="round" strokeLinecap="round"/>
+        <path d={{polyD(PTS)}} fill="none" stroke="#f4a261" strokeWidth={{22}} strokeLinejoin="round" strokeLinecap="round"
+          strokeDasharray={{`${{pathLen}} ${{pathLen}}`}} strokeDashoffset={{pathLen - pathLen*lineP}}/>
+        {{trainP>0.02&&trainP<0.98&&<g transform={{`translate(${{trainPos.x}},${{trainPos.y}}) rotate(${{angle}})`}}>
+          <rect x={{-36}} y={{-14}} width={{72}} height={{28}} rx={{14}} fill="rgba(0,0,0,0.2)" transform="translate(3,4)"/>
+          <rect x={{-36}} y={{-14}} width={{72}} height={{28}} rx={{14}} fill="#f4a261"/>
+          {{[-18,-4,10,24].map(wx=><rect key={{wx}} x={{wx}} y={{-7}} width={{10}} height={{8}} rx={{2}} fill="#fff" opacity={{0.7}}/>)}}
+          <circle cx={{34}} cy={{0}} r={{4}} fill="#fff" opacity={{0.9}}/>
+        </g>}}
+        {{[{{x:260,y:480,label:"{origen}",isDest:false}},{{x:960,y:380,label:"",isDest:false}},{{x:1480,y:480,label:"{destino}",isDest:true}}].map((st,i)=>{{
+          const frac=i===0?0:i===1?0.45:0.9;
+          const sc=spring({{frame:frame-frac*{duration_f},fps:30,config:{{damping:14,stiffness:180}}}});
+          const op=interpolate(trainP,[frac,frac+0.1],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+          if(trainP<frac-0.05)return null;
+          return(<g key={{i}} transform={{`translate(${{st.x}},${{st.y}})`}}>
+            <circle r={{st.isDest?22:16}} fill="#f4f1ea" stroke={{st.isDest?"{station_dark}":"#f4a261"}} strokeWidth={{st.isDest?6:4}} transform={{`scale(${{sc}})`}}/>
+            {{st.isDest&&<circle r={{8}} fill="#f4a261" transform={{`scale(${{sc}})`}}/>}}
+            {{st.label&&<g transform={{`translate(0,${{st.isDest?48:-34}})`}} opacity={{op}}>
+              <text textAnchor="middle" style={{{{font:`800 ${{st.isDest?26:20}}px Arial Black,sans-serif`}}}} fill={{st.isDest?"#fff":"#1a1a2e"}} letterSpacing={{2}}>{{st.label}}</text>
+            </g>}}
+          </g>);
+        }})}}
+        <g transform="translate(960,1010)" opacity={{interpolate(frame,[20,50],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}})}}>
+          <text textAnchor="middle" style={{{{font:"900 38px Arial Black,sans-serif"}}}} fill="#fff" letterSpacing={{4}}>{origen.upper()} → {destino.upper()}</text>
+        </g>
+        {{trainP>0.9&&[1,2,3].map(i=>{{
+          const rp=interpolate(frame,[Math.floor({duration_f}*0.88)+i*8,{duration_f}],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp",easing:Easing.out(Easing.cubic)}});
+          return<circle key={{i}} cx={{1480}} cy={{480}} r={{30+rp*80}} fill="none" stroke={{i===1?"#f4a261":i===2?"#e63946":"#457b9d"}} strokeWidth={{Math.max(0,4-rp*4)}} opacity={{1-rp}}/>;
+        }})}}
+        <rect width={{1920}} height={{1080}} fill="url(#vig)"/>
+        <rect width={{1920}} height={{1080}} fill="transparent" filter="url(#gn)" opacity={{0.07}}/>
+      </svg>
+    </AbsoluteFill>
+  );
+}}
+'''
+
+
+# ── TSX #10 Tipografía Cinética ───────────────────────────────────────────────
+def _tsx_tipografia_cinetica(frase, covers, duration_f):
+    # Extrae la primera pregunta del covers, o primera oración si no hay "?"
+    import re as _re
+    m = _re.search(r'[^.!?]*\?', covers)
+    if m:
+        frase_display = m.group().strip()
+    else:
+        # Primera oración o primera coma
+        frase_display = _re.split(r'[.,]', covers)[0].strip()
+
+    # Partir en palabras y construir líneas — ancho objetivo 700px
+    # Estimar: cada char pesa ~55px a 90px de font
+    # Ajustamos font_size según largo total para que siempre ocupe ~60% de pantalla
+    char_total = len(frase_display)
+    if char_total <= 20:
+        font_size = 160
+        max_chars_per_line = 16   # 1720 / 96px
+    elif char_total <= 40:
+        font_size = 120
+        max_chars_per_line = 22   # 1720 / 72px
+    elif char_total <= 65:
+        font_size = 90
+        max_chars_per_line = 30   # 1720 / 54px
+    else:
+        font_size = 70
+        max_chars_per_line = 40   # 1720 / 42px
+
+    words = frase_display.split()
+    lines = []
+    current = []
+    for w in words:
+        test = " ".join(current + [w])
+        if current and len(test) > max_chars_per_line:
+            lines.append(" ".join(current))
+            current = [w]
+        else:
+            current.append(w)
+    if current:
+        lines.append(" ".join(current))
+
+    n = len(lines)
+    line_h = int(font_size * 1.25)
+    total_h = n * line_h
+    start_y = 540 - total_h // 2 + line_h // 2
+
+    lines_jsx = "\n".join([
+        f'''        {{frame>{i*18}&&<g transform={{`translate(960,{start_y + i*line_h})`}}
+          opacity={{interpolate(frame,[{i*18},{i*18+15}],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}})}}>
+          <text textAnchor="middle" style={{{{font:"900 {font_size}px Arial Black,sans-serif",letterSpacing:"-1px"}}}}
+            fill={{frame%48<16?"#111010":"#F1EADB"}}>{ln}</text>
+        </g>}}'''
+        for i, ln in enumerate(lines)
+    ])
+    return f'''import {{ AbsoluteFill, interpolate, useCurrentFrame }} from "remotion";
+
+export const FPS = 30;
+export const DURACION_F = {duration_f};
+
+export function MetroComp(){{
+  const frame=useCurrentFrame();
+  const fIn=interpolate(frame,[0,12],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const fOut=interpolate(frame,[{duration_f}-20,{duration_f}],[1,0],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const bg=frame%48<16?"#F1EADB":frame%48<32?"#111010":"#C4552E";
+  return(
+    <AbsoluteFill style={{{{opacity:fIn*fOut,background:bg}}}}>
+      <svg width={{1920}} height={{1080}} style={{{{position:"absolute",top:0,left:0}}}}>
+        <text x={{20}} y={{40}} style={{{{font:"500 13px monospace"}}}} fill="rgba(0,0,0,0.3)">SEN6 · #{duration_f//30}s · TIPOGRAFÍA CINÉTICA</text>
+        <line x1={{0}} y1={{50}} x2={{1920}} y2={{50}} stroke="rgba(0,0,0,0.15)" strokeWidth={{1}}/>
+        <rect x={{0}} y={{1030}} width={{interpolate(frame,[0,{duration_f}],[0,1920],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}})}} height={{8}} fill="#C4552E" opacity={{0.7}}/>
+{lines_jsx}
+      </svg>
+    </AbsoluteFill>
+  );
+}}
+'''
+
+
+# ── TSX #09 Gráfico Editorial ─────────────────────────────────────────────────
+def _tsx_grafico_editorial(stat, covers, duration_f):
+    return f'''import {{ AbsoluteFill, interpolate, spring, useCurrentFrame, Easing }} from "remotion";
+
+export const FPS = 30;
+export const DURACION_F = {duration_f};
+
+export function MetroComp(){{
+  const frame=useCurrentFrame();
+  const fIn=interpolate(frame,[0,12],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const fOut=interpolate(frame,[{duration_f}-20,{duration_f}],[1,0],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const curveP=interpolate(frame,[15,Math.floor({duration_f}*0.75)],[0,1],{{easing:Easing.inOut(Easing.cubic),extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const pts=Array.from({{length:60}},(_,i)=>{{
+    const t=i/59;
+    const x=160+t*1300;
+    const y=t<0.6?780-t*50:780-30-(t-0.6)*1600;
+    return`${{i===0?"M":"L"}}${{x}},${{Math.max(180,y)}}`;
+  }});
+  const pathStr=pts.join(" ");
+  const pathLen=1800;
+  return(
+    <AbsoluteFill style={{{{opacity:fIn*fOut,background:"#f4f1ea"}}}}>
+      <svg width={{1920}} height={{1080}} style={{{{position:"absolute",top:0,left:0}}}}>
+        <defs><filter id="paper"><feTurbulence type="fractalNoise" baseFrequency="0.04 0.08" numOctaves="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2" xChannelSelector="R" yChannelSelector="G"/></filter></defs>
+        <rect width={{1920}} height={{1080}} fill="#f4f1ea"/>
+        <line x1={{0}} y1={{80}} x2={{1920}} y2={{80}} stroke="#1a1a2e" strokeWidth={{3}}/>
+        <line x1={{0}} y1={{86}} x2={{1920}} y2={{86}} stroke="#1a1a2e" strokeWidth={{1}}/>
+        <text x={{80}} y={{60}} style={{{{font:"600 11px monospace",letterSpacing:4}}}} fill="#C4552E">ANÁLISIS · RIQUEZA Y FAMA</text>
+        <text x={{80}} y={{160}} style={{{{font:"800 72px Georgia,serif"}}}} fill="#1a1a2e">{stat[:30]}</text>
+        <line x1={{160}} y1={{820}} x2={{1500}} y2={{820}} stroke="#1a1a2e" strokeWidth={{2}}/>
+        <line x1={{160}} y1={{200}} x2={{160}} y2={{820}} stroke="#1a1a2e" strokeWidth={{2}}/>
+        <path d="M 160 820 L 1500 820" fill="none" stroke="#888" strokeWidth={{1}} strokeDasharray="6 4"/>
+        <path d={{pts.slice(0,Math.floor(60*curveP)).join(" ")}} fill="none" stroke="#C4552E" strokeWidth={{4}} strokeLinecap="round"/>
+        {{curveP>0.6&&<text x={{1420}} y={{300}} style={{{{font:"italic 700 28px Georgia,serif"}}}} fill="#C4552E">↑ aquí empieza</text>}}
+        <text x={{600}} y={{870}} style={{{{font:"500 18px monospace"}}}} fill="#888">tiempo →</text>
+      </svg>
+    </AbsoluteFill>
+  );
+}}
+'''
+
+
+# ── TSX #13 Clase en Pizarrón ─────────────────────────────────────────────────
+def _tsx_pizarron(stat, covers, duration_f):
+    lineas = [covers[i:i+40] for i in range(0, min(120, len(covers)), 40)]
+    lineas_jsx = "\n".join([
+        f'        {{frame>{20+i*30}&&<text x={{200}} y={{{350+i*90}}} style={{{{font:"700 52px cursive"}}}} fill="white" opacity={{interpolate(frame,[{20+i*30},{35+i*30}],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}})}}>{"  ".join(list(l))[:36]}</text>}}'
+        for i, l in enumerate(lineas[:3])
+    ])
+    return f'''import {{ AbsoluteFill, interpolate, useCurrentFrame }} from "remotion";
+
+export const FPS = 30;
+export const DURACION_F = {duration_f};
+
+export function MetroComp(){{
+  const frame=useCurrentFrame();
+  const fIn=interpolate(frame,[0,12],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const fOut=interpolate(frame,[{duration_f}-20,{duration_f}],[1,0],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  return(
+    <AbsoluteFill style={{{{opacity:fIn*fOut}}}}>
+      <svg width={{1920}} height={{1080}} style={{{{position:"absolute",top:0,left:0}}}}>
+        <defs>
+          <radialGradient id="bd" cx="50%" cy="50%" r="60%"><stop offset="0%" stopColor="#2d5a27"/><stop offset="100%" stopColor="#1a3d16"/></radialGradient>
+          <filter id="chalk"><feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="3" xChannelSelector="R" yChannelSelector="G"/></filter>
+        </defs>
+        <rect width={{1920}} height={{1080}} fill="url(#bd)"/>
+        <rect x={{0}} y={{0}} width={{1920}} height={{60}} fill="#3d2b1f"/>
+        <rect x={{0}} y={{1020}} width={{1920}} height={{60}} fill="#3d2b1f"/>
+        <line x1={{120}} y1={{60}} x2={{120}} y2={{1020}} stroke="rgba(255,255,180,0.15)" strokeWidth={{2}}/>
+        {lineas_jsx}
+        {{frame>{duration_f-60}&&<g>
+          <circle cx={{900}} cy={{500}} r={{interpolate(frame,[{duration_f-60},{duration_f-20}],[0,220],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}})}} fill="none" stroke="rgba(255,255,0,0.7)" strokeWidth={{5}} filter="url(#chalk)"/>
+        </g>}}
+        <text x={{960}} y={{200}} textAnchor="middle" style={{{{font:"700 80px cursive"}}}} fill="rgba(255,255,180,0.9)" filter="url(#chalk)">{stat[:25]}</text>
+      </svg>
+    </AbsoluteFill>
+  );
+}}
+'''
+
+
+# ── TSX #35 Noir Detective ────────────────────────────────────────────────────
+def _tsx_noir(covers, duration_f, bg_import, bg_element):
+    linea = covers[:50]
+    return f'''import {{ AbsoluteFill, interpolate, spring, useCurrentFrame{bg_import} }} from "remotion";
+
+export const FPS = 30;
+export const DURACION_F = {duration_f};
+
+export function MetroComp(){{
+  const frame=useCurrentFrame();
+  const fIn=interpolate(frame,[0,15],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const fOut=interpolate(frame,[{duration_f}-25,{duration_f}],[1,0],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const rainLines=Array.from({{length:120}},(_,i)=>{{
+    const x=(i*137+frame*3)%1920;
+    const y=(i*97+frame*8)%1080;
+    return{{x,y}};
+  }});
+  return(
+    <AbsoluteFill style={{{{opacity:fIn*fOut,background:'#000'}}}}>
+{bg_element}
+      <svg width={{1920}} height={{1080}} style={{{{position:"absolute",top:0,left:0}}}}>
+        <defs>
+          <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch" result="n"/><feColorMatrix type="saturate" values="0" in="n" result="g"/><feBlend in="SourceGraphic" in2="g" mode="multiply"/></filter>
+          <radialGradient id="spot" cx="50%" cy="30%" r="45%"><stop offset="0%" stopColor="rgba(255,255,220,0.25)"/><stop offset="100%" stopColor="transparent"/></radialGradient>
+        </defs>
+        {"" if bg_element else '<rect width={1920} height={1080} fill="#111"/>'}
+        <rect width={{1920}} height={{1080}} fill="url(#spot)"/>
+        {{rainLines.map((p,i)=><line key={{i}} x1={{p.x}} y1={{p.y}} x2={{p.x+2}} y2={{p.y+18}} stroke="rgba(180,200,255,0.18)" strokeWidth={{1}}/>)}}
+        {{frame>20&&<g opacity={{interpolate(frame,[20,50],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}})}}>
+          <rect x={{580}} y={{300}} width={{760}} height={{300}} fill="rgba(0,0,0,0.75)" stroke="rgba(255,255,255,0.3)" strokeWidth={{2}}/>
+          <text x={{960}} y={{390}} textAnchor="middle" style={{{{font:"700 24px monospace",letterSpacing:4}}}} fill="rgba(255,255,255,0.4)">CASO ABIERTO</text>
+          <text x={{960}} y={{470}} textAnchor="middle" style={{{{font:"italic 700 38px Georgia,serif"}}}} fill="rgba(255,255,220,0.9)">{linea}</text>
+          <line x1={{620}} y1={{510}} x2={{1300}} y2={{510}} stroke="rgba(255,0,0,0.6)" strokeWidth={{2}}/>
+        </g>}}
+        <rect width={{1920}} height={{1080}} fill="transparent" filter="url(#grain)" opacity={{0.12}}/>
+      </svg>
+    </AbsoluteFill>
+  );
+}}
+'''
+
+
+# ── TSX #08 Mapa Topográfico ──────────────────────────────────────────────────
+def _tsx_mapa_topografico(covers, duration_f, bg_import, bg_element):
+    return f'''import {{ AbsoluteFill, interpolate, useCurrentFrame{bg_import} }} from "remotion";
+
+export const FPS = 30;
+export const DURACION_F = {duration_f};
+
+function noise(x,y){{return(Math.sin(x*3.7+y*1.3)*0.5+Math.sin(x*7.1-y*4.9)*0.3+Math.sin(x*0.9+y*8.1)*0.2);}}
+
+export function MetroComp(){{
+  const frame=useCurrentFrame();
+  const fIn=interpolate(frame,[0,12],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const fOut=interpolate(frame,[{duration_f}-20,{duration_f}],[1,0],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const drawP=interpolate(frame,[10,Math.floor({duration_f}*0.8)],[0,1],{{extrapolateLeft:"clamp",extrapolateRight:"clamp"}});
+  const levels=10;
+  const contours=Array.from({{length:levels}},(_,li)=>{{
+    const th=0.1+li*0.08;
+    const pts=Array.from({{length:60}},(_,i)=>{{
+      const t=i/59;
+      const x=100+t*1720;
+      const h=noise(t*3,0.5)*0.4+noise(t*1.5,0.3)*0.6;
+      const y=850-h*500*(1-Math.abs(t-0.5)*1.2);
+      return`${{i===0?"M":"L"}}${{x}},${{y+li*18-80}}`;
+    }});
+    return pts.join(" ");
+  }});
+  return(
+    <AbsoluteFill style={{{{opacity:fIn*fOut,background:"#f2ede4"}}}}>
+{bg_element}
+      <svg width={{1920}} height={{1080}} style={{{{position:"absolute",top:0,left:0}}}}>
+        {"" if bg_element else '<rect width={1920} height={1080} fill="#f2ede4"/>'}
+        {{contours.map((d,i)=>{{
+          const pLen=1800,drawn=pLen*drawP;
+          return<path key={{i}} d={{d}} fill="none"
+            stroke={{i%3===0?"#8b6914":"#c4a46b"}} strokeWidth={{i%3===0?2:1}}
+            strokeDasharray={{`${{pLen}} ${{pLen}}`}} strokeDashoffset={{pLen-drawn}}/>;
+        }})}}
+        <rect x={{20}} y={{20}} width={{220}} height={{80}} fill="#f2ede4" stroke="#1a1a2e" strokeWidth={{2}}/>
+        <text x={{35}} y={{50}} style={{{{font:"700 11px monospace",letterSpacing:3}}}} fill="#1a1a2e">MAPA TOPOGRÁFICO</text>
+        <text x={{35}} y={{85}} style={{{{font:"600 24px monospace"}}}} fill="#8b6914">{covers[:20]}</text>
+        <text x={{1700}} y={{50}} style={{{{font:"600 13px monospace"}}}} fill="#888">N ↑</text>
+        <line x1={{1700}} y1={{55}} x2={{1700}} y2={{95}} stroke="#888" strokeWidth={{2}}/>
+      </svg>
+    </AbsoluteFill>
+  );
+}}
+'''
+
+
+
+# ── TSX Pregunta sobre imagen ────────────────────────────────────────────────
+def _tsx_pregunta(pregunta, duration_f, bg_import, bg_element):
+    words = pregunta.split()
+    lines, cur = [], ""
+    for w in words:
+        if len(cur) + len(w) + 1 <= 28:
+            cur = (cur + " " + w).strip()
+        else:
+            if cur: lines.append(cur)
+            cur = w
+    if cur: lines.append(cur)
+    lines = lines[:3]
+
+    lines_jsx = ""
+    for i, line in enumerate(lines):
+        y = 440 + i * 160
+        fi, fi2 = 10 + i * 8, 25 + i * 8
+        lines_jsx += (
+            "\n        {frame>" + str(fi) + "&&<g opacity={interpolate(frame,[" + str(fi) + "," + str(fi2) + "],[0,1],{extrapolateLeft:\"clamp\",extrapolateRight:\"clamp\"})}>"
+            "\n          <text x={960} y={" + str(y) + "} textAnchor=\"middle\""
+            " style={{font:\"900 110px Arial Black,sans-serif\",letterSpacing:\"-2px\"}}"
+            " fill=\"white\" stroke=\"rgba(0,0,0,0.9)\" strokeWidth={8} paintOrder=\"stroke\">" + line + "</text>"
+            "\n        </g>}"
+        )
+
+    tsx = (
+        "import { AbsoluteFill, interpolate, useCurrentFrame" + bg_import + " } from \"remotion\";\n\n"
+        "export const FPS = 30;\n"
+        "export const DURACION_F = " + str(duration_f) + ";\n\n"
+        "export function MetroComp(){\n"
+        "  const frame=useCurrentFrame();\n"
+        "  const fIn=interpolate(frame,[0,15],[0,1],{extrapolateLeft:\"clamp\",extrapolateRight:\"clamp\"});\n"
+        "  const fOut=interpolate(frame,[" + str(duration_f) + "-20," + str(duration_f) + "],[1,0],{extrapolateLeft:\"clamp\",extrapolateRight:\"clamp\"});\n"
+        "  const lW=interpolate(frame,[5," + str(duration_f) + "-25],[0,1920],{extrapolateLeft:\"clamp\",extrapolateRight:\"clamp\"});\n"
+        "  return(\n"
+        "    <AbsoluteFill style={{opacity:fIn*fOut,background:\"#000\"}}>\n"
+        + bg_element + "\n"
+        "      <div style={{position:\"absolute\",bottom:0,left:0,width:1920,height:400,background:\"linear-gradient(to top, rgba(0,0,0,0.85) 0%, transparent 100%)\"}}/>\n"
+        "      <div style={{position:\"absolute\",top:0,left:0,width:1920,height:200,background:\"linear-gradient(to bottom, rgba(0,0,0,0.5) 0%, transparent 100%)\"}}/>\n"
+        "      <svg width={1920} height={1080} style={{position:\"absolute\",top:0,left:0}}>\n"
+        "        <rect x={0} y={1072} width={lW} height={8} fill=\"#C4552E\"/>\n"
+        "        {frame>5&&<text x={960} y={680} textAnchor=\"middle\" style={{font:\"900 600px Arial Black,sans-serif\"}} fill=\"rgba(255,255,255,0.04)\">?</text>}\n"
+        + lines_jsx + "\n"
+        "      </svg>\n"
+        "    </AbsoluteFill>\n"
+        "  );\n"
+        "}\n"
+    )
+    return tsx
+
+# ── Render con Remotion ───────────────────────────────────────────────────────
+
+# ── #26 Diario Antiguo (dinámico: plantilla + props + foto real) ──────────────
+import re as _re
+
+def asegurar_fotos(carpeta, maximo=5):
+    """Usa las fotos de la carpeta; si no hay ninguna, las busca en Brave y las guarda."""
+    import io, urllib.parse
+    exts = (".jpg", ".jpeg", ".png", ".webp", ".avif")
+    if any(f.suffix.lower() in exts for sub in ("fotos_protagonista", "imagenes")
+           for f in (carpeta / sub).glob("*")):
+        return True
+    from PIL import Image
+    nombre = _re.sub(r"_v\d+$", "", carpeta.name).replace("_", " ").title()
+    destino = carpeta / "fotos_protagonista"
+    n = 0
+    try:
+        key = (Path.home() / ".brave_key").read_text().strip()
+        url = "https://api.search.brave.com/res/v1/images/search?" + urllib.parse.urlencode(
+            {"q": nombre, "count": 20, "safesearch": "strict"})
+        req = urllib.request.Request(url, headers={"X-Subscription-Token": key, "Accept": "application/json"})
+        resultados = json.load(urllib.request.urlopen(req, timeout=30))["results"]
+    except Exception as e:
+        print(f"  ⚠ Brave falló: {e}")
+        return False
+    for r in resultados:
+        if n >= maximo:
+            break
+        try:
+            req = urllib.request.Request(r["properties"]["url"], headers={"User-Agent": "Mozilla/5.0"})
+            im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=20).read(15_000_000))).convert("RGB")
+            if min(im.size) < 500:
+                continue
+            destino.mkdir(parents=True, exist_ok=True)
+            n += 1
+            im.save(destino / f"brave_{n:02d}.jpg", quality=92)
+        except Exception:
+            continue
+    if n:
+        print(f"  ⚠ {n} fotos de {nombre} bajadas de Brave a {destino}: REVISALAS (persona correcta y derechos)")
+    return n > 0
+
+
+def _pick_foto(seg, carpeta, public_dir):
+    """Elige foto del protagonista (round-robin por segmento) y la copia a public/ como jpg."""
+    from PIL import Image
+    exts = (".jpg", ".jpeg", ".png", ".webp", ".avif")
+    fotos = []
+    for sub in ("fotos_protagonista", "imagenes"):
+        d = carpeta / sub
+        if d.exists():
+            fotos += sorted(f for f in d.glob("*") if f.suffix.lower() in exts)
+    if not fotos:
+        return None, "50% 0%"
+    # preferir verticales/grandes primero
+    def score(f):
+        try:
+            w, h = Image.open(f).size
+            return -(w * h)
+        except Exception:
+            return 0
+    fotos.sort(key=score)
+    f = fotos[(seg.get("segment_id", 1) - 1) % len(fotos)]
+    name = f"foto_seg{seg.get('segment_id', 0):02d}.jpg"
+    im = Image.open(f).convert("RGB")
+    im.save(public_dir / name, quality=92)
+    w, h = im.size
+    return name, ("50% 0%" if h > w else "50% 30%")
+
+
+def _periodico_props(seg, carpeta, foto, pos):
+    """Props del periódico: override en seg['periodico'] (lo ideal: lo redacta Claude al aprobar) + heurística desde covers_text."""
+    covers = seg.get("covers_text", "").strip()
+    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    apellido = nombre.split()[-1].upper()
+    sents = [x.strip() for x in _re.split(r'(?<=[.!?])\s+', covers) if x.strip()]
+    m = _re.search(r'(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})', covers, _re.I)
+    y = _re.search(r'\b(19\d{2}|20[0-2]\d)\b', covers)
+    fecha = f"{m.group(1).upper()} DE {m.group(2)}" if m else (f"AÑO {y.group(1)}" if y else "EDICIÓN DE COLECCIÓN")
+    anio = (m.group(2) if m else (y.group(1) if y else ""))
+    half = max(1, len(sents) // 2)
+    d = dict(
+        diario="El Diario de la Tarde", lema="El periódico de mayor circulación nacional",
+        fecha=fecha, edicion="EDICIÓN ESPECIAL", clima="☁ EDICIÓN VESPERTINA",
+        folio="AÑO LXII · N.° 21.891 · 24 PÁGINAS · PRECIO 150",
+        titular="",  # obligatorio en seg["periodico"], lo redacta Claude con el audio del segmento
+        bajada=(sents[0] if sents else covers)[:120],
+        col1=" ".join(sents[:half])[:360] or covers[:360],
+        col3=" ".join(sents[half:])[:260],
+        aviso1="NOTICIA DEL DÍA", aviso2=(f"Edición {anio}" if anio else "Edición de colección"),
+        foto=foto or "", pieFoto=nombre, posFoto=pos,
+    )
+    d.update(seg.get("periodico", {}))
+    return d
+
+
+def _tsx_diario(seg, foto_filename, carpeta, duration_f):
+    import json as _json
+    tpl = (TEMPLATES_DIR / "diario_26.tsx").read_text()
+    pos = seg.get("_pos_foto", "50% 0%")
+    props = _periodico_props(seg, carpeta, foto_filename, pos)
+    return (tpl + "\n\nconst PROPS = " + _json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Periodico26 {...PROPS} />;\n")
+
+
+def _cuaderno_props(seg):
+    """Ítems = lista_items del segmento, o los logros "<número> <cosa>" del texto."""
+    import re
+    over = seg.get("cuaderno", {})
+    covers = seg.get("covers_text", "")
+    items = over.get("items") or seg.get("lista_items") or [
+        m.strip() for m in re.findall(
+            r"\b(?!(?:19|20)\d\d\b)\d[\d.,]*\s+(?:millones de (?!d[óo]lares|pesos|euros))?(?!(?:de|del|y|a|en|al|millón|millones|mil|por)\b)"
+            r"(?:(?-i:[A-ZÁÉÍÓÚ])[\w-]+(?:\s+(?:de\s+)?(?-i:[A-ZÁÉÍÓÚ])[\w-]+)?|[\w-]+(?:\s+de\s+[\w-]+)?)"
+            r"(?:\s+(?:mundial(?:es)?|olímpic\w+|nacional(?:es)?|internacional(?:es)?))?",
+            covers, re.IGNORECASE)]
+    ganador = len(items) - 1 if "ganador" not in over else over["ganador"]
+    if "items" not in over and re.search(r"fortuna", covers, re.IGNORECASE):
+        items = items[:5] + ["¿Fortuna?"]
+        ganador = len(items) - 1
+    return {"titulo": over.get("titulo") or seg.get("cuaderno_titulo") or "Su carrera",
+            "items": items[:6], "ganador": min(ganador, 5), "nota": over.get("nota", "¡ESTA!")}
+
+
+def _tsx_cuaderno(seg, duration_f):
+    tpl = (TEMPLATES_DIR / "cuaderno_15.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Cuaderno15Props = " + json.dumps(_cuaderno_props(seg), ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Cuaderno15 {...PROPS} />;\n")
+
+
+def _tsx_plano(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    m = _re.search(r"\b(mansión|residencia|propiedad|casa|apartamento|penthouse|finca|hacienda)\b", covers, _re.I)
+    tipo = m.group(1).lower() if m else "propiedad"
+    bajada = covers[m.start():].split(".")[0].strip(" ,") if m else ""
+    if m:  # con el artículo que la precede: "Una residencia en ..."
+        art = _re.search(r"\b(una|un|la|el|su)\s+$", covers[:m.start()], _re.I)
+        if art:
+            bajada = art.group(1) + " " + bajada
+    props = dict(titulo=seg.get("propiedad_location") or tipo, tipo=tipo.upper(), bajada=__import__("textwrap").shorten(",".join(bajada.split(" que ")[0].split(",")[:2]), 48, placeholder="…"),
+                 propietario=carpeta.name.replace("_v2", "").replace("_", " ").title(),
+                 forma="edificio" if tipo in ("apartamento", "penthouse") else "casa")
+    props.update(seg.get("plano", {}))
+    tpl = (TEMPLATES_DIR / "plano_14.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Plano14Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Plano14 {...PROPS} />;\n")
+
+
+def _tsx_postits(seg, carpeta, duration_f):
+    from PIL import Image
+    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    fotos = []
+    for sub in ("fotos_protagonista", "imagenes"):
+        for f in sorted((carpeta / sub).glob("*")):
+            if len(fotos) == 5 or f.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp", ".avif"):
+                continue
+            name = f"postit_{len(fotos) + 1}.jpg"
+            try:
+                Image.open(f).convert("RGB").save(public / name, quality=92)
+            except Exception:
+                continue
+            fotos.append(name)
+    if not fotos:
+        raise SystemExit(f"SIN FOTOS en {carpeta}/fotos_protagonista/: no se renderiza el post-it")
+    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    # nota clave: lo último que se oye (tras ":" si lo hay), máx. 36 caracteres
+    covers = seg.get("covers_text", "")
+    trozo = [t for t in _re.split(r"[:.;,?!]", covers) if len(t.split()) >= 3]
+    trozo = trozo[-1].strip() if trozo else nombre
+    while len(trozo) > 36:
+        trozo = trozo.rsplit(" ", 1)[0]
+    trozo = trozo[0].upper() + trozo[1:]
+    props = dict(nombre=nombre, fotos=fotos, frase=trozo,
+                 clave=max(trozo.split(), key=len).strip("«»\"'"))
+    props.update(seg.get("postits", {}))
+    tpl = (TEMPLATES_DIR / "postits_22.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Postits22Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Postits22 {...PROPS} />;\n")
+
+
+def _tsx_cinetica(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    # la frase más larga del segmento (descarta restos de la frase anterior)
+    frases = [f.strip(" ,;:\"“”") for f in _re.split(r"(?<=[.!?])\s+", covers)]
+    frase = max(frases, key=len).rstrip(".,")
+    palabras = frase.split()[:14]
+    vacias = {"una","uno","unos","unas","que","como","para","pero","porque","donde","cuando","desde","hasta","sobre","entre","este","esta","estos","ese","esa","los","las","del","con","por","sin","más","muy","ser","fue","era","son","hay","sus","les","nos"}
+    claves = [w.strip("¿?¡!,.;:\"“”") for w in palabras]
+    claves = [w for w in claves if len(w) > 3 and w.lower() not in vacias]
+    if len(claves) > 4:
+        claves = claves[:3] + claves[-1:]
+    lineas, actual = [], ""
+    for w in palabras:
+        if actual and len(actual + " " + w) > 22:
+            lineas.append(actual); actual = w
+        else:
+            actual = (actual + " " + w).strip()
+    lineas.append(actual)
+    props = dict(titulo=carpeta.name.replace("_v2", "").replace("_", " ").title(),
+                 numero=f"{seg.get('segment_id', 0):02d}", claves=claves or palabras[:3], lineas=lineas[:4])
+    props.update(seg.get("cinetica", {}))
+    tpl = (TEMPLATES_DIR / "tipografia_10.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Tipografia10Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Tipografia10 {...PROPS} />;\n")
+
+
+def _tsx_manga(seg, carpeta, duration_f):
+    from PIL import Image
+    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    todas.sort(key=lambda f: f.stat().st_size, reverse=True)   # las de más detalle primero
+    fotos = []
+    for f in todas[:4]:
+        name = f"manga_{len(fotos) + 1}.jpg"
+        Image.open(f).convert("RGB").save(public / name, quality=92)
+        fotos.append(name)
+    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    covers = seg.get("covers_text", "").strip()
+    frase = max(_re.split(r"(?<=[.!?])\s+", covers), key=len).strip(" .,")
+    cartela = __import__("textwrap").shorten(frase, 120, placeholder="…")
+    unico = _re.search(r"ningún otro|único|nadie", covers, _re.I)
+    props = dict(titulo=nombre, fotos=fotos, cartela=cartela[0].upper() + cartela[1:] if cartela else nombre,
+                 dialogo="¡Nadie más!" if unico else "¡Mirá esto!", grito="¡ÚNICO!" if unico else "¡WOW!")
+    props.update(seg.get("manga", {}))
+    tpl = (TEMPLATES_DIR / "manga_23.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Manga23Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Manga23 {...PROPS} />;\n")
+
+
+def _tsx_acuarela(seg, carpeta, duration_f):
+    from PIL import Image
+    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "motivo.jpg", quality=92)
+    covers = seg.get("covers_text", "").strip()
+    frases = [f.strip(" ,;:") for f in _re.split(r"(?<=[.!?])\s+", covers) if f.strip()]
+    completas = [f for f in frases if f[:1].isupper() or f[:1] == "¿"] or frases
+    frase = _re.sub(r"^(pero|y|sin embargo)[ ,]+", "", completas[-1].rstrip("."), flags=_re.I)
+    frase = __import__("textwrap").shorten(frase, 60, placeholder="…")
+    props = dict(foto="motivo.jpg", frase=frase[0].upper() + frase[1:],
+                 pregunta=bool(_re.search(r"pregunta|\?|misterio|nadie sabe", covers, _re.I)))
+    props.update(seg.get("acuarela", {}))
+    tpl = (TEMPLATES_DIR / "acuarela_16.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Acuarela16Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Acuarela16 {...PROPS} />;\n")
+
+
+def _tsx_diorama(seg, carpeta, duration_f):
+    from PIL import Image
+    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "recorte.jpg", quality=92)
+    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    covers = seg.get("covers_text", "")
+    dato = _re.search(r"\d+(?:[.,]\d+)? [a-záéíóúñ]+(?: de [a-záéíóúñ]+)?", covers)
+    preguntas = [q.split(" que lo ")[0].strip(" ?,.") for q in _re.findall(r"¿[^¿?]+\??", covers)]
+    if preguntas:
+        frase = __import__("textwrap").shorten(preguntas[-1], 55, placeholder="…") + "?"
+    else:
+        frase = __import__("textwrap").shorten(max(_re.split(r"[.!?]", covers), key=len).strip(" ,"), 55, placeholder="…")
+    titulo = dato.group() if dato else nombre
+    props = dict(foto="recorte.jpg", titulo=titulo[0].upper() + titulo[1:],
+                 etiqueta=nombre if dato else "La historia", frase=frase)
+    props.update(seg.get("diorama", {}))
+    tpl = (TEMPLATES_DIR / "diorama_21.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Diorama21Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Diorama21 {...PROPS} />;\n")
+
+
+def _tsx_topografico(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    # etapas: trozos cortos de una enumeración ("contrato por contrato, estadio por estadio")
+    etapas = []
+    for t in _re.split(r"[,;:.]", covers):
+        m = _re.match(r"\s*(\w+) (?:por|a|tras) \1\b", t, _re.I)
+        if m:
+            etapas.append(m.group(1).capitalize())
+    if len(etapas) < 2:
+        etapas = [t.strip().capitalize() for t in _re.split(r"[,;:.]", covers) if 1 <= len(t.split()) <= 3 and len(t.strip()) <= 18]
+    m = _re.search(r"(el|la) (más|mejor|único|única) \w+", covers, _re.I)
+    props = dict(titulo=nombre, subtitulo="El recorrido", campamentos=etapas[:4],
+                 cumbre=m.group(0) if m else "La cima")
+    props.update(seg.get("topografico", {}))
+    tpl = (TEMPLATES_DIR / "topografico_08.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Topografico08Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Topografico08 {...PROPS} />;\n")
+
+
+def _tsx_sumie(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "").strip(" ,.;")
+    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    antes, sep, despues = covers.partition(":")
+    anuncio = _re.search(r"(el|la) [\w]+ que nadie \w+", antes, _re.I)
+    titulo = anuncio.group(0) if anuncio else nombre
+    frase = (despues if sep else covers).strip(" ,.;")
+    frase = __import__("textwrap").shorten(frase, 90, placeholder="…")
+    props = dict(titulo=titulo, frase=frase[0].upper() + frase[1:],
+                 sello="".join(p[0] for p in nombre.split()[:3]), foto="retrato.jpg")
+    from PIL import Image
+    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "retrato.jpg", quality=92)
+    props.update(seg.get("sumie", {}))
+    tpl = (TEMPLATES_DIR / "sumie_18.tsx").read_text()
+    return (tpl + "\n\nconst PROPS: Sumie18Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Sumie18 {...PROPS} />;\n")
+
+
+def render_segment(seg, carpeta, key):
+    seg_id    = seg["segment_id"]
+    atlas_id  = seg.get("atlas_id", "")
+    duration  = seg.get("duration", 6.0)
+    img_dir   = carpeta / "03-imagenes"
+    out_mp4   = img_dir / f"plano_animado_{seg_id:02d}.mp4"
+    seg_dir   = carpeta / f"seg{seg_id:02d}" / "remotion"
+
+    if out_mp4.exists():
+        return True, seg_id, "cached"
+
+    seg_dir.mkdir(parents=True, exist_ok=True)
+    (seg_dir / "public").mkdir(exist_ok=True)
+
+    # 1. Generar imagen de fondo si aplica
+    bg_filename = None
+    if atlas_id in STYLES_NEED_BG or seg.get("plano_tipo") in PLANO_TIPOS_NEED_BG:
+        bg_prompt = build_bg_prompt(seg)
+        if bg_prompt:
+            bg_filename = f"bg_seg{seg_id:02d}.jpg"
+            bg_path     = seg_dir / "public" / bg_filename
+            if not bg_path.exists():
+                ok = _generate_bg_image(bg_prompt, bg_path, key)
+                if not ok:
+                    print(f"  [SEG {seg_id:02d}] ⚠ imagen fondo fallida — continúa sin fondo")
+                    bg_filename = None
+
+    # 1b. Foto real del protagonista si el estilo la exige
+    foto_filename = None
+    if atlas_id in STYLES_NEED_PHOTO:
+        foto_filename, pos = _pick_foto(seg, carpeta, seg_dir / "public")
+        seg["_pos_foto"] = pos
+        if not foto_filename:
+            # Respaldo: foto de prensa generada con AI33 (escena, sin nombrar a la persona real)
+            foto_filename = f"foto_seg{seg_id:02d}.jpg"
+            fp = seg_dir / "public" / foto_filename
+            prompt = (f"Fotografía de prensa documental en blanco y negro, de época, que ilustra esta noticia: "
+                      f"{seg.get('covers_text','')[:160]}. Plano medio, grano de película, alto contraste, "
+                      "estilo fotoperiodismo clásico. Sin texto ni logos.")
+            if fp.exists() or _generate_bg_image(prompt, fp, key):
+                seg["_pos_foto"] = "50% 20%"
+            else:
+                return True, seg_id, "SIN FOTO y AI33 falló → no se renderiza, queda libre para clip YT"
+
+    # Titular: corto y redactado con lo que se oye en ESTE segmento; nunca una frase fija
+    if atlas_id == "#26":
+        titular = seg.get("periodico", {}).get("titular", "").strip()
+        if not titular or len(titular) > 32:
+            return False, seg_id, f"FALTA TITULAR (máx. 32 caracteres) para: {seg.get('covers_text','')}"
+
+    # Sin plantilla propia no se renderiza: nada de caer en tipografía cinética
+    if seg.get("plano_tipo") != "pregunta" and atlas_id not in ("#07", "#08", "#09", "#10", "#13", "#14", "#15", "#16", "#18", "#21", "#22", "#23", "#26", "#35"):
+        return False, seg_id, f"FALTA PLANTILLA {atlas_id} ({seg.get('atlas_style')})"
+
+    # 2. Generar TSX
+    tsx = build_tsx(seg, bg_filename, foto_filename, carpeta)
+    (seg_dir / "Composition.tsx").write_text(tsx)
+
+    # 3. index.tsx
+    (seg_dir / "index.tsx").write_text(f'''import {{registerRoot}} from "remotion";
+import {{MetroComp, FPS, DURACION_F}} from "./Composition";
+import {{Composition}} from "remotion";
+export const RemotionRoot=()=>(<Composition id="Composition" component={{MetroComp}} durationInFrames={{DURACION_F}} fps={{FPS}} width={{1920}} height={{1080}}/>);
+registerRoot(RemotionRoot);
+''')
+
+    # 3b. Symlink node_modules desde seg02 si no existe
+    nm = seg_dir / "node_modules"
+    if not nm.exists():
+        base_nm = TEMPLATES_DIR / "_base" / "node_modules"
+        base_pkg = TEMPLATES_DIR / "_base" / "package.json"
+        if base_nm.exists():
+            nm.symlink_to(base_nm)
+        if base_pkg.exists() and not (seg_dir / "package.json").exists():
+            import shutil as _sh
+            _sh.copy2(str(base_pkg), str(seg_dir / "package.json"))
+
+    # 4. Render
+    result = subprocess.run(
+        ["npx", "remotion", "render", "index.tsx", "Composition",
+         str(out_mp4), "--overwrite"],
+        cwd=str(seg_dir),
+        capture_output=True, text=True, timeout=300
+    )
+    if result.returncode != 0:
+        print(f"  [SEG {seg_id:02d}] ✗ render error:\n{result.stderr[-400:]}")
+        return False, seg_id, "render_error"
+
+    size_kb = out_mp4.stat().st_size // 1024
+    return True, seg_id, f"{size_kb}KB"
+
+
+def _generate_bg_image(prompt, out_path, key):
+    """Genera imagen con AI33 Pro v3 y la guarda en out_path."""
+    try:
+        body = json.dumps({"prompt": prompt, "resolution": "2K", "aspect_ratio": "16:9", "generations_count": 1}).encode()
+        req  = urllib.request.Request("https://api.ai33.pro/v3/image", data=body,
+               headers={"xi-api-key": key, "Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=30) as r:
+            resp = json.loads(r.read())
+        if not resp.get("success"):
+            return False
+        task_id = resp["task_id"]
+
+        # Poll
+        for _ in range(30):
+            time.sleep(4)
+            req2 = urllib.request.Request(f"https://api.ai33.pro/v3/task/{task_id}",
+                   headers={"xi-api-key": key})
+            with urllib.request.urlopen(req2, timeout=30) as r:
+                poll = json.loads(r.read())
+            status = poll.get("data", {}).get("status", "")
+            if status == "done":
+                images = poll["data"]["metadata"].get("result_images", [])
+                if not images: return False
+                img_url = images[0]["imageUrl"]
+                subprocess.run(["curl", "-s", "-L", "-o", str(out_path), img_url], check=True)
+                # Convertir webp → jpg si es necesario
+                if str(out_path).endswith(".jpg") and out_path.read_bytes()[:4] == b'RIFF':
+                    tmp = str(out_path).replace(".jpg", ".webp")
+                    out_path.rename(tmp)
+                    subprocess.run(["python3", "-c",
+                        f"from PIL import Image; Image.open('{tmp}').save('{out_path}','JPEG',quality=92)"],
+                        check=True)
+                return True
+            if status == "error":
+                return False
+        return False
+    except Exception as e:
+        print(f"    AI33 error: {e}")
+        return False
+
+
+# ── Main ──────────────────────────────────────────────────────────────────────
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("carpeta", help="Carpeta del personaje (ej. riqueza/omar_vizquel)")
+    parser.add_argument("--seg",     type=int, default=None, help="Solo el segmento N")
+    parser.add_argument("--workers", type=int, default=2,    help="Renders en paralelo (default:2)")
+    args = parser.parse_args()
+
+    carpeta = Path("/Users/anyelocuesta/Downloads/Canales") / args.carpeta
+    tl_path = carpeta / "05-montaje" / "timeline.json"
+    key_path = Path.home() / ".ai33_key"
+
+    if not tl_path.exists():
+        sys.exit(f"[ERROR] No existe {tl_path}")
+    if not key_path.exists():
+        sys.exit("[ERROR] No se encontró ~/.ai33_key")
+
+    key = key_path.read_text().strip()
+    tl  = json.load(open(tl_path))
+
+    segs = [s for s in tl["visual_timeline"] if s.get("type") == "plano_animado"]
+    if args.seg:
+        segs = [s for s in segs if s["segment_id"] == args.seg]
+
+    print(f"\n{'='*60}")
+    print(f"  generar_clips_remotion — {carpeta.name}")
+    print(f"  Segmentos: {len(segs)} | Workers: {args.workers}")
+    print(f"{'='*60}\n")
+
+    if any(s.get("atlas_id") in ("#16", "#18", "#21", "#22", "#23", "#26") for s in segs) and not asegurar_fotos(carpeta):
+        sys.exit(f"⛔ SIN FOTOS: no hay en la carpeta ni se encontraron en Brave. Poné fotos en {carpeta}/fotos_protagonista/")
+
+    ok_count = 0
+    with ThreadPoolExecutor(max_workers=args.workers) as ex:
+        futures = {ex.submit(render_segment, s, carpeta, key): s for s in segs}
+        for fut in as_completed(futures):
+            ok, seg_id, info = fut.result()
+            status = "✓" if ok else "✗"
+            print(f"  {status} SEG {seg_id:02d}  {info}")
+            if ok: ok_count += 1
+
+    print(f"\n{'='*60}")
+    print(f"  Listos: {ok_count}/{len(segs)}")
+    print(f"{'='*60}\n")
+
+if __name__ == "__main__":
+    main()

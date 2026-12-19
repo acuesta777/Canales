@@ -1,0 +1,143 @@
+import React from "react";
+import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from "remotion";
+import {loadFont as loadKalam} from "@remotion/google-fonts/Kalam";
+import {loadFont as loadIndie} from "@remotion/google-fonts/IndieFlower";
+
+const kalam = loadKalam("normal", {weights: ["400", "700"], subsets: ["latin"]}).fontFamily;
+const indie = loadIndie("normal", {weights: ["400"], subsets: ["latin"]}).fontFamily;
+
+export type Cuaderno15Props = {
+  titulo: string;
+  items: string[];   // máx. 6
+  ganador: number;   // índice del ítem que se resalta
+  nota: string;      // nota roja del remate
+};
+
+const AZUL = "#1f3a93";
+const ROJO = "#c0282d";
+const X = 330;        // margen izquierdo del texto (coordenadas de la hoja)
+const Y0 = 360;       // base del primer renglón de la lista
+const PASO = 100;     // separación entre renglones
+const clamp = {extrapolateLeft: "clamp", extrapolateRight: "clamp"} as const;
+
+// nube: arcos hacia afuera sobre una elipse, empezando por la izquierda
+const nubePath = (cx: number, cy: number, rx: number, ry: number, n = 14) => {
+  const pt = (i: number, k = 1) => {
+    const a = (i / n) * Math.PI * 2 - Math.PI;
+    return `${cx + Math.cos(a) * rx * k} ${cy + Math.sin(a) * ry * k}`;
+  };
+  let d = `M${pt(0)}`;
+  for (let i = 0; i < n; i++) d += ` Q ${pt(i + 0.5, 1.3)} ${pt(i + 1)}`;
+  return d;
+};
+
+export const Cuaderno15: React.FC<Cuaderno15Props> = ({titulo, items, ganador, nota}) => {
+  const frame = useCurrentFrame();
+  const {fps, durationInFrames: D} = useVideoConfig();
+  const t = (a: number, b: number) =>
+    interpolate(frame, [a, b], [0, 1], {...clamp, easing: Easing.inOut(Easing.quad)});
+
+  const entra = spring({frame, fps, config: {damping: 15, stiffness: 90}});
+  const lista = items.slice(0, 6);
+  const n = lista.length;
+  const inicio = 45;
+  const finLista = Math.round(D * 0.58);
+  const cada = (finLista - inicio) / Math.max(n, 1);
+  const r = finLista + 8;                       // arranque del remate
+  const resalta = t(r, r + 22);
+  const nube = t(r + 22, r + 55);
+  const sello = spring({frame: frame - (r + 55), fps, config: {damping: 9, stiffness: 160}});
+  const raya1 = t(r + 68, r + 78);
+  const raya2 = t(r + 76, r + 86);
+
+  const ancho = (s: string, px: number) => Math.min(1300, s.length * px * 0.5);
+  const gy = Y0 + ganador * PASO;
+  const gw = ancho(lista[ganador] ?? "", 72);
+
+  // Punta de la birome: sigue lo que se está escribiendo / trazando
+  let px = X, py = 215;
+  if (frame < inicio) {
+    px = X + ancho(titulo, 92) * t(12, 34);
+    if (frame >= 34) { px = X + ancho(titulo, 92) * t(34, 44); py = 245; }
+  } else if (frame < finLista) {
+    const i = Math.min(n - 1, Math.floor((frame - inicio) / cada));
+    const p = t(inicio + i * cada, inicio + i * cada + cada * 0.75);
+    px = X + ancho(lista[i], 72) * p;
+    py = Y0 + i * PASO - 10;
+  } else {
+    const a = nube * Math.PI * 2 - Math.PI;
+    px = X + gw / 2 + Math.cos(a) * (gw / 2 + 70);
+    py = gy - 22 + Math.sin(a) * 66;
+  }
+  const temblor = Math.sin(frame * 1.7) * 4;
+
+  return (
+    <AbsoluteFill style={{background: "radial-gradient(circle at 40% 30%, #3a302a, #15110f)"}}>
+      <svg width={1920} height={1080} viewBox="0 0 1920 1080">
+        <defs>
+          <filter id="tinta" x="-10%" y="-20%" width="120%" height="140%">
+            <feTurbulence type="fractalNoise" baseFrequency="0.04 0.12" numOctaves={2} seed={4} result="n" />
+            <feDisplacementMap in="SourceGraphic" in2="n" scale={4} />
+          </filter>
+          <filter id="papel">
+            <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves={3} seed={2} />
+            <feColorMatrix type="saturate" values="0" />
+            <feComponentTransfer><feFuncA type="linear" slope="0.09" /></feComponentTransfer>
+          </filter>
+          <clipPath id="ct"><rect x={X - 20} y={110} width={(ancho(titulo, 92) + 120) * t(12, 34)} height={150} /></clipPath>
+          {lista.map((s, i) => (
+            <clipPath key={i} id={`c${i}`}>
+              <rect x={X - 20} y={Y0 + i * PASO - 80} height={110}
+                width={(ancho(s, 72) + 120) * t(inicio + i * cada, inicio + i * cada + cada * 0.75)} />
+            </clipPath>
+          ))}
+        </defs>
+
+        <g transform={`translate(0 ${(1 - entra) * 1100}) rotate(${-1.4 - (1 - entra) * 6} 960 540)`}>
+          <rect x={172} y={52} width={1600} height={1010} rx={10} fill="#000" opacity={0.35} />
+          <rect x={160} y={35} width={1600} height={1010} rx={10} fill="#fbf9f1" />
+          <rect x={160} y={35} width={1600} height={1010} filter="url(#papel)" />
+          {Array.from({length: 17}).map((_, i) => (
+            <line key={i} x1={160} x2={1760} y1={115 + i * 55 - 5} y2={115 + i * 55 - 5} stroke="#9cc7e4" strokeWidth={2} />
+          ))}
+          <line x1={285} x2={285} y1={35} y2={1045} stroke="#e58a8a" strokeWidth={3} />
+          <line x1={295} x2={295} y1={35} y2={1045} stroke="#e58a8a" strokeWidth={2} />
+          {Array.from({length: 9}).map((_, i) => (
+            <circle key={i} cx={212} cy={110 + i * 108} r={20} fill="#221c19" />
+          ))}
+
+          {/* Resaltador */}
+          <path d={`M${X - 15} ${gy - 52} L${X + gw * 0.5} ${gy - 58} L${X + gw + 25} ${gy - 48} L${X + gw + 12} ${gy + 14} L${X + gw * 0.4} ${gy + 8} L${X - 8} ${gy + 16} Z`}
+            fill="#ffe600" opacity={0.55} style={{mixBlendMode: "multiply", clipPath: `inset(0 ${(1 - resalta) * 100}% 0 0)`}} />
+
+          <g filter="url(#tinta)">
+            <text x={X} y={215} clipPath="url(#ct)" fontFamily={kalam} fontWeight={700} fontSize={92} fill={AZUL}>{titulo}</text>
+            <path d={`M${X} 248 Q ${X + ancho(titulo, 92) / 2} 232 ${X + ancho(titulo, 92) + 30} 244`}
+              stroke={AZUL} strokeWidth={6} fill="none" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - t(34, 44)} />
+            {lista.map((s, i) => (
+              <g key={i} clipPath={`url(#c${i})`}>
+                <text x={X} y={Y0 + i * PASO} fontFamily={kalam} fontSize={72} fill={AZUL}>{`• ${s}`}</text>
+              </g>
+            ))}
+            <path d={nubePath(X + gw / 2 + 5, gy - 22, gw / 2 + 62, 58)} fill="none" stroke={AZUL} strokeWidth={6}
+              strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - nube} opacity={nube > 0 ? 1 : 0} />
+            <g opacity={frame >= r + 55 ? 1 : 0}
+              transform={`translate(${Math.min(1420, X + gw + 270)} ${gy}) scale(${sello}) rotate(-8)`}>
+              <text textAnchor="middle" y={-10} fontFamily={indie} fontSize={96} fill={ROJO}>{nota}</text>
+              <line x1={-150} x2={150} y1={20} y2={14} stroke={ROJO} strokeWidth={6} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - raya1} />
+              <line x1={-135} x2={140} y1={38} y2={32} stroke={ROJO} strokeWidth={5} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - raya2} />
+            </g>
+          </g>
+
+          {/* Birome */}
+          <g opacity={frame > 10 && frame < r + 58 ? 1 : 0} transform={`translate(${px} ${py + temblor}) rotate(38)`}>
+            <path d="M0 0 L-9 -34 L9 -34 Z" fill="#bfc3c9" />
+            <rect x={-15} y={-330} width={30} height={298} rx={8} fill={AZUL} />
+            <rect x={-15} y={-355} width={30} height={32} rx={8} fill="#11235c" />
+            <rect x={15} y={-345} width={8} height={130} rx={4} fill="#cfd3da" />
+          </g>
+        </g>
+      </svg>
+    </AbsoluteFill>
+  );
+};
