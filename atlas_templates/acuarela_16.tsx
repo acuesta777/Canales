@@ -95,13 +95,13 @@ export const Acuarela16: React.FC<Acuarela16Props> = (P) => {
                 <circle cx={1420} cy={540} r={32} fill="#2b3a6b" stroke="none" opacity={trazo > 0.95 ? 1 : 0} />
               </>
             ) : (
-              <path d="M1090 850 Q 1420 810 1780 835" strokeWidth={28} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - trazo} opacity={trazo > 0 ? 1 : 0} />
+              <path d="M1090 955 Q 1420 915 1780 940" strokeWidth={28} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - trazo} opacity={trazo > 0 ? 1 : 0} />
             )}
           </g>
         </svg>
 
         {/* la frase entra letra por letra */}
-        <div style={{position: "absolute", left: 1040, top: 610, width: 780, fontFamily: serif, fontStyle: "italic", fontSize: P.frase.length > 34 ? 76 : 96, lineHeight: 1.15, color: "#1f2d57", textAlign: "center"}}>
+        <div style={{position: "absolute", left: 1040, top: 610, width: 780, textShadow: "0 0 18px #f6f0e2, 0 0 10px #f6f0e2, 0 0 4px #f6f0e2", fontFamily: serif, fontStyle: "italic", fontSize: P.frase.length > 34 ? 76 : 96, lineHeight: 1.15, color: "#1f2d57", textAlign: "center"}}>
           {P.frase.split(" ").map((palabra, k) => {
             const ini = P.frase.split(" ").slice(0, k).join(" ").length;
             return (

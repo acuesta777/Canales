@@ -19,7 +19,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ── Estilos que necesitan imagen de fondo AI33 ────────────────────────────────
-STYLES_NEED_BG = {"#07", "#35"}
+STYLES_NEED_BG = {"#07"}
 # Estilos que necesitan FOTO REAL del protagonista (carpeta fotos_protagonista/), no imagen AI
 STYLES_NEED_PHOTO = {"#26"}
 TEMPLATES_DIR = Path(__file__).resolve().parent / "atlas_templates"
@@ -107,10 +107,8 @@ def build_tsx(seg, bg_filename=None, foto_filename=None, carpeta=None):
         return _tsx_cinetica(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#09":
         return _tsx_grafico_editorial(stat or covers[:40], covers, duration_f)
-    if atlas_id == "#13":
-        return _tsx_pizarron(stat or covers[:60], covers, duration_f)
-    if atlas_id == "#35":
-        return _tsx_noir(covers, duration_f, bg_import, bg_element)
+    if atlas_id in ("#01", "#03", "#13", "#17", "#20", "#29", "#30", "#34", "#35"):
+        return _tsx_con_foto(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#08":
         return _tsx_mapa_topografico(covers, duration_f, bg_import, bg_element)
     # Fallback: tipografía cinética con el texto del segmento
@@ -560,6 +558,15 @@ def _pick_foto(seg, carpeta, public_dir):
         except Exception:
             return 0
     fotos.sort(key=score)
+    # el recuadro del diario es apaisado (~1.9:1): una foto cuadrada o vertical queda con la cara cortada
+    if seg.get("atlas_id") == "#26":
+        def apaisada(f):
+            try:
+                w, h = Image.open(f).size
+                return w >= 600 and w / h >= 1.4
+            except Exception:
+                return False
+        fotos = [f for f in fotos if apaisada(f)] or fotos
     f = fotos[(seg.get("segment_id", 1) - 1) % len(fotos)]
     name = f"foto_seg{seg.get('segment_id', 0):02d}.jpg"
     im = Image.open(f).convert("RGB")
@@ -571,6 +578,10 @@ def _pick_foto(seg, carpeta, public_dir):
 def _periodico_props(seg, carpeta, foto, pos):
     """Props del periódico: override en seg['periodico'] (lo ideal: lo redacta Claude al aprobar) + heurística desde covers_text."""
     covers = seg.get("covers_text", "").strip()
+    if covers:  # el segmento puede empezar o terminar a media frase
+        covers = covers[0].upper() + covers[1:]
+        if covers[-1] not in ".!?":
+            covers = covers.rstrip(",;:") + "…"
     nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
     apellido = nombre.split()[-1].upper()
     sents = [x.strip() for x in _re.split(r'(?<=[.!?])\s+', covers) if x.strip()]
@@ -687,6 +698,8 @@ def _tsx_cinetica(seg, carpeta, duration_f):
     # la frase más larga del segmento (descarta restos de la frase anterior)
     frases = [f.strip(" ,;:\"“”") for f in _re.split(r"(?<=[.!?])\s+", covers)]
     frase = max(frases, key=len).rstrip(".,")
+    # quita el arranque de la frase siguiente que quedó colgando (", y eso")
+    frase = _re.sub(r",\s*(y|pero|porque|que|aunque)(\s+\w+)?$", "", frase, flags=_re.I)
     palabras = frase.split()[:14]
     vacias = {"una","uno","unos","unas","que","como","para","pero","porque","donde","cuando","desde","hasta","sobre","entre","este","esta","estos","ese","esa","los","las","del","con","por","sin","más","muy","ser","fue","era","son","hay","sus","les","nos"}
     claves = [w.strip("¿?¡!,.;:\"“”") for w in palabras]
@@ -724,9 +737,13 @@ def _tsx_manga(seg, carpeta, duration_f):
     covers = seg.get("covers_text", "").strip()
     frase = max(_re.split(r"(?<=[.!?])\s+", covers), key=len).strip(" .,")
     cartela = __import__("textwrap").shorten(frase, 120, placeholder="…")
+    # si el segmento corta a media frase, no dejar "en el" colgando
+    corta = _re.sub(r"(\s+(en|de|del|a|al|con|por|para|y|que|el|la|los|las|un|una|su|sus))+$", "", cartela, flags=_re.I)
+    cartela = corta + "…" if corta != cartela else cartela
+    cifra = _re.search(r"\d+ años", covers)
     unico = _re.search(r"ningún otro|único|nadie", covers, _re.I)
     props = dict(titulo=nombre, fotos=fotos, cartela=cartela[0].upper() + cartela[1:] if cartela else nombre,
-                 dialogo="¡Nadie más!" if unico else "¡Mirá esto!", grito="¡ÚNICO!" if unico else "¡WOW!")
+                 dialogo="¡Nadie más!" if unico else "¡Mirá esto!", grito="¡ÚNICO!" if unico else f"¡{cifra.group(0).upper()}!" if cifra else "¡WOW!")
     props.update(seg.get("manga", {}))
     tpl = (TEMPLATES_DIR / "manga_23.tsx").read_text()
     return (tpl + "\n\nconst PROPS: Manga23Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
@@ -744,7 +761,7 @@ def _tsx_acuarela(seg, carpeta, duration_f):
     frases = [f.strip(" ,;:") for f in _re.split(r"(?<=[.!?])\s+", covers) if f.strip()]
     completas = [f for f in frases if f[:1].isupper() or f[:1] == "¿"] or frases
     frase = _re.sub(r"^(pero|y|sin embargo)[ ,]+", "", completas[-1].rstrip("."), flags=_re.I)
-    frase = __import__("textwrap").shorten(frase, 60, placeholder="…")
+    frase = __import__("textwrap").shorten(frase, 80, placeholder="…")
     props = dict(foto="motivo.jpg", frase=frase[0].upper() + frase[1:],
                  pregunta=bool(_re.search(r"pregunta|\?|misterio|nadie sabe", covers, _re.I)))
     props.update(seg.get("acuarela", {}))
@@ -797,6 +814,71 @@ def _tsx_topografico(seg, carpeta, duration_f):
     return (tpl + "\n\nconst PROPS: Topografico08Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Topografico08 {...PROPS} />;\n")
+
+
+def _frases_cortas(covers):
+    """(título corto, resto) sacados de lo que se oye, sin dejar artículos o preposiciones colgando."""
+    def limpia(t, ancho):
+        t = t.strip(" ,.;:¿?¡!\"“”")
+        corto = __import__("textwrap").shorten(t, ancho, placeholder="…")
+        base = _re.sub(r"(\s+(en|de|del|a|al|con|por|para|y|que|el|la|los|las|un|una|su|sus))+(?=…|$)", "", corto, flags=_re.I)
+        return base[:1].upper() + base[1:]
+    partes = [p for p in _re.split(r"[.:;,?!]+", covers) if len(p.split()) >= 3] or [covers]
+    cabe = [p for p in partes if len(p.strip()) <= 34]
+    titulo = max(cabe, key=len) if cabe else partes[0]
+    resto = covers.replace(titulo, " ").strip(" ,.;:")
+    return limpia(titulo, 34), limpia(_re.sub(r"\s+", " ", resto) or titulo, 90)
+
+
+def _tsx_con_foto(seg, carpeta, duration_f):
+    """Vitral #17, Origami #20 y Cine negro #35: todos llevan la foto del personaje."""
+    from PIL import Image
+    aid = seg["atlas_id"]
+    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "retrato.jpg", quality=92)
+    nombre = carpeta.name.replace("_v2", "").replace("_integrado", "").replace("_", " ").title()
+    covers = seg.get("covers_text", "")
+    titulo, resto = _frases_cortas(covers)
+    if aid == "#17":
+        tpl, comp, props = "vitral_17.tsx", "Vitral17", dict(titulo=titulo, bajada=resto if len(resto.split()) >= 3 else nombre)
+    elif aid == "#29":
+        tpl, comp, props = "ukiyo_29.tsx", "Ukiyo29", dict(titulo=titulo, bajada=resto if len(resto.split()) >= 3 else nombre)
+    elif aid == "#30":
+        palabras = titulo.split()
+        medio = max(1, len(palabras) // 2)
+        cifra = _re.search(r"\b(19|20)\d\d\b", covers)
+        tpl, comp, props = "deco_30.tsx", "Deco30", dict(
+            izquierda=" ".join(palabras[:medio]), derecha=" ".join(palabras[medio:]) or nombre,
+            placa=cifra.group(0) if cifra else nombre.split()[-1].upper(),
+            bajada=nombre if cifra else nombre.split()[0])
+    elif aid == "#34":
+        tpl, comp, props = "neon_34.tsx", "Neon34", dict(titulo=titulo, nombre=nombre,
+                                                        vertical=nombre.split()[-1].upper()[:8])
+    elif aid in ("#01", "#03", "#13"):
+        largas = sorted((w.strip(" ,.;:¿?¡!\"“”") for w in covers.split()), key=len, reverse=True)
+        clave = max((w.strip("…") for w in titulo.split()), key=len)
+        frase = resto if len(resto.split()) >= 3 else nombre
+        if aid == "#01":
+            tpl, comp, props = "ciencia_01.tsx", "Ciencia01", dict(titulo=titulo, clave=clave, dato=frase)
+        elif aid == "#03":
+            tpl, comp, props = "brillo_03.tsx", "Brillo03", dict(titulo=titulo, clave=clave, final=nombre.split()[-1],
+                                                                 tags=[w.upper()[:12] for w in list(dict.fromkeys(largas))[:3]])
+        else:
+            tpl, comp, props = "pizarron_13.tsx", "Pizarron13", dict(titulo=titulo, ejemplo=frase, formula=nombre)
+    elif aid == "#20":
+        tpl, comp, props = "origami_20.tsx", "Origami20", dict(titulo=titulo, bajada=nombre, palabra=nombre.upper())
+    else:
+        dudoso = _re.search(r"\?|nadie sabe|acus|investig|denunci|misterio|silencio", covers, _re.I)
+        tpl, comp, props = "noir_35.tsx", "Noir35", dict(titulo=titulo, remate=nombre,
+                                                          sello="Sin resolver" if dudoso else "Expediente")
+    props["foto"] = "retrato.jpg"
+    props.update(seg.get({"#01": "ciencia", "#03": "brillo", "#13": "pizarron", "#17": "vitral", "#20": "origami", "#29": "ukiyo", "#30": "deco", "#34": "neon",
+                          "#35": "noir"}[aid], {}))
+    return ((TEMPLATES_DIR / tpl).read_text() + f"\n\nconst PROPS = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            f"export const MetroComp: React.FC = () => <{comp} {{...PROPS}} />;\n")
 
 
 def _tsx_sumie(seg, carpeta, duration_f):
@@ -872,7 +954,7 @@ def render_segment(seg, carpeta, key):
             return False, seg_id, f"FALTA TITULAR (máx. 32 caracteres) para: {seg.get('covers_text','')}"
 
     # Sin plantilla propia no se renderiza: nada de caer en tipografía cinética
-    if seg.get("plano_tipo") != "pregunta" and atlas_id not in ("#07", "#08", "#09", "#10", "#13", "#14", "#15", "#16", "#18", "#21", "#22", "#23", "#26", "#35"):
+    if seg.get("plano_tipo") != "pregunta" and atlas_id not in ("#01", "#03", "#07", "#08", "#09", "#10", "#13", "#14", "#15", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35"):
         return False, seg_id, f"FALTA PLANTILLA {atlas_id} ({seg.get('atlas_style')})"
 
     # 2. Generar TSX
@@ -983,7 +1065,7 @@ def main():
     print(f"  Segmentos: {len(segs)} | Workers: {args.workers}")
     print(f"{'='*60}\n")
 
-    if any(s.get("atlas_id") in ("#16", "#18", "#21", "#22", "#23", "#26") for s in segs) and not asegurar_fotos(carpeta):
+    if any(s.get("atlas_id") in ("#01", "#03", "#13", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35") for s in segs) and not asegurar_fotos(carpeta):
         sys.exit(f"⛔ SIN FOTOS: no hay en la carpeta ni se encontraron en Brave. Poné fotos en {carpeta}/fotos_protagonista/")
 
     ok_count = 0

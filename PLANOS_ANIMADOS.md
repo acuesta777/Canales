@@ -3,7 +3,8 @@
 Leer antes de integrar a /pipeline. Todavía es un generador aparte.
 
 ## Archivos
-- `generar_timeline_atlas.py`: elige dónde va cada plano.
+- `agregar_planos.py`: `generar_timeline_riqueza.py` lo llama solo; pone planos en los huecos sin tocar los Flow.
+- `generar_timeline_atlas.py`: tabla de triggers y estilos (ya no se usa para hacer el timeline).
 - `generar_clips_remotion.py <nicho>/<personaje> --seg N`: renderiza un plano.
 - `montar_planos.py <nicho>/<personaje>/`: monta el video con la locución.
 - `atlas_templates/`: una plantilla por estilo. El diseño vive aquí.
@@ -19,5 +20,6 @@ Leer antes de integrar a /pipeline. Todavía es un generador aparte.
 - Titular del diario (#26): corto y de lo que se oye en ese segmento.
 
 ## Falta para integrar
-- El generador de timeline debe solo AGREGAR planos sobre el timeline de /pipeline, sin rehacerlo ni rellenar con Flow.
+- Integrado solo en riqueza. Cuando quede bien, llevarlo a todos los arcos de /pipeline.
+- Redactar los titulares de los #26 que avise `agregar_planos.py`.
 - Crear o revisar contra el prompt real: #03, #07, #09, #11, #13, #35.
