@@ -13,15 +13,19 @@ AQUI = Path(__file__).resolve().parent
 POR_MINUTO = 4
 MINIMO, MAXIMO, CADA, AIRE = 5.0, 10.0, 60.0 / POR_MINUTO, 4.0
 # estilos que ya tienen plantilla aprobada
-CON_PLANTILLA = {"#01", "#03", "#13", "#08", "#10", "#14", "#15", "#16", "#17", "#18", "#20", "#29", "#30", "#34", "#35", "#21", "#22", "#23", "#26"}
+CON_PLANTILLA = {"#05", "#27", "#28", "#01", "#03", "#13", "#08", "#10", "#14", "#15", "#16", "#17", "#18", "#20", "#29", "#30", "#34", "#35", "#21", "#22", "#23", "#26"}
 AJUSTES = ("periodico", "plano", "cuaderno", "postits", "cinetica", "manga",
            "acuarela", "diorama", "topografico", "sumie",
-           "vitral", "origami", "noir", "ukiyo", "deco", "neon", "ciencia", "brillo", "pizarron")
+           "vitral", "origami", "noir", "ukiyo", "deco", "neon", "ciencia", "brillo", "pizarron", "lowpoly", "lino", "bauhaus")
 NUEVOS = [("Vitral", "#17", "frase"), ("Origami", "#20", "frase"), ("Grabado Japonés", "#29", "frase"),
           ("Art Déco", "#30", "frase"), ("Cartel de Neón", "#34", "frase"),
-          ("Clase en Pizarrón", "#13", "frase"), ("Ciencia Vectorial", "#01", "frase"), ("Brillo Tech", "#03", "frase")]
+          ("Clase en Pizarrón", "#13", "frase"), ("Ciencia Vectorial", "#01", "frase"), ("Brillo Tech", "#03", "frase"),
+          ("Low Poly", "#05", "frase"), ("Linograbado", "#27", "frase"), ("Afiche Bauhaus", "#28", "frase")]
 # frases que piden un estilo concreto cuando no hay un dato que animar
-TEMAS = [(r"jugada|fildeo|defensa|torpedero|t[ée]cnica|entrena|manos", ("Clase en Pizarrón", "#13", "frase")),
+TEMAS = [(r"trabaj|sacrificio|esfuerzo|obrero|humilde|barrio", ("Linograbado", "#27", "frase")),
+         (r"temporadas|campa[ñn]as|d[ée]cada|\b\d+ a[ñn]os\b", ("Afiche Bauhaus", "#28", "frase")),
+         (r"viaj|isla|\bmar\b|playa|vivi[óo] en|residencia", ("Low Poly", "#05", "frase")),
+         (r"jugada|fildeo|defensa|torpedero|t[ée]cnica|entrena|manos", ("Clase en Pizarrón", "#13", "frase")),
          (r"redes|viral|internet|video|televisi[óo]n|pantalla", ("Brillo Tech", "#03", "frase")),
          (r"por qu[ée]|explica|pregunta|c[óo]mo es posible|la raz[óo]n", ("Ciencia Vectorial", "#01", "frase")),
          (r"mill[oó]n|d[óo]lar|salario|contrato|fortuna", ("Art Déco", "#30", "frase")),
