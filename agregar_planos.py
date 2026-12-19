@@ -11,6 +11,8 @@ from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
 POR_MINUTO = 4
+MAX_DIARIO = 4
+NOTICIA = r"peri[óo]dico|prensa|noticia|titular|anunci|report|public[óo]|medios|declar"
 MINIMO, MAXIMO, CADA, AIRE = 5.0, 10.0, 60.0 / POR_MINUTO, 4.0
 # estilos que ya tienen plantilla aprobada
 CON_PLANTILLA = {"#36", "#37", "#40", "#42", "#31", "#32", "#33", "#05", "#27", "#28", "#01", "#03", "#13", "#08", "#10", "#14", "#15", "#16", "#17", "#18", "#20", "#29", "#30", "#34", "#35", "#21", "#22", "#23", "#26"}
@@ -46,6 +48,33 @@ TEMAS = [(r"198\d|a[ñn]os (80|ochenta)", ("Synthwave", "#37", "frase")),
          (r"ni[ñn]o|infancia|creci[óo]|naci[óo]|a los \d+ a[ñn]os|su madre|su padre|sue[ñn]o", ("Origami", "#20", "frase"))]
 
 
+def elegir(atlas, texto, usados, recientes, forzado=None):
+    """Puntúa cada estilo según lo que dice la frase y lo ya usado. Devuelve (estilo, id, tipo, relleno)."""
+    estilos = {r[1]: r for r in atlas.RELLENOS + NUEVOS + [e for _, e in TEMAS]}
+    dato = atlas.detect_trigger(texto)
+    if dato[1] in CON_PLANTILLA:
+        estilos[dato[1]] = dato[:3]
+    if forzado:
+        e = estilos.get(forzado) or next(((r[0], r[1], r[2]) for r in atlas.TRIGGER_TABLE if r[1] == forzado), None)
+        if e:
+            return (*e, not (dato[1] == forzado))
+
+    def puntos(aid):
+        p = 4.0 if dato[1] == aid else 0.0
+        p += sum(3.0 for patron, e in TEMAS if e[1] == aid and re.search(patron, texto, re.I))
+        return p - 1.2 * usados[aid]
+
+    def permitido(aid):
+        if aid not in CON_PLANTILLA or aid in recientes[-4:]:
+            return False
+        if aid == "#26":        # el diario solo para noticias de verdad y con tope
+            return bool(re.search(NOTICIA, texto, re.I)) and usados[aid] < MAX_DIARIO
+        return True
+
+    aid = max((a for a in estilos if permitido(a)), key=puntos)
+    return (*estilos[aid], not (dato[1] == aid))
+
+
 def agregar(carpeta, segmentos, hasta=None):
     """Recibe los segmentos de /pipeline y devuelve la lista con los planos incluidos."""
     carpeta = Path(carpeta).resolve()
@@ -63,18 +92,27 @@ def agregar(carpeta, segmentos, hasta=None):
     viejos = json.loads(previo.read_text())["visual_timeline"] if previo.exists() else []
     ajustes = {s["covers_text"]: {k: s[k] for k in AJUSTES if k in s} for s in viejos}
 
+    # decisiones de quien leyó el guion (Claude en /pipeline): mandan sobre las reglas
+    archivo = carpeta / "05-montaje" / "planos_elegidos.json"
+    elegidos = json.loads(archivo.read_text()) if archivo.exists() else {}
+
     # los planos que /pipeline marca sin estilo del Atlas conservan su momento (trigger) y reciben estilo
     anclas = sorted(s["start_seconds"] for s in segmentos
                     if s.get("type") == "plano_animado" and not s.get("atlas_id"))
     base = [s for s in segmentos if not (s.get("type") == "plano_animado" and not s.get("atlas_id"))]
 
-    huecos, t = [], 0.0
-    for s in sorted(base, key=lambda s: s["start_seconds"]):
-        if s["start_seconds"] > t:
-            huecos.append((t, min(s["start_seconds"], hasta)))
-        t = max(t, s["end_seconds"])
-    if t < hasta:
-        huecos.append((t, hasta))
+    huecos = []
+
+    def medir():
+        huecos.clear()
+        t = 0.0
+        for s in sorted(base, key=lambda s: s["start_seconds"]):
+            if s["start_seconds"] > t:
+                huecos.append((t, min(s["start_seconds"], hasta)))
+            t = max(t, s["end_seconds"])
+        if t < hasta:
+            huecos.append((t, hasta))
+    medir()
 
     def arranques(desde, limite):
         """Comienzos de frase (o, si no hay cerca, de palabra) donde puede empezar un plano."""
@@ -130,32 +168,52 @@ def agregar(carpeta, segmentos, hasta=None):
         if t and t[0] - ancla <= 8.0 and all(t[1] + AIRE <= x or t[0] >= y + AIRE for x, y in tramos):
             tramos.append(t)
 
-    cortos = []
-    for minuto in range(int(hasta // 60) + 1):
-        cuota = round(min(60.0, hasta - minuto * 60) / CADA)
+    def completar(minuto, cuota):
         # de lo más holgado a lo más apretado: primero planos largos y repartidos
         intentos = [llenar(minuto, tramos, mx, aire, rep)
                     for mx, aire in ((10, AIRE), (8, AIRE), (6.5, 3.0), (5.5, 2.0))
                     for rep in (True, False)]
-        cuenta = lambda ts: sum(int(x // 60) == minuto for x, _ in ts)
-        mejor = next((i for i in intentos if cuenta(i) >= cuota), max(intentos, key=cuenta))
+        return next((i for i in intentos if cuenta(i, minuto) >= cuota), max(intentos, key=lambda i: cuenta(i, minuto)))
+
+    cuenta = lambda ts, minuto: sum(int(x // 60) == minuto for x, _ in ts)
+    cortos, cedidos = [], []
+    for minuto in range(int(hasta // 60) + 1):
+        cuota = round(min(60.0, hasta - minuto * 60) / CADA)
+        mejor = completar(minuto, cuota)
+        # los planos mandan: si no caben, se quita el Flow que más sitio libera
+        while cuenta(mejor, minuto) < cuota:
+            opciones = []
+            for f in [f for f in base if f.get("type") != "plano_animado"
+                      and f["end_seconds"] > minuto * 60 and f["start_seconds"] < (minuto + 1) * 60]:
+                base.remove(f)
+                medir()
+                prueba = completar(minuto, cuota)
+                libre = sum(max(0, min(b, (minuto + 1) * 60) - max(a, minuto * 60)) for a, b in huecos)
+                opciones.append((cuenta(prueba, minuto), libre, -f["start_seconds"], f, prueba))
+                base.append(f)
+                medir()
+            if not opciones:
+                break
+            _, _, _, f, mejor = max(opciones, key=lambda o: o[:3])
+            base.remove(f)
+            medir()
+            cedidos.append(f)
         tramos = mejor
-        if cuenta(mejor) < cuota:
-            cortos.append(f"{minuto}:00 ({cuenta(mejor)})")
+        if cuenta(mejor, minuto) < cuota:
+            cortos.append(f"{minuto}:00 ({cuenta(mejor, minuto)})")
     if cortos:
-        print(f"  ⚠ minutos sin sitio para {POR_MINUTO} planos (los Flow lo ocupan): {', '.join(cortos)}")
+        print(f"  ⚠ minutos sin sitio para {POR_MINUTO} planos: {', '.join(cortos)}")
+    if cedidos:
+        print("  ↪ Flow que cedieron su sitio a un plano: "
+              + ", ".join(f"{int(f['start_seconds'] // 60)}:{int(f['start_seconds'] % 60):02d}" for f in cedidos))
 
     nuevos, usados, recientes, ids = [], Counter(), [], {s["segment_id"] for s in base}
     for ini, fin in sorted(tramos):
         texto = atlas.get_covered_text(entradas, ini, fin)
-        estilo, aid, tipo, _, _ = atlas.detect_trigger(texto)
-        relleno = aid not in CON_PLANTILLA or aid in recientes[-2:]
-        tema = next((e for p, e in TEMAS if re.search(p, texto, re.I) and e[1] not in recientes[-3:]), None)
-        if relleno and tema:
-            estilo, aid, tipo = tema
-        elif relleno:                                           # el menos usado que no esté reciente
-            estilo, aid, tipo = min((r for r in atlas.RELLENOS + NUEVOS if r[1] not in recientes[-3:]),
-                                    key=lambda r: usados[r[1]])
+        # por segundo de inicio, con 4 s de tolerancia (el hueco puede moverse entre corridas)
+        cerca = min(elegidos, key=lambda k: abs(int(k) - ini), default=None)
+        elegido = elegidos.pop(cerca) if cerca is not None and abs(int(cerca) - ini) <= 4 else {}
+        estilo, aid, tipo, relleno = elegir(atlas, texto, usados, recientes, elegido.get("atlas_id"))
         extra = {} if relleno else atlas.extract_extra(tipo, texto)
         sid = 1000 + int(ini)                                   # estable entre corridas: no confunde renders
         while sid in ids:
@@ -170,6 +228,11 @@ def agregar(carpeta, segmentos, hasta=None):
         if tipo == "propiedad":
             seg["propiedad_location"] = extra.get("location", "")
         seg.update(ajustes.get(texto, {}))
+        for clave in ("foto", "motivo"):
+            if elegido.get(clave):
+                seg[clave] = elegido[clave]
+        if elegido.get("titular"):
+            seg["periodico"] = {**seg.get("periodico", {}), "titular": elegido["titular"]}
         nuevos.append(seg)
         usados[aid] += 1
         recientes.append(aid)

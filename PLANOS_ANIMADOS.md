@@ -26,3 +26,9 @@ Leer antes de integrar a /pipeline. Todavía es un generador aparte.
 
 ## Estilos del Atlas (2026-12-19)
 Los 19 estilos pedidos ya tienen plantilla en atlas_templates/ y están conectados en generar_clips_remotion.py (_tsx_con_foto) y agregar_planos.py (TEMAS / NUEVOS). Pendiente: elegir la foto según la frase (hoy rota por número de segmento), bajar la frecuencia de Diario Antiguo, titulares de #26 y llevarlo a los demás arcos.
+
+## Elegir el plano por segmento
+`05-montaje/planos_elegidos.json` manda sobre las reglas. Tras generar el timeline, Claude lee cada plano y escribe
+`{"<segundo de inicio>": {"atlas_id": "#31", "foto": "<archivo>", "motivo": "...", "titular": "solo #26, máx 32"}}`
+(tolerancia 4 s, solo estilos de CON_PLANTILLA), y vuelve a generar. Sin archivo, decide `elegir()` por tema y uso.
+Los planos mandan sobre Flow: si un minuto no llega a 4, se quita el Flow necesario.

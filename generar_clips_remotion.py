@@ -837,7 +837,8 @@ def _tsx_con_foto(seg, carpeta, duration_f):
     public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
     todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
              if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
-    Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "retrato.jpg", quality=92)
+    foto = next((f for f in todas if f.name == seg.get("foto")), todas[seg["segment_id"] % len(todas)])
+    Image.open(foto).convert("RGB").save(public / "retrato.jpg", quality=92)
     nombre = carpeta.name.replace("_v2", "").replace("_integrado", "").replace("_", " ").title()
     covers = seg.get("covers_text", "")
     titulo, resto = _frases_cortas(covers)
