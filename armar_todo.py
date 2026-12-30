@@ -160,6 +160,22 @@ def clips_semanticos(carpeta):
             os.environ.pop("CLIPS_HASTA", None)
 
 
+def fotos_animadas(c):
+    """Anima las fotos del protagonista SOLO si cambiaron (nombre, tamaño o fecha) desde la última vez; si no, se reusan las ya animadas."""
+    fp = c / "fotos_protagonista"
+    sello = hashlib.sha1(json.dumps(sorted((f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in fp.iterdir() if f.is_file()), ensure_ascii=False).encode()).hexdigest()
+    marca = c / "clips" / "fotos" / "_sello_fotos.json"
+    hay = any((c / "clips" / "fotos").glob("foto_[gc]_*.mp4"))
+    if hay and marca.exists() and json.loads(marca.read_text(encoding="utf-8")).get("sello") == sello:
+        print("  ✓ fotos del protagonista sin cambios: se reusan las ya animadas (no se vuelven a hacer)", flush=True)
+        return True
+    ok = correr("render_fotos_protagonista_v2.py", c)
+    if ok and not SIMULAR:
+        marca.parent.mkdir(parents=True, exist_ok=True)
+        marca.write_text(json.dumps({"sello": sello}), encoding="utf-8")
+    return ok
+
+
 def pasos_armar(c):
     rel = c.relative_to(RAIZ)
     def seguidos(*pasos):  # una tarea de varios pasos, en orden
@@ -175,7 +191,7 @@ def pasos_armar(c):
         return paso
     return [
         [("Quitar el kit anterior", kit("--quitar"))],
-        [("Fotos del personaje", lambda: (__import__("fotos_personaje").traer_fotos(c) or True) and (not (c / "fotos_protagonista").is_dir() or correr("render_fotos_protagonista_v2.py", c)))],
+        [("Fotos del personaje", lambda: (__import__("fotos_personaje").traer_fotos(c) or True) and (not (c / "fotos_protagonista").is_dir() or fotos_animadas(c)))],
         [("Cortar el video de referencia", lambda: clips_base(c))],
         [("Calcular huecos", lambda: correr("armar_relleno.py", c, "--propuesta"))],
         [("Fichas de datos", lambda: correr("fichas_datos.py", "colocar", c))],

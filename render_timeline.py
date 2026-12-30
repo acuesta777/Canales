@@ -199,7 +199,7 @@ def kenburns_filter(duration, cfg_render, fps=30):
 
 # ── Preparar clip ─────────────────────────────────────────────────────────────
 
-def _antidetect_filter(cfg_render, use_count):
+def _antidetect_filter(cfg_render, use_count, src=None):
     """Filtros anti-fingerprint para clips reciclados.
     use_count=2 → segunda vez, use_count=3 → tercera, etc.
     Cada ocurrencia garantiza una combinación de transformaciones distinta.
@@ -212,6 +212,10 @@ def _antidetect_filter(cfg_render, use_count):
         [],                  # 5ª vez (solo hue+blur+crop)
     ]
     flips = flip_combos[(use_count - 2) % len(flip_combos)]
+    if flips and src:      # en espejo solo si no se lee ninguna letra
+        import clip_texto
+        if not clip_texto.puede_voltear(src):
+            flips = []
 
     # Semilla determinista por conteo para que hue/speed/crop sean distintos entre ocurrencias
     rng     = random.Random(use_count * 997)
@@ -273,7 +277,7 @@ def preparar_clip(src, dst, duration, tmp_dir, idx, cfg_render, use_count=1, is_
         ])
     elif is_yt and use_count > 1:
         # Clip YouTube reciclado — anti-fingerprint por ocurrencia
-        vf = scale_vf + "," + _antidetect_filter(cfg_render, use_count)
+        vf = scale_vf + "," + _antidetect_filter(cfg_render, use_count, src)
         r = run_cmd([
             FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin",
             "-i", str(src), "-t", str(duration),

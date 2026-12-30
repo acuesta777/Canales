@@ -48,6 +48,47 @@ def tiene_texto(clip):
     return res
 
 
+def puede_voltear(clip):
+    """¿Se puede poner el clip en espejo? Solo si NO se lee ninguna letra (rótulos, carteles, logos: «EL PUMA» en espejo se nota).
+    Más estricto que `tiene_texto`: 2 fotogramas por segundo y bastan 2 letras seguidas. Ante la duda o un error: no se voltea.
+    Caché: <carpeta del clip>/_voltear.json (cambia si cambia el archivo)."""
+    import re
+    clip = pathlib.Path(clip)
+    cache_p = clip.parent / "_voltear.json"
+    try:
+        st = clip.stat()
+        clave = f"{clip.name}|{st.st_size}|{int(st.st_mtime)}"
+    except OSError:
+        return False
+    def leer():
+        try:
+            return json.loads(cache_p.read_text(encoding="utf-8"))
+        except Exception:
+            return {}
+    cache = leer()
+    if clave in cache:
+        return cache[clave]
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(clip), "-vf", "fps=2", "-frames:v", "16", f"{tmp}/%02d.png"], check=True)
+            rutas = sorted(str(p) for p in pathlib.Path(tmp).glob("*.png"))
+            r = subprocess.run([str(RAIZ / "leer_texto"), *rutas], capture_output=True, text=True, timeout=120)
+            if not rutas or r.returncode:
+                return False
+            leido = " ".join(l.split("\t", 1)[1] for l in r.stdout.splitlines() if "\t" in l)
+            res = not re.search(r"[^\W\d_]{2,}", leido)
+    except Exception:
+        return False
+    with _lock:
+        cache = leer()
+        cache[clave] = res
+        try:
+            cache_p.write_text(json.dumps(cache, ensure_ascii=False, indent=0), encoding="utf-8")
+        except Exception:
+            pass
+    return res
+
+
 def filtrar(carpeta, nombres, minimo=40):
     """Descarta los clips con texto quemado (subtítulos del video de referencia). Si quedaran menos de `minimo`, no se descarta nada.
     Primera vez: ~1 s por clip, en paralelo; después sale de la caché."""

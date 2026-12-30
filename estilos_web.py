@@ -184,6 +184,10 @@ app.add_url_rule("/proyecto-abrir/<que>", "proyecto_abrir", view_func=proyectos_
 
 
 app.add_url_rule("/linea/<pid>", "linea", view_func=motor_web.linea, methods=["POST"])
+app.add_url_rule("/cola-paso/<pid>", "cola_paso", view_func=motor_web.cola_estado, methods=["GET"])
+app.add_url_rule("/cola-paso/<pid>/prompts", "cola_paso_prompts", view_func=motor_web.cola_prompts, methods=["POST"])
+app.add_url_rule("/cola-paso/<pid>/verificar", "cola_paso_verificar", view_func=motor_web.cola_verificar, methods=["POST"])
+app.add_url_rule("/cola-paso/<pid>/dejar", "cola_paso_dejar", view_func=motor_web.cola_dejar, methods=["POST"])
 
 
 app.add_url_rule("/referencias", "referencias", view_func=referencias_web.vista)

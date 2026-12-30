@@ -85,7 +85,7 @@ def fondo(estilo, paleta, rng):
     return im.filter(ImageFilter.GaussianBlur(.8)) if estilo in ("peces", "escamas") else im
 
 
-def plan(n, semilla=0, televisores=5):
+def plan(n, semilla=0, televisores=5, inicio=0, saltar=None):
     """n diseños. No se repite ninguna combinación fondo×paleta×marco hasta agotarlas; dos seguidos no comparten fondo, marco ni color."""
     rng = random.Random(semilla)
     combos = [(f, p, m) for f in FONDOS for p in PALETAS for m in MARCOS]
@@ -106,9 +106,16 @@ def plan(n, semilla=0, televisores=5):
         out.append(dict(fondo=f, paleta=p, marco=m, escala=round(rng.uniform(.56, .80), 3), dx=rng.randint(-120, 120), dy=rng.randint(-30, 30), seed=rng.randint(0, 10 ** 6)))
     if n >= 6:      # el televisor entra CINCO veces por video, bien separado (≥5 collages entre uno y otro), siempre distinto (madera, perillas, fondo, color)
         base = [3, 10, 17, 24, 31] if televisores >= 5 else [3, 10, 17, 24, 31][:max(televisores, 0)] if televisores <= 1 else [3, 10, 17, 24, 31][:televisores]
+        # inicio: número del primer collage del video; saltar(i): turnos que no usan este diseño (láminas con fotos). Sin esto el televisor caía en un
+        # turno que nunca se usaba y no salía.
         for b in base:
             i = min(b + rng.randint(-1, 1), n - 1)
             if i < 2 or i >= min(n, 36):
+                continue
+            i += inicio
+            while saltar and saltar(i):
+                i += 1
+            if i >= n:
                 continue
             vec = [out[k] for k in (i - 1, i + 1) if 0 <= k < n]
             fs = [f for f in FONDOS if all(f != v["fondo"] for v in vec)]

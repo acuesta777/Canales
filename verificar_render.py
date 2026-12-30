@@ -102,8 +102,11 @@ def main():
         errores += 1
     else:
         size_mb = video.stat().st_size / (1024 * 1024)
-        if size_mb < 50:
-            error(f"{video.name} demasiado pequeño: {size_mb:.0f} MB (esperado >50 MB)")
+        # el mínimo va con la duración: 1,25 MB por minuto (50 MB para 40 min); una prueba de 6 min pesa ~34 MB y está bien
+        ref_dur = (get_duration(audio) if audio else 0) or get_duration(video)
+        minimo = min(50.0, max(1.0, 1.25 * ref_dur / 60))
+        if size_mb < minimo:
+            error(f"{video.name} demasiado pequeño: {size_mb:.0f} MB (para {ref_dur/60:.0f} min se esperan al menos {minimo:.0f} MB)")
             errores += 1
         else:
             ok(f"{video.name} — {size_mb:.0f} MB")
@@ -151,9 +154,9 @@ def main():
     else:
         tl = _json.loads(timeline_path.read_text())
         # solo los segmentos de Flow (con prompt de imagen); los planos animados y las imágenes web no son Flow
-        segs = [s for s in tl.get("visual_timeline", []) if s.get("ia_prompt", "").strip() and s.get("type") not in ("plano_animado", "imagen_web")]
+        segs = [s for s in tl.get("visual_timeline", []) if s.get("source", "flow") == "flow" and s.get("ia_prompt", "").strip() and s.get("type") not in ("plano_animado", "imagen_web")]
         if not segs:
-            warn("timeline.json sin segmentos")
+            ok("Este video no lleva imágenes de Flow")
         else:
             img_dir = carpeta / "03-imagenes"
             clips_ok = sum(1 for s in segs if (img_dir / f"flow_{s['segment_id']:04d}_zp.mp4").exists())

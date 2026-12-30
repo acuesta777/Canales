@@ -92,8 +92,15 @@ def _tapar(src):
     return src
 
 
+def _sin_letras(src):
+    """Solo se pone en espejo un clip donde no se lee ninguna letra (si no, el texto sale al revés)."""
+    import clip_texto
+    return clip_texto.puede_voltear(src)
+
+
 def apply_effects(src, dst, flip, fps=None, width=None, height=None):
     src = _tapar(src)
+    flip = flip and _sin_letras(src)
     # Velocidad: ±1-2% aleatorio (imperceptible, rompe huellas temporales)
     speed = random.uniform(0.98, 1.02)
     pts = f"setpts={1/speed:.4f}*PTS"
@@ -148,10 +155,12 @@ def apply_effects_recycled(src, dst, flip):
     )
     filters = [crop_asym, pts]
     # Siempre hflip en reciclados — opuesto al original
-    filters.append("hflip")
-    # vflip aleatorio 30% — cambia composición radicalmente
-    if random.random() < 0.30:
-        filters.append("vflip")
+    # (si se lee alguna letra no se voltea en ningún sentido: el texto saldría al revés)
+    if _sin_letras(src):
+        filters.append("hflip")
+        # vflip aleatorio 30% — cambia composición radicalmente
+        if random.random() < 0.30:
+            filters.append("vflip")
     # Hue shift ±8° — cambia el fingerprint de color
     hue = random.uniform(-8, 8)
     br  = random.uniform(-0.08, 0.08)
@@ -1026,6 +1035,15 @@ def main():
                 print(f"Entrevista : {aviso}")
         except Exception as e:
             print(f"⚠️  No se pudo poner el clip de la entrevista: {e}")
+    if not preview_secs:   # validador visual: mira el video terminado y avisa con el minuto (texto al revés, televisores de más, fondos verdes). No frena.
+        print("\n── validador_visual.py ──", flush=True)
+        (pathlib.Path(char_folder) / "05-montaje" / "validacion_visual.json").unlink(missing_ok=True)      # que no quede el aviso del render anterior
+        try:
+            v = subprocess.run([sys.executable, str(pathlib.Path(__file__).resolve().parent / "validador_visual.py"), str(char_folder), str(out_file)],
+                               capture_output=True, text=True, timeout=1800)
+            print(v.stdout.strip() if not v.returncode else f"⚠ no se pudo revisar la imagen: {v.stderr.strip()[-200:]}")
+        except Exception as e:
+            print(f"⚠ no se pudo revisar la imagen: {e}")
     import resumen_tipos
     print("\n" + resumen_tipos.resumen(char_folder))
     size_mb = out_file.stat().st_size / (1024 * 1024)

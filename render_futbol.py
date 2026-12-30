@@ -125,8 +125,15 @@ def build_sequence(carpeta, flow_meta, audio_dur):
     return sequence
 
 # ── Filtros por tipo ──────────────────────────────────────────────────────────
+def _espejo(path, flip):
+    """En espejo solo si en el clip no se lee ninguna letra (si no, el texto sale al revés)."""
+    import clip_texto
+    return flip if flip and clip_texto.puede_voltear(path) else ""
+
+
 def vfilter_clip(path, duration, seed):
     flip, speed, _ = antifp_filters(seed)
+    flip = _espejo(path, flip)
     pts = f"setpts={1/speed:.4f}*PTS,"
     w, h = get_dims(path)
     if w == 0: w, h = 1920, 1080
@@ -143,6 +150,7 @@ def vfilter_clip(path, duration, seed):
 def vfilter_flow(path, duration, seed):
     # Flow clips ya tienen zoompan bakeado — NO aplicar fps filter
     flip, speed, _ = antifp_filters(seed)
+    flip = _espejo(path, flip)
     pts = f"setpts={1/speed:.4f}*PTS,"
     return (
         f"{flip}{pts}"
@@ -154,6 +162,7 @@ def vfilter_flow(path, duration, seed):
 
 def vfilter_image(duration, seed):
     flip, speed, zoom = antifp_filters(seed)
+    flip = ""      # las imágenes fijas no van en espejo: pueden llevar texto
     r = random.Random(seed + 1)
     # Zoompan suave
     z_expr  = f"'min(zoom+0.0015,{zoom})'"

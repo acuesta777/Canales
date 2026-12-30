@@ -1,11 +1,12 @@
 """Página de la cola: http://localhost:5097/cola (la sirve estilos_web.py)."""
-import json, subprocess, sys, time
+import json, re, subprocess, sys, time
 from urllib.parse import urlsplit
 
 from flask import Response, abort, redirect, render_template_string, request
 
 import cola_noche
 import pack_subida
+import validador_visual
 
 PAGINA = """<!doctype html><meta charset=utf-8><title>Cola</title>
 <style>body{background:#0b0e1a;color:#e8eaf2;font:15px system-ui;margin:24px;max-width:1500px}dialog{background:#141a30;color:#e8eaf2;border:1px solid #2a3354;border-radius:12px;width:min(760px,92vw)}dialog::backdrop{background:#000a}textarea,select{font:inherit;width:100%;box-sizing:border-box;background:#0b0e1a;color:#e8eaf2;border:1px solid #2a3354;border-radius:8px;padding:8px}td select{width:auto;font-size:13px;padding:3px;margin-bottom:4px}a{color:#8fb7ff}button{font:inherit;color:#fff;background:#6d4cff;border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
@@ -16,7 +17,7 @@ button.s{background:#25304f;padding:4px 10px;font-size:13px}table{width:100%;bor
 <p>{% for valor, texto in [("", "Todos"), ("pendiente", "⏳ Pendientes"), ("corriendo", "⚙️ En proceso"), ("listo", "✅ Procesados"), ("falló", "❌ Con error")] %}<button type=button class=s data-estado="{{valor}}">{{texto}} ({{ (cola|selectattr("estado", "equalto", valor)|list if valor else cola)|length }})</button> {% endfor %}</p>
 <table><tr><th>Video</th><th>Estado</th><th>Inicio</th><th>Fin</th><th>Duración</th><th>Dashboard</th><th>Pack de subida</th><th>Subir al canal</th><th>Log</th><th></th></tr>
 {% for v in cola %}<tr data-fila="{{v.estado}}"{% if v.estado=='falló' %} class=mal{% endif %}><td>{{v.carpeta}}<br><small>en cola {{v.agregado}}</small></td>
-<td>{{ {'pendiente':'⏳','corriendo':'⚙️','listo':'✅','falló':'❌'}[v.estado] }} {{ 'procesado' if v.estado=='listo' else v.estado }}<br><small>{{v.detalle}}</small></td>
+<td>{{ {'pendiente':'⏳','corriendo':'⚙️','listo':'✅','falló':'❌'}[v.estado] }} {{ 'procesado' if v.estado=='listo' else v.estado }}<br><small>{{v.detalle}}</small>{% for l in v.avance %}<br><small style="color:#8fd18f">{{l}}</small>{% endfor %}{% if v.visual %}<details><summary><small>👁 Revisión visual</small></summary>{% for l in v.visual %}<small>{{l}}</small><br>{% endfor %}</details>{% endif %}</td>
 <td>{{v.inicio or "—"}}</td><td>{{v.terminado or "—"}}</td><td>{{v.duracion or ("va "+v.lleva if v.lleva else "—")}}</td>
 <td>{% if v.estado in ('listo','falló') %}<a href="http://localhost:5001/aprobar/{{v.carpeta}}/" target=_blank>Consultar dashboard →</a>{% else %}<small>al procesar</small>{% endif %}</td>
 <td>{% if v.pack %}<button type=button class=s onclick="document.getElementById('p{{loop.index}}').showModal()">📋 Ver y copiar</button>
@@ -31,10 +32,11 @@ button.s{background:#25304f;padding:4px 10px;font-size:13px}table{width:100%;bor
 <button class=s name=subir value="{{v.carpeta}}" data-mp4="{{v.mp4}}">Subir</button>{% if v.log_subida %}<br><a href="/cola?subida={{v.carpeta}}" target=_blank><small>último intento (no subió)</small></a>{% endif %}
 {% else %}<small>{{ 'sin video _final.mp4' if v.estado=='listo' and not v.mp4 else 'cuando esté listo y con pack' }}</small>{% endif %}</td>
 <td><a href="/cola?log={{v.carpeta}}" target=_blank>Ver log</a></td>
-<td>{% if v.estado in ('listo','falló') %}<button class=s name=rehacer value="{{v.carpeta}}">Volver a hacer</button> {% endif %}{% if v.estado != 'corriendo' %}<button class=s name=quitar value="{{v.carpeta}}">Quitar</button>{% endif %}</td></tr>
+<td>{% if v.estado in ('listo','falló') %}<button class=s name=rehacer value="{{v.carpeta}}">Volver a hacer</button> {% endif %}{% if v.estado == 'pendiente' %}<button class=s name=procesar value="{{v.carpeta}}" onclick="return confirm('¿Procesar SOLO este video ahora? Tarda. Deja el Mac encendido y enchufado.')">▶ Procesar</button> {% endif %}{% if v.estado != 'corriendo' %}<button class=s name=quitar value="{{v.carpeta}}">Quitar</button>{% endif %}</td></tr>
 {% else %}<tr><td colspan=10>Vacía. Entra un video con «🌙 Dejar en cola» en su página de aprobación.</td></tr>{% endfor %}</table></form>
 <p><small>Subir al canal usa las credenciales guardadas en _jsonytapi. Solo aparecen los canales ya autorizados. Nada se sube si no pulsas «Subir».</small></p>
-<script>{const bs=[...document.querySelectorAll('[data-estado]')],ver=e=>{for(const f of document.querySelectorAll('[data-fila]'))f.hidden=!!e&&f.dataset.fila!==e;for(const b of bs)b.style.background=b.dataset.estado===e?'#6d4cff':''};for(const b of bs)b.onclick=()=>{localStorage.estadoCola=b.dataset.estado;ver(b.dataset.estado)};ver(localStorage.estadoCola||'')}</script>
+<script>{const bs=[...document.querySelectorAll('[data-estado]')],ver=e=>{for(const f of document.querySelectorAll('[data-fila]'))f.hidden=!!e&&f.dataset.fila!==e;for(const b of bs)b.style.background=b.dataset.estado===e?'#6d4cff':''};for(const b of bs)b.onclick=()=>ver(b.dataset.estado);const q=sessionStorage.cf;sessionStorage.removeItem('cf');const hay=e=>document.querySelector('[data-fila='+e+']');ver(q!==undefined&&q!==null?q:hay('corriendo')?'corriendo':hay('pendiente')?'pendiente':'');
+if(hay('corriendo'))setInterval(()=>{sessionStorage.cf=(bs.find(b=>b.style.background)||{dataset:{estado:''}}).dataset.estado;location.reload()},5000)}</script>
 {% if activos %}<script>setInterval(()=>{if(!document.querySelector('dialog[open]')&&!document.activeElement.matches('select'))location.replace('/cola')},20000)</script>{% endif %}"""
 
 SUBIDAS = {}      # carpeta -> proceso de youtube_upload.py en marcha
@@ -52,6 +54,29 @@ def ruta_subida(rel):
 
 def subiendo(rel):
     return rel in SUBIDAS and SUBIDAS[rel].poll() is None
+
+
+def avance(v):
+    """Qué está haciendo ahora un video que corre: paso del armado (hechos/total y cuáles van), última línea del diario y hace cuánto se movió."""
+    c = cola_noche.RAIZ / v["carpeta"]
+    partes = []
+    for modo, nombre in (("armar", "Armando"), ("zip", "Animando Flow")):
+        f = c / "05-montaje" / f"estado_{modo}.json"
+        try:
+            e = json.loads(f.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if e.get("corriendo") and time.time() - f.stat().st_mtime < 3600:
+            partes.append(f"{nombre}: {e.get('hechos', 0)}/{e.get('total', '?')} pasos hechos" + (f" · ahora: {e['paso']}" if e.get("paso") else ""))
+    log = cola_noche.ruta_log(v["carpeta"])
+    if log.exists():
+        lineas = [l.strip() for l in log.read_text(encoding="utf-8", errors="ignore").splitlines() if l.strip()]
+        if lineas:
+            ultima = re.sub(r"^\[[^\]]*\]\s*", "", lineas[-1])
+            partes.append("último: " + ultima[:130])
+        quieto = time.time() - log.stat().st_mtime
+        partes.append(f"🟢 trabajando (se movió hace {int(quieto)} s)" if quieto < 180 else f"⚠ sin movimiento hace {int(quieto // 60)} min (puede estar en un paso largo)")
+    return partes
 
 
 def vista():
@@ -96,6 +121,15 @@ def vista():
                     SUBIDAS[rel] = subprocess.Popen([sys.executable, str(cola_noche.RAIZ / "youtube_upload.py"), str(c), "--headless", "--canal", canal, "--privacidad", priv],
                                                     cwd=cola_noche.RAIZ, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)
                 aviso = f"Subiendo a {canal[:-5]}. Mira el avance en la columna."
+        elif (p := request.form.get("procesar")):
+            if not any(v["carpeta"] == p and v["estado"] == "pendiente" for v in cola):
+                aviso = "Ese video ya no está pendiente"
+            elif any(v["estado"] == "corriendo" for v in cola):
+                aviso = "La cola está corriendo ahora: espera a que termine para procesar otro"
+            else:
+                with open(cola_noche.RAIZ / "logs" / "cola_noche.log", "a") as log:
+                    subprocess.Popen([sys.executable, str(cola_noche.RAIZ / "cola_noche.py"), "correr", p], cwd=cola_noche.RAIZ, stdout=log, stderr=log, start_new_session=True)
+                aviso = f"Procesando solo {p}. Te aviso con una notificación al terminar."
         elif request.form.get("accion") == "correr" and not any(v["estado"] == "pendiente" for v in cola):
             aviso = "No hay videos pendientes"
         elif request.form.get("accion") == "correr":
@@ -108,6 +142,9 @@ def vista():
     cola = cola_noche.leer()
     for v in cola:
         v["lleva"] = cola_noche.duracion(time.time() - v["inicio_seg"]) if v["estado"] == "corriendo" and v.get("inicio_seg") else ""
+    for v in cola:
+        v["avance"] = avance(v) if v["estado"] == "corriendo" else []
+        v["visual"] = validador_visual.leer_aviso(cola_noche.RAIZ / v["carpeta"]) if v["estado"] in ("listo", "falló") else []
     for v in cola:
         c = cola_noche.RAIZ / v["carpeta"]
         v["pack"] = pack_subida.leer(c)

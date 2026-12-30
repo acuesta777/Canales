@@ -1210,8 +1210,10 @@ def _video_plano(seg, carpeta, segundos):
         elegidos.append(c)
     lista = public / "lista.txt"
     lista.write_text("".join(f"file '{c.resolve()}'\n" for c in elegidos))
+    import clip_texto      # en espejo solo si en ninguno se lee una letra
+    espejo = "hflip," if all(clip_texto.puede_voltear(c) for c in elegidos) else ""
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lista), "-an",
-                    "-vf", "hflip,scale=1320:742:force_original_aspect_ratio=increase,crop=1280:720,eq=saturation=1.06:brightness=0.02,fps=30",
+                    "-vf", espejo + "scale=1320:742:force_original_aspect_ratio=increase,crop=1280:720,eq=saturation=1.06:brightness=0.02,fps=30",
                     "-c:v", "libx264", "-crf", "20", str(public / "fondo.mp4")], check=True)
     usados[str(seg["segment_id"])] = [c.name for c in elegidos]
     registro.parent.mkdir(exist_ok=True)
@@ -1301,7 +1303,26 @@ def sin_oir(titular, texto):
     return [w for w in plano(titular) if w[:5] not in oidas]
 
 
+def _huella_plano(seg):
+    """Qué dice y cómo se ve este plano. El nombre del clip solo lleva el segundo de inicio: sin esto, al rehacer el timeline
+    un clip viejo con el mismo segundo y duración parecida se reusaba aunque mostrara OTRO texto."""
+    import hashlib
+    base = json.dumps([seg.get("covers_text", ""), seg.get("atlas_id", ""), seg.get("atlas_style", ""), seg.get("plano_tipo", ""),
+                       seg.get("ia_prompt", "")], ensure_ascii=False)
+    return hashlib.sha1(base.encode()).hexdigest()[:16]
+
+
 def render_segment(seg, carpeta, key):
+    ok, seg_id, info = _render_segment(seg, carpeta, key)
+    if ok:
+        try:
+            (carpeta / "03-imagenes" / f"plano_animado_{seg_id:02d}.huella").write_text(_huella_plano(seg))
+        except Exception:
+            pass
+    return ok, seg_id, info
+
+
+def _render_segment(seg, carpeta, key):
     seg_id    = seg["segment_id"]
     atlas_id  = seg.get("atlas_id", "")
     duration  = seg.get("duration", 6.0)
@@ -1309,6 +1330,11 @@ def render_segment(seg, carpeta, key):
     out_mp4   = img_dir / f"plano_animado_{seg_id:02d}.mp4"
     seg_dir   = carpeta / "_trabajo" / f"seg{seg_id:02d}" / "remotion"
 
+    _hf = out_mp4.with_suffix(".huella")
+    if out_mp4.exists() and not (_hf.exists() and _hf.read_text().strip() == _huella_plano(seg)):
+        print(f"  ↻ SEG {seg_id}: el clip guardado no es de este texto/estilo → se renderiza de nuevo", flush=True)
+        _bk = carpeta / "_backup_planos"; _bk.mkdir(exist_ok=True)
+        out_mp4.rename(_bk / f"{out_mp4.stem}_{int(__import__('time').time())}.mp4")
     if out_mp4.exists():
         # el caché solo vale si el clip dura lo que el hueco: si el plano se alargó en el timeline, se vuelve a renderizar
         try:

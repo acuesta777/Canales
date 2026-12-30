@@ -84,6 +84,8 @@ def estilos_por_momento(carpeta, tramos):
             aid = ids.get(nombre)
             if aid in ("V04", "#07") and not _recorrido_ok(t["texto"]):
                 continue            # un recorrido necesita dos lugares que existan en el mapa; si no, otro estilo del momento
+            if aid == "V06" and not __import__("planos_nuevos").comparacion(t["texto"]):
+                continue            # la Comparación necesita dos cifras dichas; sin ellas sale vacía: otro estilo del momento
             if aid and aid not in usados and aid not in malos:
                 usados.add(aid); elegidos[str(int(t["inicio"]))] = {"atlas_id": aid}; t["estilo"] = nombre
                 break

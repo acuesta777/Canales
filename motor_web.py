@@ -307,3 +307,57 @@ def audio(pid):
     if not c or pedido not in [a["f"] for a in audios(c)]:
         abort(404)
     return send_file(c / pedido, conditional=True)
+
+
+# ── Paso 10: dejar en cola nocturna desde «Crear video» (con Flow: copiar prompts → verificar ZIP → recién entonces se puede dejar) ──
+def _flow_prompts(c):
+    tl = json.loads((c / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))["visual_timeline"]
+    return [s["ia_prompt"].strip() for s in tl if s.get("source") == "flow" and s.get("ia_prompt", "").strip()]
+
+
+def cola_estado(pid):
+    c = carpeta_de(pid)
+    linea = bool(c and (c / "05-montaje" / "timeline.json").exists())
+    import cola_noche
+    pend = sum(1 for v in cola_noche.leer() if v["estado"] == "pendiente")
+    corriendo = any(v["estado"] == "corriendo" for v in cola_noche.leer())
+    if not linea:
+        return jsonify(linea=False, flow=0, activo=False, estado="", pendientes=pend, corriendo=corriendo)
+    rel = str(c.relative_to(RAIZ))
+    mio = next((v for v in cola_noche.leer() if v["carpeta"] == rel and v["estado"] in ("pendiente", "corriendo")), None)
+    return jsonify(linea=True, flow=len(_flow_prompts(c)), activo=bool(mio), pendientes=pend, corriendo=corriendo,
+                   estado=(f"Ya está en la cola ({mio['estado']})" if mio else ""))
+
+
+def cola_prompts(pid):
+    c = carpeta_de(pid)
+    if not c or not (c / "05-montaje" / "timeline.json").exists():
+        return jsonify(text="", count=0)
+    p = _flow_prompts(c)
+    return jsonify(text="\n\n".join(p), count=len(p))
+
+
+def cola_verificar(pid):
+    c = carpeta_de(pid)
+    if not c or not (c / "05-montaje" / "timeline.json").exists():
+        return jsonify(ok=False, mensaje="Falta la línea de tiempo.")
+    import cola_noche
+    ok, mensaje, pedidas, certificado = cola_noche.revisar(c)
+    if not ok:
+        return jsonify(ok=False, mensaje=mensaje)
+    if not pedidas:
+        return jsonify(ok=True, mensaje="Este video no tiene imágenes de Flow: ya se puede dejar en cola.")
+    return jsonify(ok=True, mensaje=f"ZIP verificado: {pedidas} imágenes de Flow{certificado}. Ya se puede dejar en cola.")
+
+
+def cola_dejar(pid):
+    c = carpeta_de(pid)
+    if not c:
+        return jsonify(ok=False, mensaje="No encuentro la carpeta del video.")
+    import cola_noche
+    ok, mensaje = cola_noche.anadir(c)       # vuelve a revisar todo (voz, referencia, fotos, ZIP): sin eso no se deja
+    try:
+        res = cola_noche.resumen(c)
+    except Exception as e:
+        res = [f"⛔ No pude armar el resumen: {str(e)[:80]}"]
+    return jsonify(ok=ok, mensaje=mensaje if ok else "No se dejó en cola. " + mensaje, resumen=res)

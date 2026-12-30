@@ -155,3 +155,23 @@ Puma: 11 planos, 7 con estilo de la tabla + 4 fichas. El relleno deja huecos par
 - Fotograma animado (`fotograma_animado.py`): tipo de relleno nuevo, `fotograma` en la mezcla (`mezcla_relleno.TIPOS`, defecto 10 %). Toma el fotograma más nítido de un clip YT (limpio, sin negros ni quemados), le aplica el anti-huella y lo anima con zoom 1.5 + paneo (`zoompan_clip`). Sale como `clips/fotos/collage_fotograma_<clip>.mp4` (+ `.json` con `"fotograma": true`); en el dashboard se ve como «🎞 FOTOGRAMA ANIMADO». Rechazarlo da otro fotograma. El panel «Mezcla del relleno» (dashboard y página de aprobación) lo muestra con su %.
 - Clips quietos: `clip_estatico.py` anima como foto los clips que son una foto con zoom (poco movimiento Y el último fotograma = el primero con zoom/paneo); un video con poco movimiento (entrevista) no se toca. Corre en collages y en `armar_relleno.animar_estaticos`.
 - Fichas de lista y recorrido (`fichas_datos.alargar_listas`): pueden durar hasta 12 s. Duran hasta que el audio dice el último dato (Whisper) + lo que tarda en decirlo, tapando los huecos de relleno de al lado (sus `medida_<inicio>_<dur>` salen de `clips_order`). En el recorrido, la línea llega a cada punto cuando el audio lo dice y se mueve todo el tiempo de la ficha (`atlas_templates/fichas.tsx`, `f.tiempos`); no se anima rápido y queda quieta.
+
+## Regla dura: la imagen nunca se adelanta al audio (2026-12-30)
+La búsqueda de imagen de cada tramo solo puede usar lo que **ese tramo dice** (más nombres propios, años, meses y palabras de ayuda como «entrevista» o «mapa»).
+Si la IA pone algo que el tramo no dice (ejemplo: el tramo dice «una sigla de tres letras» y la IA buscó «prueba de ADN»), el código descarta la búsqueda y el tramo queda como «idea».
+Lo hace `timeline_etiquetar.palabras_inventadas()` en el paso 2, para todos los arcos y guiones (no depende del prompt). Las siglas ya dichas en los 6 tramos anteriores se permiten.
+
+## Reglas tras la primera prueba en cola (2026-12-30) — para todos los videos
+- **Nada de texto en espejo:** `clip_texto.puede_voltear(clip)` mira 2 fotogramas por segundo; si se leen 2 letras seguidas, el clip NO se voltea (ni hflip ni vflip). Ante la duda o un error, no se voltea. La usan
+  `render.py` (también los reciclados), `render_dinastia.py`, `render_timeline.py`, `render_futbol.py`, los collages (`armar_relleno.alterar_para`) y los fondos de los planos (`generar_clips_remotion`).
+- **Televisores del video de referencia:** `tele_referencia.py` detecta con CLIP (local) los segundos en que el referente ya trae un televisor dibujado; `clips.py`, `clips_buscados.py` y `a_medida` no los usan.
+- **Cupo de televisores nuestros (5 por video, 1 en prueba):** `collage_marcos.plan(inicio=, saltar=)` los pone en turnos que sí se usan (antes podían caer en un turno de lámina con fotos y no salir).
+- **Láminas con fotos:** `armar_relleno.FONDOS` ya no tiene verde.
+- **Verificador:** el peso mínimo va con la duración (1,25 MB por minuto, tope 50 MB) y solo cuenta como Flow lo que tiene `source: flow`. La cola ya no mezcla el check list del guion con los motivos del fallo.
+
+## Validador visual del video terminado (`validador_visual.py`, 2026-12-30)
+- Corre solo al final de `render.py` (botón del dashboard o cola) y mira un fotograma por segundo. **Avisa con el minuto; no frena ni cambia el video.**
+- Texto al revés: lee cada fotograma en espejo; si ahí salen palabras de los guiones que no salen al derecho, está volteado. Televisores: cuenta contra el cupo (5; 1 en prueba). Fondos verdes o rosados: borde liso de ese color.
+- Resultado en `05-montaje/validacion_visual.json`; se ve en la página de la cola («👁 Revisión visual») y en el log del render. Si una revisión falla, sale «sin revisar»: nunca se da por buena.
+- A mano: `python3 validador_visual.py <carpeta> [video.mp4]`. Todo local, sin créditos.
+- Límites: no lee letras muy pequeñas, borrosas o decoradas, ni juzga si la imagen encaja con el audio.

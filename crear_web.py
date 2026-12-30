@@ -116,7 +116,8 @@ for(const b of bs)b.onclick=e=>{e.preventDefault();ver(b.dataset.op)};ver('video
 </div>
 <div class=caja><h3><i>10</i>Línea de tiempo y cola nocturna</h3><small><b>7.1</b> (armar la línea de tiempo y prompts) sale solo después de la voz. <b>7.2</b> (aprobarla): ábrela y elige camino.<br><b>🌙 Cola nocturna:</b> con tu ZIP de Flow ya descargado, «Dejar en cola»; hace planos, imágenes, clips y render sola.<br><b>✋ Paso a paso:</b> «Armar», «Procesar ZIP», revisas el dashboard y renderizas tú.</small><br>
 <p style="margin:6px 0"><label><input type=checkbox id=marcoflow checked> 🖼 Marco en las imágenes de Flow (fondo que cambia, recuadro de tamaño variable y etiqueta arriba)</label> <span id=fmarco></span></p>
-<button type=button id=rearmar>🔁 Armar línea de tiempo</button> <button type=button id=alinea disabled>🎞 Abrir línea de tiempo</button> <a style="color:#8fb7ff" href="/cola">🌙 Ver cola</a> <span id=fase7></span></div>
+<button type=button id=rearmar>🔁 Armar línea de tiempo</button> <button type=button id=alinea disabled>🎞 Abrir línea de tiempo</button> <a style="color:#8fb7ff" href="/cola">🌙 Ver cola</a> <span id=fase7></span>
+<p style="margin:8px 0 0"><span id=cflow style="display:none"><button type=button id=cprompts>📋 Copiar prompts de Flow</button> <button type=button id=cverif>🔎 Verificar ZIP</button></span> <button type=button id=dcola disabled>🌙 Dejar en cola</button> <button type=button id=pcola disabled>▶ Procesar cola</button> <span id=fcola></span></p><pre id=rcola style="white-space:pre-wrap;margin:6px 0 0;font:inherit;font-size:.9em"></pre></div>
 <div class=caja><h3><i>11</i>Seguir en Claude</h3><label>Texto para pegar en una sesión nueva</label><textarea id=texto readonly></textarea>
 <button id=copiar>📋 Copiar</button> <span id=ok></span></div>
 <script>const $=i=>document.getElementById(i);
@@ -317,7 +318,7 @@ async function mirarVoz(){
   const s=await json('/generar-voz/'+PID);
   if(s.estructura&&!$('estructura').value)$('estructura').value=s.estructura;
   $('gvoz').disabled=s.ocupado||s.bloqueo!=='';$('rearmar').disabled=s.ocupado||!s.ok||s.linea;$('alinea').disabled=!s.linea;$('alinea').dataset.r=s.rel||'';
-  $('fase7').textContent=s.ocupado&&s.ok?'⏳ Armando la línea de tiempo, espere (puede tardar más de 10 minutos)…':s.linea?'✅ Lista para aprobar':'';$('logvoz').textContent=s.ocupado||!s.ok?s.log:'';
+  mirarCola();$('fase7').textContent=s.ocupado&&s.ok?'⏳ Armando la línea de tiempo, espere (puede tardar más de 10 minutos)…':s.linea?'✅ Lista para aprobar':'';$('logvoz').textContent=s.ocupado||!s.ok?s.log:'';
   $('fase4').textContent=s.ocupado?(s.ok?'✅ Voz lista · ⏳ Armando la línea de tiempo, espere…':s.mp3?'✅ Voz ya grabada · ⏳ Calculando los tiempos del audio, espere…':'⏳ Grabando la voz, espere…'):s.ok?'✅ Voz lista':s.log?'⛔ No se generó: mira el detalle':s.bloqueo?'🔒 '+s.bloqueo:s.bloqueo===undefined?'🔒 Faltan los pasos de arriba':'';
   const lista=s.audios||[],marca=JSON.stringify(lista);
   if($('audios').dataset.v!==marca){$('audios').dataset.v=marca;$('audios').innerHTML='';
@@ -326,6 +327,16 @@ async function mirarVoz(){
   if(s.ocupado)setTimeout(mirarVoz,5000)}
 (async()=>{const r=await json('/marco-flow/'+PID);if(r&&r.carpeta)$('marcoflow').checked=r.activo})();
 $('marcoflow').onchange=async()=>{const r=await json('/marco-flow/'+PID,{activo:$('marcoflow').checked});$('fmarco').textContent=r.carpeta?(r.activo?'✅ Encendido: se aplica en el render':'⏸ Apagado: las imágenes de Flow van sin marco'):'⛔ Primero crea la carpeta del video';if(!r.carpeta)$('marcoflow').checked=true};
+let zipOk=false,nflow=0;
+async function mirarCola(){const s=await json('/cola-paso/'+PID);nflow=s.flow||0;$('cflow').style.display=nflow?'':'none';$('cprompts').textContent='📋 Copiar prompts de Flow ('+nflow+')';
+  $('dcola').disabled=!s.linea||s.activo||(nflow>0&&!zipOk);$('pcola').disabled=!s.pendientes||s.corriendo;$('pcola').textContent=s.corriendo?'⚙️ La cola está corriendo':'▶ Procesar cola ('+(s.pendientes||0)+' pendiente'+(s.pendientes==1?'':'s')+')';
+  if(s.activo)$('fcola').textContent='🌙 '+s.estado;else if(s.linea&&nflow&&!zipOk&&!$('fcola').textContent)$('fcola').textContent='Con Flow: copia los prompts, genera las imágenes, descarga el ZIP y pulsa «Verificar ZIP».'}
+$('cprompts').onclick=async()=>{const r=await json('/cola-paso/'+PID+'/prompts',{});let ok=true;try{await navigator.clipboard.writeText(r.text)}catch(e){const t=document.createElement('textarea');t.value=r.text;document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}
+  $('fcola').textContent=ok?'✅ '+r.count+' prompts de Flow copiados':'⛔ No se pudo copiar'};
+$('cverif').onclick=async()=>{$('fcola').textContent='⏳ Verificando el ZIP…';const r=await json('/cola-paso/'+PID+'/verificar',{});zipOk=!!r.ok;$('fcola').textContent=(r.ok?'✅ ':'⛔ ')+r.mensaje;mirarCola()};
+$('pcola').onclick=async()=>{if(!confirm('¿Procesar la cola ahora? Hace los videos pendientes uno tras otro (tarda). Deja el Mac encendido y enchufado.'))return;$('pcola').disabled=true;
+  await fetch('/cola',{method:'POST',body:new URLSearchParams({accion:'correr'}),redirect:'manual'});$('fcola').textContent='⚙️ Cola corriendo. Mira el avance en 🌙 Ver cola; te avisa al terminar cada video.';setTimeout(mirarCola,3000)};
+$('dcola').onclick=async()=>{$('dcola').disabled=true;const r=await json('/cola-paso/'+PID+'/dejar',{});$('fcola').textContent=(r.ok?'✅ ':'⛔ ')+r.mensaje;$('rcola').textContent=(r.resumen||[]).join(String.fromCharCode(10));mirarCola()};
 $('rearmar').onclick=async()=>{const r=await json('/linea/'+PID,{});if(r.error){$('fase7').textContent='⛔ '+r.error;return}mirarVoz()};
 $('alinea').onclick=async()=>{const rel=$('alinea').dataset.r;let r=await json('/proyecto-abrir/linea',{rel});
   if(r.ocupada&&r.puede_cerrar&&confirm(r.mensaje+'\\n\\n¿Cerrar esa y abrir la de este video?\\n(Lo que no hayas guardado de esa aprobación se pierde.)'))r=await json('/proyecto-abrir/linea',{rel,reemplazar:true});

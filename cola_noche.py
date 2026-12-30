@@ -201,6 +201,79 @@ def revisar_archivos(c):
     return problemas
 
 
+def resumen(carpeta):
+    """Todo lo que se valida al dejar un video en cola, una línea por cosa (✅ bien · ⛔ mal). Solo lee: no cambia nada."""
+    from PIL import Image
+    c = pathlib.Path(carpeta).resolve()
+    L = []
+    bien = lambda t: L.append("✅ " + t)
+    mal = lambda t: L.append("⛔ " + t)
+    m = json.loads((c / "metadata.json").read_text(encoding="utf-8")) if (c / "metadata.json").exists() else {}
+    # referencia
+    archivos = m.get("referencias") or ([m["referencia_mp4"]] if m.get("referencia_mp4") else [])
+    urls = [m[k] for k in ("referencia_url", "url_referencia") if m.get(k)]
+    locales = [a for a in archivos if not str(a).startswith("http")]
+    if urls or any((c / a).is_file() and (c / a).stat().st_size for a in locales):
+        mal_ref = [pathlib.Path(a).name for a in locales if not ((c / a).is_file() and segundos_de(c / a))]
+        (mal if mal_ref else bien)("Video de referencia: " + (("dañado o sin descargar: " + ", ".join(mal_ref)) if mal_ref else f"{len(urls) + len(locales)} fuente(s) disponibles"))
+    else:
+        mal("Video de referencia: no hay URL ni archivo")
+    # voz y línea de tiempo
+    audios = sorted((f for f in c.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")),
+                    key=lambda f: (f.stem != c.name, f.name))
+    audio = segundos_de(audios[0]) if audios else 0.0
+    (bien if audio else mal)(f"Voz: {audios[0].name} · {int(audio // 60)}:{int(audio % 60):02d} min" if audio else "Voz: falta el mp3 o está dañado")
+    try:
+        tl = json.loads((c / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))["visual_timeline"]
+        fin = max((float(x.get("start_seconds", 0)) + float(x.get("duration", 0)) for x in tl), default=0)
+        if audio and fin > audio + 10:
+            mal(f"Línea de tiempo: llega al segundo {fin:.0f} y el audio dura {audio:.0f} (son de versiones distintas)")
+        else:
+            bien(f"Línea de tiempo: {len(tl)} planos fijos (el relleno se reparte al armar), termina en {int(fin // 60)}:{int(fin % 60):02d} (coincide con el audio)")
+    except Exception:
+        mal("Línea de tiempo: falta o está dañada")
+        tl = []
+    # fotos del personaje
+    fotos = [f for f in (c / "fotos_protagonista").glob("*") if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp")]
+    rotas = []
+    for f in fotos:
+        try:
+            with Image.open(f) as img:
+                img.verify()
+        except Exception:
+            rotas.append(f.name)
+    if rotas:
+        mal("Fotos del personaje dañadas: " + ", ".join(rotas))
+    elif fotos:
+        bien(f"Fotos del personaje: {len(fotos)}, todas abren bien")
+    else:
+        mal("Fotos del personaje: la carpeta está vacía")
+    # Flow
+    pedidas = pedidas_flow(c) if tl else 0
+    zip_propio = c / "05-montaje" / "flow.zip"
+    if not pedidas:
+        bien("Imágenes de Flow: este video no tiene, no hace falta ZIP")
+    elif armar_todo.flow_listo(c):
+        bien(f"Imágenes de Flow: las {pedidas} ya están animadas, no hace falta ZIP")
+    elif zip_propio.exists():
+        try:
+            n = imagenes(zip_propio)
+            casan, total = coinciden(zip_propio, c)
+            dañado = zipfile.ZipFile(zip_propio).testzip()
+            ok = n == pedidas and casan >= 0.7 * total and not dañado
+            (bien if ok else mal)(f"ZIP de Flow: {n} imágenes (el timeline pide {pedidas}), {casan}/{total} casan por nombre con sus prompts" + (", dañado" if dañado else ""))
+        except Exception as e:
+            mal(f"ZIP de Flow: no se pudo leer ({str(e)[:60]})")
+    else:
+        mal(f"ZIP de Flow: falta (el timeline pide {pedidas} imágenes)")
+    # el equipo
+    libre = shutil.disk_usage(c).free / 1e9
+    (bien if libre >= 10 else mal)(f"Disco: {libre:.0f} GB libres" + ("" if libre >= 10 else " (mínimo 10)"))
+    (bien if shutil.which("ffmpeg") and shutil.which("ffprobe") else mal)("ffmpeg y ffprobe instalados")
+    L.append("ℹ️ Al dejarlo en cola cuenta como tu aprobación de la línea de tiempo. El guion, los clips y el video final los revisas tú en el dashboard.")
+    return L
+
+
 def anadir(carpeta):
     """Deja el video pendiente en la cola (cada uno con su propio ZIP, así no se mezclan)."""
     if not (pathlib.Path(carpeta).resolve() / "05-montaje" / "timeline.json").exists():
@@ -220,7 +293,7 @@ def anadir(carpeta):
     guardar(cola)
     marcar(c, ("Aprobar la línea de tiempo",))      # dejarlo en cola es tu aprobación (7.2)
     anotar(rel, f"+ Puesto en cola ({pedidas} imágenes de Flow)")
-    return True, f"✅ ZIP verificado{certificado}. En cola ({len([v for v in cola if v['estado'] == 'pendiente'])} pendiente(s)). Córrela desde localhost:5097/cola o dime «corre la cola»."
+    return True, f"✅ {'ZIP verificado' + certificado if pedidas else 'Todo verificado (sin Flow)'}. En cola ({len([v for v in cola if v['estado'] == 'pendiente'])} pendiente(s)). Córrela desde localhost:5097/cola o dime «corre la cola»."
 
 
 def marcar(c, textos, nota=""):
@@ -262,6 +335,8 @@ def no_paso(rel):
     salida = re.sub(r"\x1b\[[0-9;]*m", "", texto.split("▶ Render")[-1])
     if not any(m in salida for m in NO_PASA):
         return ""
+    if "── verificar_render.py ──" in salida:      # los ❌ del check list del guion salen antes y no son el motivo del fallo
+        salida = "── verificar_render.py ──" + salida.split("── verificar_render.py ──", 1)[1]
     errores = [l.strip().lstrip("✗❌ ") for l in salida.splitlines() if l.strip().startswith(("✗", "❌")) or any(m in l for m in NO_PASA)]
     return "No pasó la verificación (el video sí se generó, revísalo): " + "; ".join(errores[:3])
 
@@ -299,6 +374,13 @@ def hacer(rel):
         lineas = [l.strip() for l in ruta_log(rel).read_text(encoding="utf-8", errors="ignore").split("▶ Render")[-1].splitlines() if l.strip()]
         freno = next((i for i, l in enumerate(lineas) if "BLOQUEADO" in l or l.startswith(("⛔", "ERROR"))), None)
         raise RuntimeError(" ".join(lineas[freno:freno + 4] if freno is not None else lineas[-4:]))
+    try:      # el validador visual solo avisa: pase lo que pase con él, el video sigue
+        import validador_visual
+        visto = validador_visual.leer_aviso(c)
+    except Exception:
+        visto = []
+    n = sum(l.startswith("⚠") for l in visto)
+    vista = f" · 👁 {n} aviso(s) visual(es)" if n else " · 👁 imagen revisada, sin avisos" if visto else " · 👁 imagen SIN revisar"
     if problema := no_paso(rel):
         raise RuntimeError(problema)
     poner(rel, detalle="Armando el pack de subida")
@@ -308,8 +390,8 @@ def hacer(rel):
         anotar(rel, "✓ Pack de subida guardado en la carpeta (upload_pack.md)")
     except Exception as e:      # el video ya está: un pack fallido no lo marca como malo
         anotar(rel, f"⚠ Sin pack de subida: {e}")
-        return "Video final listo. El pack de subida falló: créalo desde la columna"
-    return "Video final listo. Revisa el dashboard"
+        return "Video final listo" + vista + ". El pack de subida falló: créalo desde la columna"
+    return "Video final listo" + vista + ". Revisa el dashboard"
 
 
 def duracion(segundos):
@@ -318,7 +400,8 @@ def duracion(segundos):
     return f"{h} h {m} min" if h else f"{m} min {s} s"
 
 
-def correr():
+def correr(solo=None):
+    """Sin argumento: todos los pendientes, uno tras otro. Con `solo` (la carpeta de un registro): únicamente ese."""
     COLA.parent.mkdir(parents=True, exist_ok=True)
     with open(COLA.with_suffix(".lock"), "w") as candado:
         try:
@@ -328,12 +411,15 @@ def correr():
             return
         if shutil.which("caffeinate") and not armar_todo.SIMULAR:   # que el Mac no se duerma mientras corre
             subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
+        if solo and not any(v["carpeta"] == solo and v["estado"] == "pendiente" for v in leer()):
+            print(f"{solo} no está pendiente en la cola")
+            return
         for v in leer():          # quedó a medias en una corrida anterior
             if v["estado"] == "corriendo":
                 anotar(v["carpeta"], f"✗ Se interrumpió mientras hacía: {v['detalle']}")
                 poner(v["carpeta"], estado="falló", detalle=f"Se interrumpió en: {v['detalle']}")
         hechos = []
-        while pendiente := next((v for v in leer() if v["estado"] == "pendiente"), None):
+        while pendiente := next((v for v in leer() if v["estado"] == "pendiente" and (not solo or v["carpeta"] == solo)), None):
             rel, t0 = pendiente["carpeta"], time.time()
             poner(rel, inicio=time.strftime("%d-%m %H:%M"), inicio_seg=t0, terminado="", duracion="")
             try:
@@ -354,6 +440,6 @@ if __name__ == "__main__":
     if sys.argv[1:2] == ["anadir"]:
         print(anadir(sys.argv[2])[1])
     elif sys.argv[1:2] == ["correr"]:
-        correr()
+        correr(sys.argv[2] if len(sys.argv) > 2 else None)
     else:
         print(json.dumps(leer(), ensure_ascii=False, indent=1))

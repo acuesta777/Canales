@@ -279,7 +279,17 @@ def colocar(carpeta):
         fichas = [{**s["ficha"], "dur": round(float(s["end_seconds"]) - float(s["start_seconds"]), 3),
                    "tiempos": tiempos_items(carpeta, s["ficha"], float(s["start_seconds"]))} for s in con]
         (carpeta / "05-montaje" / "fichas.json").write_text(json.dumps(fichas, ensure_ascii=False, indent=1), encoding="utf-8")
-        render(carpeta)
+        # solo se vuelven a animar si cambió algo (datos de las fichas, la plantilla o las fotos); si no, se reusan los clips ya hechos
+        import hashlib
+        plantilla = RAIZ / "atlas_templates" / "fichas.tsx"
+        sello = hashlib.sha1(json.dumps([fichas, plantilla.stat().st_size, plantilla.stat().st_mtime_ns, [f.name for f in fotos_de(carpeta)]], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+        marca = carpeta / "clips" / "fichas" / "_sello.json"
+        hechos = all((carpeta / "clips" / "fichas" / f"ficha_{n:04d}.mp4").exists() for n in range(len(con)))
+        if hechos and marca.exists() and json.loads(marca.read_text(encoding="utf-8")).get("sello") == sello:
+            print("  ✓ fichas sin cambios: se reusan los clips ya animados", flush=True)
+        else:
+            render(carpeta)
+            marca.write_text(json.dumps({"sello": sello}), encoding="utf-8")
         (carpeta / "03-imagenes").mkdir(exist_ok=True)
         for n, s in enumerate(con):
             destino = carpeta / "03-imagenes" / f"plano_animado_{int(s['segment_id']):02d}.mp4"

@@ -167,6 +167,12 @@ def cut_clips(video_path, clips_dir, vid_id="vid"):
         print("[CORTE] ⚠️  Video demasiado corto para cortar.")
         return []
 
+    import tele_referencia      # tramos que ya traen un televisor dibujado: fuera (el televisor es un marco nuestro con cupo)
+    tele = tele_referencia.segundos(video_path, clips_dir.parent, _hasta() or None)
+    limpios = [c for c in cut_points if not tele_referencia.hay(tele, *c)]
+    if limpios:
+        cut_points = limpios
+
     tope = int(os.environ.get("CLIPS_MAX") or 0)     # prueba corta: solo los clips que hacen falta, repartidos por todo el video
     if tope and len(cut_points) > tope:
         n = len(cut_points)

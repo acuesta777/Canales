@@ -47,6 +47,9 @@ def get_wh(p):
     return int(parts[0]), int(parts[1])
 
 def apply_effects(src, dst, flip, fps, width, height, duration=None):
+    if flip:      # en espejo solo si no se lee ninguna letra
+        import clip_texto
+        flip = clip_texto.puede_voltear(src)
     speed = random.uniform(0.98, 1.02)
     pts = f"setpts={1/speed:.4f}*PTS"
     cl,cr,ct,cb = [random.randint(1,3) for _ in range(4)]

@@ -50,14 +50,14 @@ def alterar_para(clip):
     """ALTERAR, pero sin voltear el clip si trae texto (subtítulos): volteado se leería al revés."""
     try:
         import clip_texto
-        if clip_texto.tiene_texto(clip):
+        if not clip_texto.puede_voltear(clip):
             return ALTERAR.replace("hflip,", "", 1)
     except Exception:
         pass
     return ALTERAR
 
 
-FONDOS = ("#7c1f24", "#14304f", "#1f4a38", "#17161a", "#5a3a14")
+FONDOS = ("#7c1f24", "#14304f", "#33204f", "#17161a", "#5a3a14")      # oscuros; nada de verde ni rosado
 
 
 REPETIR_DESDE = 900  # s: antes del minuto 15 ninguna foto se repite
@@ -114,9 +114,14 @@ def a_medida(carpeta, j, inicio, dur):
         if (carpeta / "_modo_prueba_5min.json").exists() or meta.get("video_prueba") or meta.get("prueba_corta"):
             _tope = min(_tope, 180)      # prueba: solo los primeros 3 minutos del video de referencia
         trozos = list(range(1, max(int(_tope // 8) - 1, 2)))  # trozos de 8 s: ningún tramo se repite
+        import tele_referencia      # los tramos del referente que ya traen un televisor dibujado no se usan
+        tele = tele_referencia.segundos(ref, carpeta, _tope if _tope <= 180 else None)
+        trozos = [t for t in trozos if not tele_referencia.hay(tele, t * 8, t * 8 + 8)] or trozos
         random.Random(carpeta.name + "medida").shuffle(trozos)
         desde = trozos[j % len(trozos)] * 8 + random.Random(salida.name).uniform(0, max(8 - dur - 0.2, 0))
-        desde = _sin_cambio_corto(carpeta, ref, desde, dur)
+        movido = _sin_cambio_corto(carpeta, ref, desde, dur)
+        if not tele_referencia.hay(tele, movido, movido + dur):
+            desde = movido
         import clip_texto
         try:
             filtro = clip_texto.filtro_referencia(ref, carpeta, "scale=-2:720")     # logo (y subtítulos, si los trae) tapados al cortar
@@ -179,7 +184,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
     puntajes[j] = {clip: afinidad con lo que se narra en el hueco j}; los clips YT se eligen por eso."""
     carpeta = pathlib.Path(carpeta).resolve()
     colas = {"yt": list(yt), "grande": list(grandes), "chica": list(chicas)}
-    orden, k, usos, recientes = [], random.Random(carpeta.name).randrange(20), {}, []
+    orden, k, usos, recientes = [], _primer_k(carpeta), {}, []
     import mezcla_relleno
     m = mezcla_relleno.ajustar(mezcla or mezcla_relleno.cargar(carpeta), bool(yt), bool(grandes), bool(chicas))
     plan = mezcla_relleno.horario(largo, m)
@@ -328,6 +333,11 @@ def _fotograma(carpeta, clip):
     return salida.name
 
 
+def _primer_k(carpeta):
+    """Número desde el que se cuentan los collages de este video (cambia por video para que no empiecen todos con el mismo diseño)."""
+    return random.Random(pathlib.Path(carpeta).name).randrange(20)
+
+
 def _usa_lamina(carpeta, k):
     """Collage con fotos del protagonista a los lados (lámina de Remotion): uno de cada 3, y solo si el video tiene fotos."""
     if k % 3 != 1:
@@ -351,7 +361,8 @@ def _collage(carpeta, clip, k):
             tvs = 1 if armar_todo.es_prueba(carpeta) else 5      # 5 televisores en un video de ~40 min; en la prueba, 1
         except Exception:
             tvs = 5
-        specs = collage_marcos.plan(300, zlib.crc32(carpeta.name.encode()), televisores=tvs)
+        specs = collage_marcos.plan(300, zlib.crc32(carpeta.name.encode()), televisores=tvs,
+                                    inicio=_primer_k(carpeta) + 1, saltar=lambda i: _usa_lamina(carpeta, i))
         salida.parent.mkdir(exist_ok=True)
         import clip_texto      # marca de agua y subtítulos quemados tapados con blur antes de enmarcar
         sp = specs[k % len(specs)]

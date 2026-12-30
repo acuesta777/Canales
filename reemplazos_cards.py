@@ -90,6 +90,8 @@ def plano(carpeta, sid):
             continue
         if aid in ("V04", "#07") and not timeline_nuevo._recorrido_ok(texto):
             continue
+        if aid == "V06" and not __import__("planos_nuevos").comparacion(texto):
+            continue            # la Comparación necesita dos cifras dichas; sin ellas sale vacía
         libres.append(nombre)
     if not libres:
         return {"ok": False, "error": f"no quedan estilos libres para el momento «{momento or 'sin momento'}»"}

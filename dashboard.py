@@ -3773,10 +3773,46 @@ let _trimEnd   = 0;
 let _prevRot = {{a: 0, mios: [], cifras: []}};
 function _rotDeCard(card) {{
   const m = card && (card.innerText || '').match(/⏱\s*(\d+:\d+)\s*→\s*(\d+:\d+)/);
-  if (!m) return {{a: 0, mios: [], cifras: []}};
+  if (!m) return {{a: 0, b: 0, mios: [], cifras: []}};
   const a = _seg(m[1]), b = _seg(m[2]);
-  return {{a, mios: ROTULOS.filter(r => r.t < b && r.fin > a),
+  return {{a, b, mios: ROTULOS.filter(r => r.t < b && r.fin > a),
           cifras: card.dataset.type === 'plano_animado' ? [] : NUMEROS.filter(n => n.t < b && n.fin > a)}};
+}}
+// ── Al abrir un clip, también suena lo que dice el guion en ese mismo tramo (se puede apagar con la casilla) ──
+let _prevAudio = null, _prevA = 0, _prevB = 0;
+function _audioPreviewIniciar(vid, lbl, a, b) {{
+  if (!_prevAudio) {{
+    _prevAudio = new Audio(`/audio/${{PERSONAJE}}/guion`);
+    _prevAudio.preload = 'auto';
+  }}
+  _prevA = a || 0; _prevB = b || 0;
+  const caja = lbl.parentElement;
+  if (caja && !document.getElementById('preview-audio-chk')) {{
+    const l = document.createElement('label');
+    l.style.cssText = 'position:absolute;top:10px;right:12px;z-index:10;background:#0009;padding:3px 10px;border-radius:5px;font-size:12px;color:#fff;cursor:pointer;white-space:nowrap';
+    l.innerHTML = '<input type="checkbox" id="preview-audio-chk" style="vertical-align:middle"> 🔊 Audio del guion';
+    lbl.after(l);
+    const chk = l.querySelector('input');
+    chk.checked = localStorage.audioPreview !== '0';
+    chk.onchange = () => {{ localStorage.audioPreview = chk.checked ? '1' : '0'; if (!chk.checked) _prevAudio.pause(); else _audioPreviewSync(vid); }};
+  }}
+  vid.onplay   = () => _audioPreviewSync(vid);
+  vid.onpause  = () => {{ if (_prevAudio) _prevAudio.pause(); }};
+  vid.onseeked = () => {{ if (!vid.paused) _audioPreviewSync(vid); }};
+  vid.onended  = () => {{ if (_prevAudio) _prevAudio.pause(); }};
+}}
+function _audioPreviewSync(vid) {{
+  const chk = document.getElementById('preview-audio-chk');
+  if (!_prevAudio || (chk && !chk.checked)) return;
+  _prevAudio.currentTime = _prevA + (vid.currentTime || 0);
+  _prevAudio.play().catch(() => {{}});
+}}
+function _audioPreviewTick(vid) {{
+  if (!_prevAudio || _prevAudio.paused) return;
+  const fin = _prevB > _prevA ? _prevB : _prevA + (vid.duration || 0);
+  const quiere = _prevA + (vid.currentTime || 0);
+  if (_prevAudio.currentTime >= fin) {{ _prevAudio.pause(); return; }}
+  if (Math.abs(_prevAudio.currentTime - quiere) > 0.5) _prevAudio.currentTime = quiere;     // el clip y la voz no se separan
 }}
 function _rotPreviewTick(vid) {{
   const box = document.getElementById('preview-rot');
@@ -3797,6 +3833,8 @@ function abrirPreview(e, url, label, clipName, clipType, personaje) {{
   const modal = document.getElementById("modal-preview");
   const vid   = document.getElementById("preview-video");
   const lbl   = document.getElementById("preview-label");
+  _audioPreviewIniciar(vid, lbl, _prevRot.a, _prevRot.b);
+  _audioPreviewSync({{currentTime: 0}});      // arranca la voz en el mismo clic (el navegador solo deja sonar si empieza con el gesto)
   _trimClipName   = clipName   || null;
   _trimClipType   = clipType   || "yt";
   _trimPersonaje  = personaje  || PERSONAJE;
@@ -3813,6 +3851,7 @@ function abrirPreview(e, url, label, clipName, clipType, personaje) {{
   }};
   vid.ontimeupdate = () => {{
     _rotPreviewTick(vid);
+    _audioPreviewTick(vid);
     const bar = document.getElementById("trim-bar");
     const ph  = document.getElementById("trim-playhead");
     if (!bar || !ph || !vid.duration) return;
@@ -4013,6 +4052,7 @@ function cerrarPreview() {{
   const modal = document.getElementById("modal-preview");
   const vid   = document.getElementById("preview-video");
   vid.pause(); vid.src = "";
+  if (_prevAudio) _prevAudio.pause();
   const _pr = document.getElementById('preview-rot'); if (_pr) _pr.innerHTML = '';
   modal.style.display = "none";
   document.removeEventListener("keydown", _previewEsc);

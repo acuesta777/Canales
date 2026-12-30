@@ -113,7 +113,11 @@ def main(carpeta, desde=0, max_huecos=80, umbral=0.20, n_videos=8, urls=None, vd
 
     # 3) un solo cálculo CLIP: todos los textos visuales contra todos los fotogramas
     textos = [visual_de(h["texto"], nombre) for h in huecos]
-    S = matriz(textos, rutas)
+    import tele_referencia as tr      # tramos con un televisor dibujado en el video original: no se eligen
+    M = matriz(textos + tr.TELE + tr.OTRO, rutas)
+    S, T, O = M[:len(textos)], M[len(textos):len(textos) + len(tr.TELE)], M[len(textos) + len(tr.TELE):]
+    con_tele = {k for k in range(len(rutas)) if max(f[k] for f in T) - max(f[k] for f in O) >= tr.MARGEN}
+    print(f"{len(con_tele)} fotogramas con televisor: no se usan")
 
     # 4) reparto sin repetir tramos
     por_video = {}
@@ -131,7 +135,7 @@ def main(carpeta, desde=0, max_huecos=80, umbral=0.20, n_videos=8, urls=None, vd
             for i in range(0, max(len(fila) - largo, 0) + 1):
                 if i:
                     suma += fila[i + largo - 1] - fila[i - 1]
-                if suma / largo > mejor[0] and not any(vid == u[0] and i < u[2] + 8 and u[1] < i + largo + 8 for u in usados):
+                if suma / largo > mejor[0] and not any(x in con_tele for x in ks[i:i + largo + 1]) and not any(vid == u[0] and i < u[2] + 8 and u[1] < i + largo + 8 for u in usados):
                     mejor = (suma / largo, vid, i)
         p, vid, i = mejor
         if vid and p >= umbral:
