@@ -2354,7 +2354,7 @@ def footage_page(personaje):
   <div onclick="event.stopPropagation()" style="position:relative;width:min(900px,94vw);background:#0a0a0a;border:1px solid #444;border-radius:12px;overflow:hidden;box-shadow:0 0 60px #000">
     <button onclick="cerrarPreview()" style="position:absolute;top:10px;right:12px;z-index:10;background:#222;border:1px solid #555;color:#fff;border-radius:6px;padding:4px 12px;cursor:pointer;font-size:14px">✕</button>
     <div id="preview-label" style="position:absolute;top:10px;left:12px;z-index:10;background:#0009;color:#fff;font-size:12px;padding:3px 10px;border-radius:5px;font-family:monospace"></div>
-    <video id="preview-video" controls autoplay style="width:100%;height:auto !important;max-height:72vh;object-fit:contain !important;display:block;background:#000"></video>
+    <div style="position:relative"><video id="preview-video" controls autoplay style="width:100%;height:auto !important;max-height:72vh;object-fit:contain !important;display:block;background:#000"></video><div id="preview-rot" style="position:absolute;inset:0 0 44px 0;pointer-events:none;overflow:hidden"></div></div>
     <!-- Trimmer -->
     <div id="trim-bar-wrap" style="padding:10px 14px 14px;background:#111;border-top:1px solid #222">
       <div id="trim-bar" style="position:relative;height:28px;background:#1a2035;border-radius:6px;cursor:pointer;user-select:none;margin-bottom:8px">
@@ -3753,8 +3753,31 @@ let _trimPersonaje = null;
 let _trimStart = 0;
 let _trimEnd   = 0;
 
+// Rótulos y cifras dentro del reproductor, en el mismo momento y lugar que en el video final
+let _prevRot = {{a: 0, mios: [], cifras: []}};
+function _rotDeCard(card) {{
+  const m = card && (card.innerText || '').match(/⏱\s*(\d+:\d+)\s*→\s*(\d+:\d+)/);
+  if (!m) return {{a: 0, mios: [], cifras: []}};
+  const a = _seg(m[1]), b = _seg(m[2]);
+  return {{a, mios: ROTULOS.filter(r => r.t < b && r.fin > a),
+          cifras: card.dataset.type === 'plano_animado' ? [] : NUMEROS.filter(n => n.t < b && n.fin > a)}};
+}}
+function _rotPreviewTick(vid) {{
+  const box = document.getElementById('preview-rot');
+  if (!box) return;
+  const g = _prevRot.a + (vid.currentTime || 0);
+  const mios = _prevRot.mios.filter(r => g >= r.t && g < r.fin).slice(0, 1);
+  const cifras = _prevRot.cifras.filter(n => g >= n.t && g < n.fin).slice(0, 1);
+  const firma = mios.map(r => r.t).join() + '#' + cifras.map(n => n.t).join();
+  if (box.dataset.f === firma) return;
+  box.dataset.f = firma;
+  box.innerHTML = cifras.map(n => `<div style="position:absolute;left:0;right:0;bottom:7%;text-align:center;color:#fff;font-weight:900;font-size:min(9vw,76px);line-height:1;-webkit-text-stroke:3px #000;paint-order:stroke fill;text-shadow:0 4px 8px #000">${{n.texto}}${{n.unidad ? `<div style="color:#fbbf24;font-size:.5em">${{n.unidad}}</div>` : ''}}</div>`).join('') +
+    mios.map(r => `<div style="position:absolute;left:3%;bottom:6%;background:#0b1220ee;border-left:5px solid #fbbf24;padding:5px 14px 6px;max-width:46%"><div style="color:#fff;font-weight:800;font-size:min(3vw,22px);line-height:1.15">${{r.titulo}}</div>${{r.texto ? `<div style="color:#fbbf24;font-weight:700;font-size:min(2.2vw,16px);line-height:1.1">${{r.texto}}</div>` : ''}}</div>`).join('');
+}}
 function abrirPreview(e, url, label, clipName, clipType, personaje) {{
   if (e.target.closest("button,textarea,input,select")) return;
+  try {{ _prevRot = _rotDeCard(e.currentTarget && e.currentTarget.closest ? e.currentTarget.closest('.card') || e.currentTarget : null); }} catch (x) {{ _prevRot = {{a: 0, mios: [], cifras: []}}; }}
+  const _pr = document.getElementById('preview-rot'); if (_pr) {{ _pr.innerHTML = ''; _pr.dataset.f = ''; }}
   const modal = document.getElementById("modal-preview");
   const vid   = document.getElementById("preview-video");
   const lbl   = document.getElementById("preview-label");
@@ -3773,6 +3796,7 @@ function abrirPreview(e, url, label, clipName, clipType, personaje) {{
     trimUpdateUI();
   }};
   vid.ontimeupdate = () => {{
+    _rotPreviewTick(vid);
     const bar = document.getElementById("trim-bar");
     const ph  = document.getElementById("trim-playhead");
     if (!bar || !ph || !vid.duration) return;
@@ -3973,6 +3997,7 @@ function cerrarPreview() {{
   const modal = document.getElementById("modal-preview");
   const vid   = document.getElementById("preview-video");
   vid.pause(); vid.src = "";
+  const _pr = document.getElementById('preview-rot'); if (_pr) _pr.innerHTML = '';
   modal.style.display = "none";
   document.removeEventListener("keydown", _previewEsc);
   _trimClipName = null;
