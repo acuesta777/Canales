@@ -181,15 +181,16 @@ def marco(spec, etiqueta):
     else:
         d.rectangle([cx, cy + barra - 6, cx + cw, cy + barra], fill=acc)
     # etiqueta (siempre arriba)
-    maxw = int(cw * .5)
-    txt, f = _etiqueta(etiqueta, maxw)
-    tw, th = int(f.getlength(txt)), f.size
-    bw, bh = tw + 46, th + 22
-    bx = cx + cw - bw - 22 if spec["lado"] == "der" else cx + 22
-    by = cy + (barra - bh) // 2 + (2 if spec["barra"] != "claqueta" else 0)
-    d.rectangle([bx, by, bx + bw, by + bh], fill=(255, 255, 255))
-    d.rectangle([bx, by, bx + 12, by + bh], fill=acc if spec["barra"] != "solida" else osc)
-    d.text((bx + 30, by + 8), txt, font=f, fill=(20, 20, 26))
+    if etiqueta:      # sin etiqueta (imágenes web) la barra queda limpia
+        maxw = int(cw * .5)
+        txt, f = _etiqueta(etiqueta, maxw)
+        tw, th = int(f.getlength(txt)), f.size
+        bw, bh = tw + 46, th + 22
+        bx = cx + cw - bw - 22 if spec["lado"] == "der" else cx + 22
+        by = cy + (barra - bh) // 2 + (2 if spec["barra"] != "claqueta" else 0)
+        d.rectangle([bx, by, bx + bw, by + bh], fill=(255, 255, 255))
+        d.rectangle([bx, by, bx + 12, by + bh], fill=acc if spec["barra"] != "solida" else osc)
+        d.text((bx + 30, by + 8), txt, font=f, fill=(20, 20, 26))
     # ventana transparente del clip
     wx, wy = cx + pad, cy + barra + pad
     d.rectangle([wx - 3, wy - 3, wx + ww + 3, wy + wh + 3], fill=(*acc, 255))

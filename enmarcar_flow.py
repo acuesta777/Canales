@@ -143,7 +143,7 @@ def enmarcar_web(carpeta, log=print):
         spec = next(specs)
         marca = sin / (clip.name + ".json")
         hecho = json.loads(marca.read_text(encoding="utf-8")) if marca.exists() else {}
-        if hecho.get("mtime") == int(clip.stat().st_mtime) and hecho.get("spec") == spec:
+        if hecho.get("mtime") == int(clip.stat().st_mtime) and hecho.get("spec") == spec and hecho.get("etq") == "":
             continue
         sin.mkdir(exist_ok=True)
         crudo = sin / clip.name
@@ -152,9 +152,9 @@ def enmarcar_web(carpeta, log=print):
         if not crudo.exists():
             continue
         tmp = clip.with_name("_m_" + clip.name)
-        if marco_flow.enmarcar(crudo, tmp, spec, "ARCHIVO", tmp=clip.parent) and tmp.exists():
+        if marco_flow.enmarcar(crudo, tmp, spec, "", tmp=clip.parent) and tmp.exists():
             tmp.replace(clip)
-            marca.write_text(json.dumps({"mtime": int(clip.stat().st_mtime), "spec": spec}), encoding="utf-8")
+            marca.write_text(json.dumps({"mtime": int(clip.stat().st_mtime), "spec": spec, "etq": ""}), encoding="utf-8")
             hechas += 1
         else:
             tmp.unlink(missing_ok=True)
