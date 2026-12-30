@@ -139,3 +139,8 @@ Puma: 11 planos, 7 con estilo de la tabla + 4 fichas. El relleno deja huecos par
 - Solo se cortan los clips que piden los huecos (+25 %), y el relleno no pasa de `huecos + 10 %` (antes +150 s).
 - Imágenes web: las búsquedas de candidatas se bajan en paralelo (6 a la vez) antes de elegir con CLIP.
 - Mezcla del relleno editable en el encabezado del dashboard 5001 (`/api/riq/mezcla/<carpeta>`).
+
+## Logo y subtítulos del video de referencia (se tapan al cortar)
+- `clip_texto.analizar_referencia(video, carpeta)` mira 16 fotogramas de la franja de subtítulos UNA vez por video (guarda `05-montaje/referencia_limpieza.json`): modo `todo` (≥40 % de fotogramas con texto → se tapa la franja en todos los clips), `algunos` (a ratos → solo los clips que los traen, `tapar_en_sitio`), `ninguno`.
+- La marca de agua (arriba a la derecha) se tapa siempre. El blur va DENTRO del ffmpeg que corta (`clips.cut_clips`, `armar_relleno.a_medida`, `clips_buscados`): cero pasadas extra y los clips ya salen limpios en las cards del dashboard.
+- `clips/_limpios_desde.txt` marca desde cuándo los clips salen limpios; `clip_texto.limpiar` (collage/render) no los vuelve a tapar. Clips viejos siguen pasando por `limpiar`.

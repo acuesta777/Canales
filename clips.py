@@ -177,6 +177,13 @@ def cut_clips(video_path, clips_dir, vid_id="vid"):
           f"mín={min(durs):.2f}s máx={max(durs):.2f}s promedio={sum(durs)/len(durs):.2f}s")
 
     p = vid_id
+    import clip_texto      # logo (y subtítulos, si el video los trae) tapados al cortar: los clips ya salen limpios hasta en el dashboard
+    carpeta_v = clips_dir.parent
+    try:
+        filtro = clip_texto.filtro_referencia(video_path, carpeta_v)
+    except Exception as e:
+        print(f"[CORTE] ⚠ sin tapar logo/subtítulos ({str(e)[:80]})")
+        filtro = None
     from concurrent.futures import ThreadPoolExecutor      # 4 ffmpeg a la vez (el Mac tiene 10 núcleos); mismos cortes y mismos nombres
 
     def cortar(item):
@@ -187,6 +194,7 @@ def cut_clips(video_path, clips_dir, vid_id="vid"):
             "-ss", str(start),
             "-to", str(end),
             "-i", str(video_path),
+            *(["-filter_complex", filtro, "-map", "[o]"] if filtro else []),
             "-an",
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
             "-threads", "2",
@@ -194,6 +202,11 @@ def cut_clips(video_path, clips_dir, vid_id="vid"):
             "-reset_timestamps", "1",
             str(out),
         ], check=True)
+        if filtro:
+            try:
+                clip_texto.tapar_en_sitio(out, video_path, carpeta_v)
+            except Exception:
+                pass
         return out
 
     with ThreadPoolExecutor(4) as ex:

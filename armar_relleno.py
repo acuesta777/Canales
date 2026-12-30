@@ -106,8 +106,17 @@ def a_medida(carpeta, j, inicio, dur):
         random.Random(carpeta.name + "medida").shuffle(trozos)
         desde = trozos[j % len(trozos)] * 8 + random.Random(salida.name).uniform(0, max(8 - dur - 0.2, 0))
         desde = _sin_cambio_corto(carpeta, ref, desde, dur)
+        import clip_texto
+        try:
+            filtro = clip_texto.filtro_referencia(ref, carpeta, "scale=-2:720")     # logo (y subtítulos, si los trae) tapados al cortar
+        except Exception:
+            filtro = "[0:v]scale=-2:720[o]"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{desde:.2f}", "-i", str(ref), "-t", f"{dur + 0.2:.2f}", "-an",
-                        "-vf", "scale=-2:720", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(salida)], check=True)
+                        "-filter_complex", filtro, "-map", "[o]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(salida)], check=True)
+        try:
+            clip_texto.tapar_en_sitio(salida, ref, carpeta)
+        except Exception:
+            pass
     return salida.name
 
 

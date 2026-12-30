@@ -155,8 +155,17 @@ def main(carpeta, desde=0, max_huecos=80, umbral=0.20, n_videos=8, urls=None, vd
             continue
         h = huecos[j]
         out = destino / f"buscado_{vid}_{i:04d}.mp4"
+        import clip_texto
+        try:
+            filtro = clip_texto.filtro_referencia(mp4, carpeta)     # logo (y subtítulos, si el video los trae) tapados al cortar
+        except Exception:
+            filtro = "[0:v]null[o]"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(i), "-i", str(mp4), "-t", f"{huecos[j]['fin'] - huecos[j]['inicio'] + 0.2:.2f}", "-an",
-                        "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(out)], check=True)
+                        "-filter_complex", filtro, "-map", "[o]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(out)], check=True)
+        try:
+            clip_texto.tapar_en_sitio(out, mp4, carpeta)
+        except Exception:
+            pass
         reg[str(round(h["inicio"]))] = out.name
         hechos += 1
         print(f"  {h['inicio']:7.1f}s ← {vid} {i}-{i+largo}s afinidad {p:.3f} | {textos[j][:55]}")

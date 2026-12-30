@@ -3022,7 +3022,16 @@ async function rechazarYTClipUnified(clip, segIdx, num) {{
 
   if (isCollage) {{
     // Collage rechazado: el servidor arma otro con el MISMO diseño y un clip de YT sin usar (no depende de cuántos sobren)
-    toast(`#${{num}} armando collage nuevo…`, '#92400e');
+    toast(`#${{num}} armando collage nuevo… (puede tardar hasta 40 s)`, '#92400e');
+    // la tarjeta se ve ocupada mientras tanto: así se nota que el clic funcionó
+    let _vel = null;
+    if (cardEl) {{
+      cardEl.style.position = cardEl.style.position || 'relative';
+      _vel = document.createElement('div');
+      _vel.style.cssText = 'position:absolute;inset:0;background:#000b;color:#fbbf24;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;z-index:20;border-radius:inherit;text-align:center;padding:8px';
+      _vel.textContent = '⏳ armando collage nuevo…';
+      cardEl.appendChild(_vel);
+    }}
     try {{
       const rc = await fetch(`/api/riq/nuevo_collage/${{PERSONAJE}}`, {{
         method: 'POST', headers: {{'Content-Type': 'application/json'}},
@@ -3032,8 +3041,13 @@ async function rechazarYTClipUnified(clip, segIdx, num) {{
       if (dc.ok) {{
         reemplazoFast = dc.name;
         (_ytAllClips = _ytAllClips || []).push({{ name: dc.name, estado: 'pendiente' }});
+      }} else {{
+        toast(`⚠ #${{num}} no se pudo armar el collage: ${{dc.error || 'error'}}`, '#b45309');
       }}
-    }} catch (e) {{}}
+    }} catch (e) {{
+      toast(`⚠ #${{num}} falló al armar el collage (${{e}})`, '#b45309');
+    }}
+    if (_vel) _vel.remove();
   }}
 
   if (!isCollage && frescoTodos.length) {{
