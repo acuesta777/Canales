@@ -122,8 +122,10 @@ def rotulos_de_imagen(carpeta, segmentos, en_pantalla=None):
     return out
 
 
-def poner(carpeta, video, en_pantalla=None):
-    carpeta, video = Path(carpeta).resolve(), Path(video).resolve()
+def lista(carpeta):
+    """Los rótulos del video (los mismos que pone el render): timeline.json -> "rotulos"; si no existen se calculan y se guardan.
+    El dashboard los usa para mostrarlos sobre cada card. -> (data, lista) o (data, None) si no hay con qué calcularlos."""
+    carpeta = Path(carpeta).resolve()
     ruta = carpeta / "05-montaje" / "timeline.json"
     data = json.loads(ruta.read_text(encoding="utf-8")) if ruta.exists() else {}
     srt = next(iter(sorted(carpeta.glob("*.srt"))), None)
@@ -134,11 +136,20 @@ def poner(carpeta, video, en_pantalla=None):
             ruta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     if "rotulos" not in data:
         if not srt:
-            return 0
+            return data, None
         import generar_timeline_atlas as atlas
         data["rotulos"] = detectar(atlas.palabras(atlas.parse_srt(str(srt))))
         if ruta.exists():
             ruta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    return data, data["rotulos"]
+
+
+def poner(carpeta, video, en_pantalla=None):
+    carpeta, video = Path(carpeta).resolve(), Path(video).resolve()
+    ruta = carpeta / "05-montaje" / "timeline.json"
+    data, _lst = lista(carpeta)
+    if _lst is None:
+        return 0
     info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
                                                "stream=width:format=duration", "-of", "json", str(video)]))
     ancho, dur = info["streams"][0]["width"], float(info["format"]["duration"])

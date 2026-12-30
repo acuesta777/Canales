@@ -92,6 +92,9 @@ def pixabay(termino, n=6):
                  licencia="Pixabay (libre)", pagina=x.get("pageURL", ""), titulo=_limpio(x.get("tags"))) for x in d.get("hits", [])]
 
 
+LADO_MAX = 2000      # lado mayor máximo de una imagen descargada
+
+
 def buscar(termino, destino, prefijo, n=6, personaje=""):
     """Descarga hasta n candidatas a destino/<prefijo>_k.jpg. Devuelve [(ruta, fuente)]."""
     from PIL import Image
@@ -125,6 +128,8 @@ def buscar(termino, destino, prefijo, n=6, personaje=""):
             im = Image.open(io.BytesIO(datos)).convert("RGB")
             if min(im.size) < 600:
                 continue
+            if max(im.size) > LADO_MAX:
+                im.thumbnail((LADO_MAX, LADO_MAX), Image.LANCZOS)      # el video es de 1920×1080: más píxeles solo hacen lento todo
             ruta = destino / f"{prefijo}_{len(out)}.jpg"
             im.save(ruta, quality=90)
             # autor y licencia junto a la foto: creditos.py los usa para la descripción

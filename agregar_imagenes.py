@@ -349,6 +349,11 @@ def materializar(carpeta):
     tl["visual_timeline"] = [s for s in tl["visual_timeline"] if s.get("type") not in ("imagen_web", "imagen_real_x")
                              or (s.get("clip_path") and pathlib.Path(s["clip_path"]).exists())]
     tl_p.write_text(json.dumps(tl, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:      # el marco se pone ahora: la card del dashboard ya muestra lo mismo que saldrá en el render
+        import enmarcar_flow
+        enmarcar_flow.enmarcar_web(carpeta)
+    except Exception as e:
+        print(f"  ⚠ sin marco en las imágenes web ({str(e)[:100]})")
     print(f"Imágenes reales materializadas: {hechos}")
 
 

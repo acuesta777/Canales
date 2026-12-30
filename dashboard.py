@@ -923,6 +923,19 @@ def _mezcla_estado(personaje):
             "cant": {"yt": n_yt, "collage": n_yt, "grande": n_g, "chica": n_c}}
 
 
+@app.route("/api/riq/rotulos/<path:personaje>", methods=["GET"])
+def rotulos_get(personaje):
+    """Los rótulos que pondrá el render (nombres, años, montos…), para verlos sobre cada card."""
+    import sys as _sys
+    _sys.path.insert(0, str(BASE_DIR))
+    import rotulos
+    try:
+        _d, lst = rotulos.lista(BASE_DIR / personaje)
+    except Exception as e:
+        return jsonify({"rotulos": [], "error": str(e)[:120]})
+    return jsonify({"rotulos": [{"t": r["t"], "fin": r["fin"], "titulo": r.get("titulo", ""), "texto": r.get("texto", "")} for r in (lst or [])]})
+
+
 @app.route("/api/riq/mezcla/<path:personaje>", methods=["GET"])
 def mezcla_get(personaje):
     return jsonify(_mezcla_estado(personaje))
@@ -2676,6 +2689,39 @@ function buildAnimadoCard(seg, num) {{
       </div>
     </div>`;
 }}
+
+// ── Rótulos sobre las cards: los mismos que pondrá el render (nombre, año, monto) con su segundo ──
+let ROTULOS = [];
+function _seg(txt) {{ const m = txt.match(/(\d+):(\d+)/); return m ? (+m[1]) * 60 + (+m[2]) : null; }}
+function pintarRotulos() {{
+  if (!ROTULOS.length) return;
+  document.querySelectorAll('.card').forEach(card => {{
+    const m = (card.innerText || '').match(/⏱\s*(\d+:\d+)\s*→\s*(\d+:\d+)/);
+    if (!m) return;
+    const a = _seg(m[1]), b = _seg(m[2]);
+    const mios = ROTULOS.filter(r => r.t < b && r.fin > a);
+    const firma = mios.map(r => r.t + r.titulo).join('|');
+    if (card.dataset.rotFirma === firma) return;       // nada cambió: no se vuelve a tocar
+    card.dataset.rotFirma = firma;
+    card.querySelectorAll('.rot-badge').forEach(x => x.remove());
+    mios.slice(0, 2).forEach((r, i) => {{
+      const d = document.createElement('div');
+      d.className = 'rot-badge';
+      d.style.cssText = `position:absolute;left:4%;top:${{92 - i * 38}}px;z-index:5;pointer-events:none;background:#0b1220ee;border-left:4px solid #fbbf24;padding:2px 8px 3px;max-width:88%;box-shadow:0 2px 6px #000a`;
+      d.innerHTML = `<div style="color:#fff;font-weight:800;font-size:11px;line-height:1.15">${{r.titulo}}</div>` +
+        (r.texto ? `<div style="color:#fbbf24;font-weight:700;font-size:9px;line-height:1.1">${{r.texto}}</div>` : '') +
+        `<div style="color:#94a3b8;font-size:8px">▶ sale en ${{Math.floor(r.t / 60)}}:${{String(Math.floor(r.t % 60)).padStart(2, '0')}}</div>`;
+      card.appendChild(d);
+    }});
+  }});
+}}
+async function cargarRotulos() {{
+  try {{ ROTULOS = (await (await fetch(`/api/riq/rotulos/${{PERSONAJE}}`)).json()).rotulos || []; }} catch (e) {{ ROTULOS = []; }}
+  pintarRotulos();
+  let _deb = null;
+  new MutationObserver(() => {{ clearTimeout(_deb); _deb = setTimeout(pintarRotulos, 300); }}).observe(document.body, {{childList: true, subtree: true}});
+}}
+cargarRotulos();
 
 const MZ_TIPOS = ['yt', 'collage', 'grande', 'chica'];
 let MZ_DISP = {{}};

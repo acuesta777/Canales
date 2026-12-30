@@ -61,6 +61,11 @@ def imagen_web(carpeta, sid):
     seg["fuente_imagen"] = "gratis"
     seg["clip_path"] = str(sal)
     tl_p.write_text(json.dumps(tl, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:      # la imagen nueva también va en su marco, para que la card muestre lo mismo que el render
+        import enmarcar_flow
+        enmarcar_flow.enmarcar_web(carpeta)
+    except Exception:
+        pass
     return {"ok": True, "imagen": seg["imagen"], "anterior": actual}
 
 

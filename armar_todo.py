@@ -238,7 +238,13 @@ def procesar_zip(c):
     copia = pathlib.Path(tempfile.gettempdir()) / f"{c.name}_flow.zip"  # sin espacios: el harvester los rompe
     if not SIMULAR:
         shutil.copy(z, copia)
-    return correr("harvester_timeline.py", c.relative_to(RAIZ), "--canal", __import__('nombres').nicho(c), "--zip", copia)
+    ok = correr("harvester_timeline.py", c.relative_to(RAIZ), "--canal", __import__('nombres').nicho(c), "--zip", copia)
+    if ok and not SIMULAR:
+        try:      # la card del dashboard ya muestra la imagen en su marco, igual que saldrá en el render
+            __import__("enmarcar_flow").enmarcar_flow_cards(c)
+        except Exception as e:
+            print(f"  ⚠ marco de Flow: {str(e)[:100]}")
+    return ok
 
 
 def main(modo, carpeta):

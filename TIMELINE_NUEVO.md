@@ -144,3 +144,9 @@ Puma: 11 planos, 7 con estilo de la tabla + 4 fichas. El relleno deja huecos par
 - `clip_texto.analizar_referencia(video, carpeta)` mira 16 fotogramas de la franja de subtítulos UNA vez por video (guarda `05-montaje/referencia_limpieza.json`): modo `todo` (≥40 % de fotogramas con texto → se tapa la franja en todos los clips), `algunos` (a ratos → solo los clips que los traen, `tapar_en_sitio`), `ninguno`.
 - La marca de agua (arriba a la derecha) se tapa siempre. El blur va DENTRO del ffmpeg que corta (`clips.cut_clips`, `armar_relleno.a_medida`, `clips_buscados`): cero pasadas extra y los clips ya salen limpios en las cards del dashboard.
 - `clips/_limpios_desde.txt` marca desde cuándo los clips salen limpios; `clip_texto.limpiar` (collage/render) no los vuelve a tapar. Clips viejos siguen pasando por `limpiar`.
+
+## Dashboard = render (marco de las imágenes web)
+- Antes el marco de las imágenes web se ponía solo al renderizar: la card del dashboard mostraba la foto sin marco y el video salía con fondo. Ahora `enmarcar_flow.enmarcar_web(carpeta)` lo pone al crear la card (al final de `agregar_imagenes.materializar`, tras reemplazar una imagen y al inicio del render).
+- El clip sin marco queda en `03-imagenes/_sin_marco/` (+ `.json` con el diseño); el render ya no vuelve a enmarcar esos clips. Regla 80/20 (20 % sin marco solo si la foto es grande) en `web_va_enmarcada`.
+- Las imágenes de Flow hacen lo mismo: `enmarcar_flow.enmarcar_flow_cards` (después de animar el ZIP en `armar_todo.procesar_zip` y al inicio del render); el render no repite el marco si existe `03-imagenes/_sin_marco/<clip>.json`. (Sin probar con Flow real: el Puma no tiene.)
+- Rótulos sobre las cards: `/api/riq/rotulos/<carpeta>` (`rotulos.lista`, los mismos que pone el render) y el dashboard los dibuja sobre cada card que los cruza, con «sale en M:SS». Los voltea al azar del render (anti-huella) NO se muestran en las cards, a propósito.

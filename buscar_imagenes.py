@@ -85,6 +85,18 @@ def download(url, dest):
         raise RuntimeError("archivo muy pequeño")
     if url_de_agencia(url) or archivo_de_agencia(data):
         raise RuntimeError("foto de agencia (Getty/AP/Shutterstock): descartada")
+    try:      # el video es de 1920×1080: se achica a 2000 px de lado mayor para que descargar, elegir y animar sea más rápido
+        from PIL import Image
+        import io
+        im = Image.open(io.BytesIO(data))
+        if max(im.size) > 2000:
+            im = im.convert("RGB")
+            im.thumbnail((2000, 2000), Image.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=90)
+            data = buf.getvalue()
+    except Exception:
+        pass
     dest.write_bytes(data)
     return len(data)
 

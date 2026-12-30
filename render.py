@@ -739,6 +739,12 @@ def main():
     timeline = build_timeline(audio_dur, clip_durs, inserts, web_pool=web_pool, sync_inserts=sync_inserts, ordered=bool(_clips_order), plano_animado_blocks=plano_animado_blocks)
     if plano_animado_blocks:  # con planos, el video sale card por card igual que el dashboard
         from dashboard import app, BASE_DIR
+        try:      # las imágenes web ya llevan su marco desde que existe la card (igual que en el dashboard)
+            import enmarcar_flow as _ef
+            _ef.enmarcar_web(char_folder, print)
+            _ef.enmarcar_flow_cards(char_folder, print)
+        except Exception as _e:
+            print(f"⚠ marco de imágenes web: {str(_e)[:100]}")
         rel = char_folder.resolve().relative_to(BASE_DIR.resolve())
         cards = app.test_client().get(f"/api/render_preview/{rel}").get_json()["segments"]
         idx = {c.name: i for i, c in enumerate(clips)}
@@ -756,7 +762,7 @@ def main():
                 p = char_folder / (card.get("clip_rel") or f"03-imagenes/{card['clip']}")
                 if not p.exists():
                     sys.exit(f"Falta el archivo de una card: {p}")
-                if MARCO_TODO and card.get("web") and _web_va_enmarcada(p):
+                if MARCO_TODO and card.get("web") and not (p.parent / "_sin_marco" / (p.name + ".json")).exists() and _web_va_enmarcada(p):
                     MARCO_IDX[len(timeline) + 1] = "web"
                 timeline.append(("sync", p, dur))
         print(f"Cards      : {len(timeline)} (mismo orden y tiempos que el dashboard)")
@@ -860,7 +866,7 @@ def main():
                     src = mp4 if mp4.exists() else img_path
                 safe_name = re.sub(r'[^a-zA-Z0-9_]', '_', img_path.stem)
                 dst = tmp_dir / f"sync_{safe_name}_{i:05d}.mp4"
-                if MARCOS and img_path.name in MARCOS and src.suffix.lower() == ".mp4":      # imagen de Flow: va dentro de su marco
+                if MARCOS and img_path.name in MARCOS and src.suffix.lower() == ".mp4" and not (img_path.parent / "_sin_marco" / (img_path.name + ".json")).exists():      # imagen de Flow: va dentro de su marco (si ya lo trae desde la card, no se repite)
                     _spec, _etq = MARCOS[img_path.name]
                     _enm = tmp_dir / f"marco_{safe_name}_{i:05d}.mp4"
                     if marco_flow.enmarcar(src, _enm, _spec, _etq, tmp=tmp_dir):
