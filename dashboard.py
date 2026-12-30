@@ -930,7 +930,7 @@ def rotulos_get(personaje):
     _sys.path.insert(0, str(BASE_DIR))
     import rotulos
     try:
-        _d, lst = rotulos.lista(BASE_DIR / personaje)
+        _d, lst = rotulos.lista_rotulos(BASE_DIR / personaje)
     except Exception as e:
         return jsonify({"rotulos": [], "error": str(e)[:120]})
     return jsonify({"rotulos": [{"t": r["t"], "fin": r["fin"], "titulo": r.get("titulo", ""), "texto": r.get("texto", "")} for r in (lst or [])]})

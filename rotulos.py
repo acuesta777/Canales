@@ -122,7 +122,7 @@ def rotulos_de_imagen(carpeta, segmentos, en_pantalla=None):
     return out
 
 
-def lista(carpeta):
+def lista_rotulos(carpeta):
     """Los rótulos del video (los mismos que pone el render): timeline.json -> "rotulos"; si no existen se calculan y se guardan.
     El dashboard los usa para mostrarlos sobre cada card. -> (data, lista) o (data, None) si no hay con qué calcularlos."""
     carpeta = Path(carpeta).resolve()
@@ -147,7 +147,7 @@ def lista(carpeta):
 def poner(carpeta, video, en_pantalla=None):
     carpeta, video = Path(carpeta).resolve(), Path(video).resolve()
     ruta = carpeta / "05-montaje" / "timeline.json"
-    data, _lst = lista(carpeta)
+    data, _lst = lista_rotulos(carpeta)
     if _lst is None:
         return 0
     info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
