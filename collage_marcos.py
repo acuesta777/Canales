@@ -25,6 +25,7 @@ PALETAS = {
 }
 FONDOS = ["cuadricula", "peces", "puntos", "rayas", "rombos", "ondas", "estrellas", "escamas"]
 MARCOS = ["foquitos", "neon", "polaroid", "cinta", "doble", "tele", "simple"]
+TELEVISOR = "televisor"     # marco especial: un televisor de tubo; sale a lo sumo UNA vez por video (no entra en la rotación normal)
 
 
 def _mix(a, b, t):
@@ -103,12 +104,90 @@ def plan(n, semilla=0):
         f, p, m = pozo.pop(k)
         ult = (f, p, m)
         out.append(dict(fondo=f, paleta=p, marco=m, escala=round(rng.uniform(.56, .80), 3), dx=rng.randint(-120, 120), dy=rng.randint(-30, 30), seed=rng.randint(0, 10 ** 6)))
+    if n >= 6:      # el televisor entra UNA sola vez, en un lugar al azar (nunca en el primero), con fondo y color distintos a sus vecinos
+        i = rng.randint(2, min(n, 26) - 1)
+        vec = [out[j] for j in (i - 1, i + 1) if 0 <= j < n]
+        fs = [f for f in FONDOS if all(f != v["fondo"] for v in vec)]
+        ps = [p for p in PALETAS if all(p != v["paleta"] for v in vec)]
+        out[i].update(marco=TELEVISOR, fondo=rng.choice(fs), paleta=rng.choice(ps), escala=round(rng.uniform(.58, .66), 3))
     return out
+
+
+def _televisor(spec, acc):
+    """Televisor de tubo: caja de madera oscura, pantalla de esquinas redondas con brillo y viñeta, panel con perillas y rejilla, antena y patas."""
+    ww = int(W * min(spec["escala"], .66)) // 2 * 2
+    wh = int(ww * 9 / 16) // 2 * 2
+    panel, borde = 210, 46
+    cuerpo_w = borde + ww + borde + panel
+    alto = 96 + borde + wh + 74 + 30                       # antena + caja + patas
+    x0 = min(max((W - cuerpo_w) // 2 + spec["dx"] // 3, 30), W - cuerpo_w - 30)
+    y0 = min(max((H - alto) // 2 + 96 + spec["dy"] // 2, 100), H - (borde + wh + 74 + 30) - 20)
+    wx, wy = x0 + borde, y0 + borde
+    x1, y1 = x0 + cuerpo_w, wy + wh + 74
+    rng = random.Random(spec["seed"])
+    madera = rng.choice([(78, 48, 28), (62, 40, 26), (44, 34, 28), (30, 28, 30)])
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sombra = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle([x0 + 14, y0 + 20, x1 + 24, y1 + 44], 40, fill=(0, 0, 0, 170))
+    im.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(20)))
+    d = ImageDraw.Draw(im)
+    # antena
+    cx = x0 + (cuerpo_w - panel) // 2
+    d.line([(cx, y0 + 6), (cx - 110, y0 - 92)], fill=(150, 150, 156, 255), width=7)
+    d.line([(cx, y0 + 6), (cx + 120, y0 - 84)], fill=(150, 150, 156, 255), width=7)
+    d.ellipse([cx - 22, y0 - 14, cx + 22, y0 + 30], fill=(36, 34, 34, 255))
+    # patas
+    for px in (x0 + 90, x1 - 130):
+        d.rounded_rectangle([px, y1 - 6, px + 56, y1 + 30], 8, fill=(22, 20, 20, 255))
+    # caja (madera con veta suave) y frente oscuro
+    d.rounded_rectangle([x0, y0, x1, y1], 44, fill=(*madera, 255))
+    for k in range(0, int(y1 - y0), 11):
+        a = rng.randint(10, 34)
+        d.line([(x0 + 22, y0 + k), (x1 - 22, y0 + k + rng.randint(-3, 3))], fill=(0, 0, 0, a), width=2)
+    d.rounded_rectangle([x0 + 14, y0 + 14, x1 - 14, y1 - 14], 34, outline=(0, 0, 0, 120), width=4)
+    # bisel de la pantalla
+    d.rounded_rectangle([wx - 26, wy - 26, wx + ww + 26, wy + wh + 26], 84, fill=(12, 12, 14, 255))
+    d.rounded_rectangle([wx - 26, wy - 26, wx + ww + 26, wy + wh + 26], 84, outline=(70, 70, 76, 255), width=5)
+    # panel derecho: perillas, rejilla y luz
+    px0 = wx + ww + 52
+    pcx = px0 + (x1 - px0 - 14) // 2
+    d.rounded_rectangle([px0, wy - 26, x1 - 22, wy + wh + 26], 26, fill=(26, 24, 24, 255))
+    for j, py in enumerate((wy + 36, wy + 36 + 128)):
+        r = 46
+        d.ellipse([pcx - r - 8, py - r - 8, pcx + r + 8, py + r + 8], fill=(10, 10, 10, 255))
+        d.ellipse([pcx - r, py - r, pcx + r, py + r], fill=(176, 176, 182, 255), outline=(*acc, 255), width=5)
+        d.ellipse([pcx - r + 12, py - r + 12, pcx + r - 12, py + r - 12], fill=(124, 124, 130, 255))
+        ang = math.radians(rng.randint(-60, 60) + j * 40)
+        d.line([(pcx, py), (pcx + (r - 8) * math.sin(ang), py - (r - 8) * math.cos(ang))], fill=(20, 20, 20, 255), width=7)
+    for k in range(11):
+        yy = wy + 320 + k * 20
+        if yy + 8 < wy + wh - 40:
+            d.line([(px0 + 28, yy), (x1 - 50, yy)], fill=(90, 86, 82, 255), width=7)
+    d.ellipse([pcx - 9, wy + wh - 22, pcx + 9, wy + wh - 4], fill=(*acc, 255))
+    # ventana del clip con esquinas redondas
+    mascara = Image.new("L", (ww, wh), 0)
+    ImageDraw.Draw(mascara).rounded_rectangle([0, 0, ww - 1, wh - 1], 64, fill=255)
+    im.paste(Image.new("RGBA", (ww, wh), (0, 0, 0, 0)), (wx, wy), mascara)
+    # viñeta y brillo de cristal encima de la pantalla
+    cristal = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(cristal)
+    for k in range(46):
+        cd.rounded_rectangle([wx + k, wy + k, wx + ww - k, wy + wh - k], max(64 - k, 8), outline=(0, 0, 0, int((46 - k) * 2.6)), width=2)
+    brillo = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    ImageDraw.Draw(brillo).polygon([(wx + 70, wy + 22), (wx + 330, wy + 22), (wx + 150, wy + 250), (wx + 22, wy + 250)], fill=(255, 255, 255, 34))
+    cristal.alpha_composite(brillo.filter(ImageFilter.GaussianBlur(6)))
+    cmask = Image.new("L", (W, H), 0)
+    ImageDraw.Draw(cmask).rounded_rectangle([wx, wy, wx + ww - 1, wy + wh - 1], 64, fill=255)
+    cristal.putalpha(Image.composite(cristal.getchannel("A"), Image.new("L", (W, H), 0), cmask))
+    im.alpha_composite(cristal)
+    return im, (wx, wy, ww, wh)
 
 
 def marco(spec):
     """(imagen RGBA con la ventana transparente, (x, y, ancho, alto) de la ventana)."""
     c1, c2, tr, acc = PALETAS[spec["paleta"]]
+    if spec["marco"] == TELEVISOR:
+        return _televisor(spec, acc)
     ww = int(W * spec["escala"]) // 2 * 2
     wh = int(ww * 9 / 16) // 2 * 2
     wx = min(max(W // 2 + spec["dx"] - ww // 2, 70), W - ww - 70)
