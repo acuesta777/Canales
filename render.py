@@ -919,7 +919,7 @@ def main():
                 _sp = next(_SPECS, None)
                 if _sp and _f.exists():
                     _enm = tmp_dir / f"marco_{MARCO_IDX[i]}_{i:05d}.mp4"
-                    _tx = f"TOMA {i}" if MARCO_IDX[i] == "yt" else "ARCHIVO"
+                    _tx = f"TOMA {i}" if MARCO_IDX[i] == "yt" else ""     # imágenes sin etiqueta fija «ARCHIVO»
                     if marco_flow.enmarcar(_f, _enm, _sp, _tx, tmp=tmp_dir):
                         concat_lines[-1] = f"file '{_enm}'"
                     else:

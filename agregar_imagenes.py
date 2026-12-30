@@ -267,8 +267,8 @@ def _clip_desde_imagen(img, sal, dur):
     from PIL import Image
     from zoompan_clip import make_zoompan
     w, h = Image.open(img).size
-    if w / h >= 1.55:      # ya es panorámica (16:9 o más ancha): llena la pantalla con zoom sin cortar casi nada
-        return make_zoompan(img, sal, dur, direction="down")
+    if w / h >= 1.7:       # ya es panorámica (16:9 o más ancha): llena la pantalla con un zoom suave (el de 1.5 cortaba las caras)
+        return make_zoompan(img, sal, dur, direction="down", zoom=1.12)
     # vertical o casi cuadrada (4:3…): fondo desenfocado + foto entera al centro (no se cortan las caras)
     fps, n = 30, int(dur * 30)
     vf = ("[0:v]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,boxblur=30:5[bg];"

@@ -323,7 +323,8 @@ def _fotograma(carpeta, clip):
         return salida.name
     if not clip.exists() or not fotograma_animado.crear(clip, salida, _segundos(clip)):
         return None
-    salida.with_suffix(".json").write_text(json.dumps({"fotograma": True, "clip": clip.name}, ensure_ascii=False), encoding="utf-8")
+    if not salida.with_suffix(".json").exists():
+        salida.with_suffix(".json").write_text(json.dumps({"fotograma": True, "clip": clip.name}, ensure_ascii=False), encoding="utf-8")
     return salida.name
 
 

@@ -40,6 +40,24 @@ def mejor_instante(clip, n=14):
     return t_mejor
 
 
+def _spec(salida, clip):
+    """Marco (fondo, color y estilo) que no repite el de ninguna imagen web / Flow / fotograma de este video."""
+    import marco_flow
+    carpeta = salida.resolve().parent.parent.parent
+    usados = set()
+    for j in list((carpeta / "03-imagenes" / "_sin_marco").glob("*.json")) + list((carpeta / "clips" / "fotos").glob("collage_fotograma_*.json")):
+        try:
+            d = json.loads(j.read_text(encoding="utf-8")); d = d.get("spec", d)
+            usados.add((d.get("estilo"), d.get("paleta")))
+        except Exception:
+            pass
+    semilla = int(hashlib.md5(clip.name.encode()).hexdigest()[:6], 16) % 10 ** 6
+    for sp in marco_flow.plan(900, semilla, oscuras=(carpeta / "05-montaje" / "tramos.json").exists()):
+        if (sp["estilo"], sp["paleta"]) not in usados:
+            return sp
+    return marco_flow.plan(1, semilla)[0]
+
+
 def crear(clip, salida, dur=None):
     """clip → salida.mp4 (foto animada de `dur` segundos, 1920x1080). True si salió."""
     clip, salida = pathlib.Path(clip), pathlib.Path(salida)
@@ -55,11 +73,18 @@ def crear(clip, salida, dur=None):
         if r.returncode or not jpg.exists():
             return False
         salida.parent.mkdir(parents=True, exist_ok=True)
+        # la foto va ENTERA dentro de un marco (como una imagen web): fondo desenfocado + zoom suave, nunca estirada ni recortada
+        import agregar_imagenes, marco_flow
+        crudo = pathlib.Path(tmp) / "crudo.mp4"
+        if not agregar_imagenes._clip_desde_imagen(jpg, crudo, dur) or not crudo.exists():
+            return False
+        spec = _spec(salida, clip)
         tmp_out = salida.with_name("_tmp_" + salida.name)
-        if not zoompan_clip.make_zoompan(jpg, tmp_out, dur, index=idx) or not tmp_out.exists():
+        if not marco_flow.enmarcar(crudo, tmp_out, spec, "", tmp=salida.parent) or not tmp_out.exists():
             tmp_out.unlink(missing_ok=True)
             return False
         tmp_out.replace(salida)
+        salida.with_suffix(".json").write_text(json.dumps({"fotograma": True, "clip": clip.name, "spec": spec}, ensure_ascii=False), encoding="utf-8")
     return True
 
 

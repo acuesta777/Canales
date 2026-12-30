@@ -1305,7 +1305,7 @@ def render_preview_api(personaje):
         for seg in tl.get("visual_timeline", []):
             # Solo incluir segmentos con source=flow/brave/ia/hyperframe/yt_clip
             # yt_clip segments are gap-fillers assigned during render — skip here
-            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe"):
+            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe", "manual"):
                 continue
             # plano_animado se manejan en su propio loop abajo
             if seg.get("type") == "plano_animado":
@@ -1531,7 +1531,7 @@ def render_preview_api(personaje):
     if tl_path.exists():
         tl = json.load(open(tl_path))
         for seg in tl.get("visual_timeline", []):
-            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe"):
+            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe", "manual"):
                 continue
             ts = float(seg.get("start_seconds", seg.get("start_time", 0)))
             flow_inserts[ts] = seg
