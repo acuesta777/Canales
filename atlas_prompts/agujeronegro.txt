@@ -1,0 +1,15 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "agujero negro".
+
+Look:
+- Espacio casi negro con nebulosas muy tenues y cientos de estrellas. Cada estrella se lentea con la fórmula de lente gravitacional (r' = (r + √(r² + 4·Re²)) / 2): se corren hacia afuera y se estiran tangencialmente cerca del borde; también se dibuja la imagen secundaria del lado opuesto.
+- Disco de acreción achatado hecho con decenas de elipses concéntricas con trazos discontinuos cuyo dashoffset gira más rápido adentro (tipo Kepler), degradé blanco cálido → naranja → rojo y una máscara horizontal para que un lado brille más (efecto Doppler).
+- La mitad trasera del disco va detrás de la sombra y la delantera por delante (clipPath por mitades). El halo lenteado rodea la sombra: más grueso arriba, más fino abajo, con un feDisplacementMap suave como temblor de calor.
+- Sombra negra, anillo de fotones fino y brillante, bloom con copias desenfocadas, polvo en espiral delante y detrás del disco, HUD con esquinas y contador, viñeta y grano.
+
+Tipografía: Syne 600/800 para el título, Unbounded 700 para el remate y Space Mono para etiquetas chicas con líneas guía.
+
+Movimiento:
+- El título entra con spring y blur; el disco crece con un spring lento; las etiquetas se dibujan con su línea guía y se apagan.
+- Remate (frames 76-130): zoom hacia el centro con Easing.poly(4), la cámara atraviesa el plano del disco, la luz se estira en rayas radiales y las estrellas dejan estelas; en la oscuridad aparece "HORIZONTE DE SUCESOS" con interletrado que se cierra y una línea chica en mono.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

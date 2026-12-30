@@ -177,7 +177,7 @@ def main():
         print(f"ERROR: No existe {timeline_f}"); sys.exit(1)
 
     # Config de canal (source_order)
-    config_f = carpeta.parent.parent / "_config" / f"{carpeta.parent.name}.json"
+    config_f = carpeta.parent.parent / "_config" / f"{__import__('nombres').nicho(carpeta)}.json"
     source_order = ["ia"]
     if config_f.exists():
         cfg = json.loads(config_f.read_text(encoding="utf-8"))

@@ -1,0 +1,24 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo teatro de sombras. Todo dibujado en código (SVG), sin imágenes.
+
+Personajes (siluetas negras caladas):
+- Construí cada figura con formas SVG negras.
+- Para la criatura principal usá una columna de ~120 círculos a lo largo de una curva que ondula con el tiempo (seno que depende del frame). El radio baja de la cabeza a la cola.
+- Sumá cabeza de perfil, cuernos, púas en el lomo, un ala con varillas y patas con garras.
+- Los calados (escamas, ojo, nervaduras, rosetón del escudo) se hacen con una <mask>: rect blanco + pequeñas elipses negras alineadas a la normal de la curva.
+
+Look:
+- Pantalla de tela iluminada desde atrás: radial-gradient ámbar con centro claro y bordes casi negros.
+- Parpadeo de llama con dos senos.
+- Fibras del papel (feTurbulence estirado en multiply) y polvo flotando.
+- Colinas recortadas en primer plano y varillas finas desde cada figura hasta el borde inferior.
+- Viñeta fuerte y grano.
+
+Tipografía: Cinzel Decorative en negro, como letras recortadas.
+
+Movimiento:
+- La figura principal entra lejos de la pantalla (escala 1.35 y blur 16 px) y se acerca hasta quedar nítida (escala 0.92 y blur 1 px). Es el efecto clave del estilo.
+- El cuerpo ondula y las alas aletean.
+- A los 3 s, un efecto translúcido de color (fuego, magia) como papel celofán: degradé rojo/naranja con blur.
+- Un destello en el choque.
+
+Solo remotion y @remotion/google-fonts.

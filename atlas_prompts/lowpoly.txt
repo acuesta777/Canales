@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo low poly.
+
+Look:
+- Escena 3D proyectada a mano: cámara con vectores forward/right/up, perspectiva (x/z) y orden de pintor por profundidad. Todo son <polygon> en un solo SVG.
+- Terreno: grilla con vértices desplazados al azar (rnd), altura con una función de senos + un cerro gaussiano; color por altura (arena, pasto, roca) con variación por triángulo.
+- Sombreado plano: normal de cada triángulo (producto cruz) · dirección de luz, más luz ambiente; niebla que mezcla con el color del horizonte según la profundidad.
+- Mar: grilla de triángulos cuya altura ondula con tres senos por frame; turquesa claro en la orilla, profundo afuera, espuma en la costa y brillo especular.
+- Palmeras de prismas y hojas triangulares que se mecen, faro rayado con haz de luz que barre, nubes de octaedros, gaviotas en V.
+- Paleta turquesa / arena / verde. Viñeta y grano suave.
+
+Tipografía: Unbounded 900 para el título y Syne para la bajada y las coordenadas.
+
+Movimiento:
+- Cámara que orbita (yaw) y hace dolly suave con Easing.inOut(Easing.sin).
+- El título entra en dos líneas con spring.
+- Remate (frames 72-120): amanece. La luz rota de un azul lunar a una cálida de costado, el cielo pasa de índigo a celeste con un sol facetado, cambia el color de todos los triángulos, se apaga el faro y un cofre sube de la arena con spring, abre la tapa y brilla con rayos.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

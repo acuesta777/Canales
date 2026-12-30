@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "tinta sumi-e".
+
+Look:
+- Papel de arroz cálido: feTurbulence de baja frecuencia para manchas, otra estirada (baseFrequency "0.012 0.35") para las fibras y algunas fibritas sueltas dibujadas con paths finos.
+- Pinceladas de tinta negra con un filtro "pincel": feTurbulence + feDisplacementMap para que los bordes se abran, y una segunda turbulencia estirada usada como máscara (feComposite in) para el efecto de pincel seco.
+- Tallos de bambú hechos de segmentos con degradé horizontal (oscuro en los bordes, más claro al centro), nudos en trazos curvos y hojas como golpes de pincel en forma de hoja afinada.
+- Montañas lejanas y bambú del fondo en aguadas grises (degradé hacia transparente + displacement fuerte + blur), con niebla de elipses muy desenfocadas que se desplazan.
+- Un solo acento de color: un sello rojo cuadrado con textura de estampado (máscara de ruido).
+
+Tipografía: Josefin Sans 200/300, mucho interletrado; la frase final en itálica 300.
+
+Movimiento:
+- El título entra con spring y desenfoque, como tinta que se asienta; el sello se estampa con spring (de 1,35 a 1 con un leve giro).
+- El bambú crece segmento a segmento desde abajo y las hojas brotan con spring escalonado y se mecen; pájaros a lo lejos y una hoja que cae.
+- Cámara: acercamiento y paneo muy lentos con Easing.inOut(Easing.sin).
+- Remate (frames 76-115): una gota de tinta cae, al impactar se expande con spring formando el sol (aguada con borde más oscuro), salpica gotitas y deja una onda; aparece "Crecer despacio, desde la raíz."
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

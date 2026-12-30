@@ -685,7 +685,7 @@ def main():
     else:
         print(f"ERROR: Sin API key en {KEY_FILE}"); sys.exit(1)
 
-    video_name = nombre.replace('_', ' ').title()
+    video_name = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
 
     # Detectar año de producción del nombre o carpeta (ej. batman_1966 → 1966)
     year_match = re.search(r'(19\d{2}|20\d{2})', str(carpeta))

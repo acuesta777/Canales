@@ -272,7 +272,7 @@ def main():
         print(f"ERROR: Sin API key en {KEY_FILE}")
         sys.exit(1)
 
-    video_name = nombre.replace('_', ' ').title()
+    video_name = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
 
     print(f"\n{'═'*62}")
     print(f"  TIMELINE PLANNER — {video_name.upper()}")

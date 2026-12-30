@@ -119,18 +119,19 @@ def api_post_form(path, key, fields):
     with urllib.request.urlopen(req, timeout=30) as r:
         return json.loads(r.read())
 
-def poll_task(task_id, key, timeout=60):
-    """Polling hasta done/error/timeout. Retorna (metadata, credit_cost)."""
+def poll_task(task_id, key, timeout=120):
+    """Polling v3 hasta done/error/timeout. Retorna (metadata, credit_cost)."""
     start = time.time()
     delay = 4
     while time.time() - start < timeout:
-        resp = api_get(f"/v1/task/{task_id}", key)
-        status = resp.get("status", "")
-        credit_cost = resp.get("credit_cost", 0)
+        resp = api_get(f"/v3/task/{task_id}", key)
+        data = resp.get("data", {})
+        status = data.get("status", "")
+        credit_cost = resp.get("credits_used", 0)
         if status == "done":
-            return resp.get("metadata", {}), credit_cost
+            return data.get("metadata", {}), credit_cost
         if status == "error":
-            raise RuntimeError(f"Task error: {resp.get('error_message','?')}")
+            raise RuntimeError(f"Task error: {data.get('error_message','?')}")
         time.sleep(delay)
     raise TimeoutError(f"Timeout {timeout}s — modelo demasiado lento")
 
@@ -155,7 +156,7 @@ def zoompan_clip(frame_path, out_path, duration, index=0):
 # ── comandos ──────────────────────────────────────────────────────────────────
 
 def cmd_list(key):
-    data = api_get("/v1i/models", key)
+    data = api_get("/v3/image/models", key)
     print(f"\n{'Modelo':<35} {'Aspect Ratios':<30} Resoluciones")
     print("-" * 80)
     for m in data.get("models", []):
@@ -165,26 +166,25 @@ def cmd_list(key):
 
 def cmd_price(model_id, key):
     params = MODEL_PARAMS.get(model_id, {"aspect_ratio": "16:9"})
-    data = api_post_json("/v1i/task/price", key, {
-        "model_id": model_id,
+    data = api_post_json("/v3/image/price", key, {
+        "resolution": params.get("resolution", "1K"),
         "generations_count": 1,
-        "model_parameters": params,
-        "assets": 0
+        "asset_count": 0
     })
     credits = data.get("credits", "?")
     print(f"Precio: {credits} créditos por imagen con {model_id}")
     return credits
 
 def _try_generate(prompt, model_id, key):
-    """Intenta generar con un modelo. Retorna (metadata, credits) o lanza excepción."""
-    params = MODEL_PARAMS.get(model_id, {"aspect_ratio": "16:9"})
-    fields = {
+    """Intenta generar con modelo v3. Retorna (metadata, credits) o lanza excepción."""
+    params = MODEL_PARAMS.get(model_id, {"aspect_ratio": "16:9", "resolution": "1K"})
+    payload = {
         "prompt": prompt,
-        "model_id": model_id,
-        "generations_count": "1",
-        "model_parameters": json.dumps(params),
+        "resolution": params.get("resolution", "1K"),
+        "aspect_ratio": params.get("aspect_ratio", "16:9"),
+        "generations_count": 1,
     }
-    resp = api_post_form("/v1i/task/generate-image", key, fields)
+    resp = api_post_json("/v3/image", key, payload)
     if not resp.get("success"):
         raise RuntimeError(f"rechazado: {resp.get('message','?')}")
     task_id = resp["task_id"]

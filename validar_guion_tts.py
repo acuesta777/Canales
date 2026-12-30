@@ -93,6 +93,84 @@ def limpiar(path):
             print(f"🧹 Label eliminado automáticamente: '{primera}'")
             break
 
+# Etiquetas emocionales AI33: la voz aplica el tono desde la etiqueta hasta el final del párrafo (la línea),
+# no solo a la frase. Si el tramo es largo, el tono se arrastra y al cambiar de párrafo "salta" (pasó en Cabrera v3, min 3:21).
+TAG_EMOCION = re.compile(r"\[(awe|anger|affection|amusement|curiosity|pain|sadness|joy|surprise|fear|disgust|contempt|desire|confusion|embarrassment)\]")
+SOPORTADAS = {"affection", "amusement", "awe", "confusion", "contempt", "curiosity", "desire", "fear", "joy", "pain", "sadness"}      # lista oficial AI33 (riqueza.md 7b) menos las prohibidas
+MAX_TRAMO_ETIQUETA = 120 # caracteres: la etiqueta cubre UNA frase corta (el tono se extiende hasta el fin del párrafo)
+
+def separar_etiquetas(texto):
+    """La frase con etiqueta queda sola en su párrafo, para que el tono no se arrastre. No cambia palabras."""
+    def uno(m):
+        resto = m.group(3)
+        return m.group(1) + m.group(2) + ("\n\n" + resto.lstrip() if resto.strip() else resto)
+    antes = None
+    while antes != texto:
+        antes = texto
+        for p in re.split(r"\n\s*\n", texto):
+            m = TAG_EMOCION.search(p)
+            if not m or len(p[m.end():].strip()) <= MAX_TRAMO_ETIQUETA:
+                continue
+            f = re.match(r"(?s)(.*?" + re.escape(m.group()) + r")(.*?[.!?…][\"»”]?)(\s.*)$", p)
+            if f:
+                nuevo = uno(f) if len(f.group(2).strip()) <= MAX_TRAMO_ETIQUETA else p.replace(m.group() + " ", "", 1)
+                if nuevo != p:
+                    texto = texto.replace(p, nuevo, 1)
+                    break
+    return texto
+
+def errores_etiquetas(texto):
+    """La etiqueta cubre hasta el fin del PÁRRAFO (hasta la línea en blanco). Debe ir en una frase corta
+    y lo demás en otro párrafo (separado por línea en blanco)."""
+    errores = []
+    for m in sorted(set(re.findall(r"\[(?:disgust|embarrassment|surprise|anger)\]", texto, re.I))):
+        errores.append(f"{m}: etiqueta PROHIBIDA (suena infantil). Quítala del guion.")
+    # solo las etiquetas de la lista oficial de AI33 (riqueza.md 7b): nada inventado
+    for m in sorted(set(re.findall(r"\[([A-Za-z_ ]+)\]", texto))):
+        if m.lower() not in SOPORTADAS and m.upper() not in ("EDITORIAL",) and m.lower() not in ("disgust", "embarrassment", "surprise", "anger"):
+            errores.append(f"[{m}]: etiqueta NO SOPORTADA por AI33. Usa solo: " + ", ".join(sorted(SOPORTADAS)))
+    # [pain] solo sobre palabras que el personaje dice (entre comillas): «me siento traicionada»
+    for m in re.finditer(r"\[pain\]([^\n]*)", texto, re.I):
+        if not re.search(r"[«\"“]", m.group(1)):
+            errores.append(f"[pain] solo va sobre una frase que el personaje dice, entre comillas «…»: '{m.group(1).strip()[:50]}…'")
+    lineas = texto.splitlines()
+    n = 0
+    while n < len(lineas):
+        linea = lineas[n]
+        if TAG_EMOCION.search(linea):
+            parrafo = [linea]
+            k = n + 1
+            while k < len(lineas) and lineas[k].strip():
+                parrafo.append(lineas[k]); k += 1
+            plano = " ".join(parrafo)
+            marcas = list(TAG_EMOCION.finditer(plano))
+            for i, m in enumerate(marcas):
+                fin = marcas[i + 1].start() if i + 1 < len(marcas) else len(plano)
+                tramo = plano[m.end():fin].strip()
+                if len(tramo) > MAX_TRAMO_ETIQUETA:
+                    errores.append(
+                        f"L{n+1}: {m.group()} cubre {len(tramo)} caracteres hasta el fin del párrafo (máx {MAX_TRAMO_ETIQUETA}). "
+                        f"Pon la etiqueta en UNA frase corta y el resto en OTRO párrafo (línea en blanco): '{tramo[:50]}…'")
+            n = k
+        else:
+            n += 1
+    return errores
+
+# Palabras en inglés: la voz en español las lee con acento inglés y cambia el tono. Escribirlas como suenan en español.
+INGLES = {"eastwood","hollywood","news","worth","dollar","baby","mission","rawhide","celebrity","warner","bros","yahoo",
+          "entertainment","parade","variety","juror","number","two","cry","pebble","beach","rising","river","times","productions",
+          "instagram","valley","sun","fort","angeles","land","report","the","and","of","with"}
+
+def errores_ingles(texto):
+    import re as _re
+    errores = []
+    for n, linea in enumerate(texto.splitlines(), 1):
+        limpia = TAG_EMOCION.sub("", linea)
+        for w in _re.findall(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]+", limpia):
+            if w.lower() in INGLES or ("w" in w.lower() and w.lower() not in ("western", "wikipedia", "oswaldo")):
+                errores.append(f"L{n}: palabra en inglés '{w}': escríbela como suena en español (ej. Rawhide → Rojáid)")
+    return errores
+
 def validar(path):
     texto = pathlib.Path(path).read_text(encoding="utf-8")
     lineas = texto.splitlines()
@@ -113,6 +191,8 @@ def validar(path):
                 errores.append(f"L{i}: etiqueta estructural detectada → '{stripped}'")
                 break
 
+    errores += errores_etiquetas(texto)
+    errores += errores_ingles(texto)
     return errores
 
 if __name__ == "__main__":

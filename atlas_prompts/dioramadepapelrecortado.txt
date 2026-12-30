@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "diorama de papel recortado".
+
+Look:
+- 6 o 7 capas de papel, cada una un SVG a pantalla completa con margen extra: cielo con luna y estrellitas, colinas lejanas con pinos, colina media, loma con una casita, pinos grandes que enmarcan a los costados y primer plano con arbustos y helechos.
+- Cada capa tiene: copia oscura desplazada y desenfocada como sombra proyectada sobre la de atrás, canto claro (stroke crema finito) y textura de cartulina (feTurbulence usada como máscara con feComposite).
+- Perspectiva atmosférica: las capas lejanas más claras y azuladas, las cercanas casi negras.
+- Estrellas de papel dorado colgando de hilos que se balancean, luna de cartulina con cráteres y halo, luciérnagas cálidas con glow repartidas entre capas.
+
+Tipografía: Fraunces 800 para el título (como letras de papel con sombra), Jost para la etiqueta y Fraunces itálica para la frase final.
+
+Movimiento:
+- Las capas suben a su lugar con spring escalonado, de atrás hacia adelante.
+- Dolly: cada capa escala y se desplaza según su profundidad (más cerca = más movimiento) para que las capas se separen con un paralaje fuerte.
+- El título se "cuelga" con spring y un leve giro; las estrellas caen de sus hilos con spring rebotón.
+- Remate (frames 92-125): se enciende la ventana de la casita con un parpadeo y luz cálida que se derrama, sale humo de papel por la chimenea y un zorro de papel se asoma con spring detrás de un arbusto y parpadea.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

@@ -1,0 +1,141 @@
+# TIMELINE NUEVO — cómo se arma la línea de tiempo (2026-12-29)
+
+Un solo generador para todos los arcos: `timeline_nuevo.py`. Reemplaza a los `generar_timeline_<arco>.py` **arco por arco**: un arco lo usa
+en cuanto sus triggers de Flow están **confirmados por el usuario** (`reglas_triggers.CONFIRMADOS`). Hoy: **arco 2**. Los demás siguen con su
+generador de siempre hasta que el usuario diga sus triggers. Los archivos viejos no se borran (regla del proyecto).
+
+## Por qué se cambió (lo que estaba mal)
+| Antes | Problema |
+|---|---|
+| La IA (Gemini) inventaba el inicio y fin de cada segmento al leer lotes de 90 s del SRT | Tiempos que no coinciden con el audio; segmentos de 10–11 s; nadie decidía la duración con criterio |
+| El generador buscaba solo **triggers** (dinero, lugar, funeral…) y cada uno daba una imagen de **Flow**; lo demás eran huecos | Flow mandaba: salía desde el segundo 11 y los clips de YT no aparecían hasta el minuto 3 |
+| La lista de triggers estaba escrita a mano dentro del prompt (16 triggers, marca «Caxando Famosos», «7–15 momentos») | La IA no leía la tabla de triggers del arco; gastaba segmentos que luego se descartaban |
+| Un `generar_timeline_*.py` por arco, con sus propios triggers copiados | Triggers inventados/copiados entre arcos |
+| `agregar_planos.py` rellenaba cuotas de planos por minuto y hasta quitaba Flow/imágenes para hacer sitio | Desordenaba lo ya decidido |
+
+## El proceso nuevo
+```
+SRT/audio ──► PASO 1  timeline_segmentar.py   CÓDIGO corta en tramos de 3–8 s  (los segundos NUNCA los decide la IA)
+          ──► PASO 2  timeline_etiquetar.py   IA etiqueta cada tramo (qué es lo más importante que mostrar)
+          ──► PASO 3  timeline_nuevo.py       REGLAS fijas deciden tipo, duración final y variedad
+          ──► PASO 4  cerrar_timeline.cerrar  planos con estilo, fichas, relleno de clips de YT, personas reales
+```
+
+### Paso 1 — cortar el audio (código, `timeline_segmentar.py`)
+- Entrada: `05-montaje/whisper_palabras.json` (tiempo exacto de cada palabra); si no existe, el `.srt` repartido por palabras.
+- Se corta **solo donde termina una frase** (punto, `?`, `!`, `…`) o hay una pausa ≥ 0,55 s; si no hay otro sitio, en coma o pausa ≥ 0,22 s.
+- Cada tramo dura **3–8 s**. Una idea larga se parte en tramos seguidos; una corta se une con su vecino. El tramo llega hasta el inicio de la
+  palabra siguiente (la pausa cuenta dentro del tramo). Tramos **contiguos**: cubren todo el audio, de 0 al final.
+- **Duración (quién decide):** el código, por la idea (una frase = un tramo). RITMO: objetivos que se alternan `[4.5, 6.5, 3.8, 7.0, 5.0, 6.0]` s,
+  así nunca salen tres tramos mecánicamente iguales.
+- Prueba (Puma): 67 tramos, 3,1–7,9 s, media 5,4 s, 0 fuera de rango.
+
+### Paso 2 — etiquetar (IA, `timeline_etiquetar.py`)
+La IA (Claude haiku, suscripción; lotes de 30 tramos; caché en `05-montaje/etiquetas_tramos.json`) NO toca segundos. Por tramo responde:
+
+| Campo | Valores |
+|---|---|
+| `que` (lo más importante a mostrar; prioridad en este orden) | `persona` · `lugar` · `fecha_cifra` · `cosa` · `hecho` · `idea` |
+| `persona` | `protagonista` · `familiar` · `otra` |
+| `busqueda` | lo que se escribiría en Google Imágenes («hijo de José Luis Rodríguez El Puma») |
+| `escena` + `prompt` | solo si describe una escena de la **lista de Flow del arco**; el prompt en inglés describe **solo COSAS** |
+
+### Paso 3 — tipo, duración y variedad (reglas, `timeline_nuevo.py`)
+| Etiqueta | Tipo |
+|---|---|
+| escena de la lista de Flow del arco | **Flow** (solo cosas, nunca personas) |
+| persona = protagonista | su **foto real** (`fotos_protagonista/`, sin repetir) |
+| persona familiar/otra · cosa | **imagen web** buscada (gratis; Brave de respaldo; si no, foto del protagonista) |
+| lugar · fecha_cifra | **plano animado** (mapa con zoom, ficha, estilo del Atlas) |
+| hecho · idea | **hueco = clip de YT en marco** (lo llena el relleno) |
+
+- **Duración por tipo:** un mapa o una ficha necesitan ≥ 6 s para leerse: toman tiempo del tramo siguiente si a este le quedan ≥ 3 s.
+- **Variedad:** nunca dos del mismo tipo seguidos ni dos imágenes fijas pegadas; entre imágenes entra un clip de YT, así que **los clips de YT
+  aparecen desde el segundo 0** (no desde el minuto 3).
+- Prueba (Puma, 6 min): 31 segmentos — 13 imágenes web, 11 planos, 7 fotos del protagonista, 0 Flow (el guion no tiene escena específica) y
+  25 huecos para clips de YT; 0 repetidos pegados; ninguno > 8 s; el primer clip de YT cae en el segundo 8.
+
+### Paso 4 — cierre común (`cerrar_timeline.cerrar(..., nuevo=True)`)
+- `agregar_planos` solo da **estilo** a los planos del paso 3 (cuota por minuto desactivada); sin relleno de planos ni de imágenes web propio.
+- Fichas de datos (`fichas_datos.proponer`): una ficha de **lugar** sale como **mapa con zoom** (`planos_nuevos.lugar_de/mapa_lugar`).
+- `armar_relleno.propuesta`: reparte los huecos entre clips de YT y fotos.
+- `personas_reales.aplicar(colas=False)`: dos Flow seguidos no van; ningún plano pasa de 8 s (lo que sobra queda hueco para un clip).
+
+## Reglas de usuario que viven en el código
+1. **Triggers de Flow por arco (`reglas_triggers.py`)**: cada arco declara SUS triggers; solo los de `FLOW[arco]` van con Flow. **Al crear un
+   arco (o su primer video) se PREGUNTA al usuario cuáles son; nunca se copian de otro arco.** `CONFIRMADOS` = arcos ya confirmados. Los demás se
+   usan provisionales y cada corrida lo avisa con ⛔.
+   - **Arco 2 (confirmado):** `funeral, accident, hospital, illness, poverty`. Válidos del arco: los 16 de riqueza.
+2. **Flow = cosas, nunca personas.** El prompt de Flow no lleva siluetas, dolientes, médicos, manos ni multitudes; si trae gente, el segmento
+   pasa a imagen real (`reglas_triggers.PERSONAS`).
+3. **Personas = imagen real, nunca Flow** (protagonista, esposa, hijos, hermanos…). Búsqueda siempre con el nombre del protagonista y su apodo
+   («hijo de José Luis Rodríguez El Puma»). Gratis (Wikimedia/DuckDuckGo) → si ninguna sirve, **Brave** → si tampoco, **foto del protagonista**
+   (`validar_fotos._brave_persona`); nunca un clip cualquiera.
+4. **Ningún plano pasa de 8 s; tramos de 3 a 8 s.**
+5. **No repetir color ni estilo en el mismo video** (fichas y planos): `temas_video.secuencia`, `agregar_planos` (estilo único), 22 diseños.
+6. **Lugar = plano de mapa con zoom** (no una tarjeta de texto).
+7. **Imágenes de Flow van en marco** con fondo/color/diseño distinto por imagen (`marco_flow.py`, `enmarcar_flow.py`, conectado a `render.py`).
+8. El ZIP de Flow se salta si todos los Flow del timeline ya tienen su imagen animada (`armar_todo.flow_listo`).
+
+## Dónde se conecta en la app
+`motor_web.armar_linea` (botón «Armar línea de tiempo» / paso 7.1): si el arco está en `reglas_triggers.CONFIRMADOS` corre `timeline_nuevo.py`;
+si no, el `generar_timeline_<arco>.py` de siempre. Después corre `mejorar_prompts.py` (solo toca los Flow).
+
+## Archivos
+| Archivo | Para qué |
+|---|---|
+| `timeline_nuevo.py` | orquesta los 4 pasos; `python3 timeline_nuevo.py <carpeta>` |
+| `timeline_segmentar.py` | paso 1 (código) |
+| `timeline_etiquetar.py` | paso 2 (IA) |
+| `reglas_triggers.py` | triggers por arco, lista de Flow, `CONFIRMADOS`, filtro de personas en prompts |
+| `personas_reales.py` | personas → imagen real, sin Flow seguidos, planos ≤ 8 s |
+| `cerrar_timeline.py` | cierre común (parámetro `nuevo`) |
+| `motor_web.py` | elige el generador por arco |
+| `validar_fotos.py` | juez de fotos + respaldo Brave/protagonista |
+| `planos_nuevos.py`, `atlas_templates/fichas.tsx`, `fichas_datos.py` | mapa con zoom para lugares |
+| Copias de lo anterior | `_backup/*_antes_*.py` |
+
+## Qué NO está hecho / no se probó (honesto)
+- **«Tele vieja» entre clips de YT:** pendiente. Los marcos de clips de YT e imágenes web ya existen (ver «Marcos» abajo) pero solo se probaron con un clip suelto, no en un render completo.
+- **Triggers de Flow de los demás arcos** (1, 3, 5, 6, 7, 8, 9, 10, 12…): pendientes de que el usuario los diga; hasta entonces usan su generador viejo.
+- El generador nuevo se probó en una **copia del Puma** (`pruebas/tl_nuevo_puma/`, solo hasta el timeline); **no** se probó desde el botón de la app, ni el
+  armado ni el render con él, ni con un video nuevo de punta a punta.
+- `mejorar_prompts.py` con cero Flow: sin probar.
+- El Puma real (`tras_la_verdad/jose_luis_rodriguez_c1008`) conserva su timeline anterior (parchado a mano); su ZIP de Flow trae más imágenes de las que usa.
+- La etiqueta de la IA puede equivocarse (p. ej. un tramo de «idea» que era «hecho»); se corrige con el botón «Buscar otra» o editando `05-montaje/etiquetas_tramos.json`.
+- Duraciones por tipo (imagen 3–5, clip 5–8, mapa/ficha ≥ 6) son propuesta, no medidas en un video de referencia.
+
+## Estilo del plano animado por MOMENTO (2026-12-30)
+`momentos_planos.py` (tabla aprobada por el usuario): momento → estilos que encajan (viaje, monto, fecha, cita, lista, comparación, secreto, giro, pregunta).
+La IA solo etiqueta el `momento` de cada tramo (paso 2); `timeline_nuevo.estilos_por_momento` elige el primer estilo de la lista que no se usó en el video y lo
+guarda en `05-montaje/planos_elegidos.json`, que `agregar_planos` ya respeta. Un tramo con momento lleva plano; sin momento (ni lugar/fecha) queda clip de YT.
+Probado en la copia del Puma: 10 planos con estilo de la tabla. Observación: la IA marca muchos «pregunta» y «comparación» (8 y 8): puede estar siendo generosa.
+
+## Marcos de clips YT e imágenes web (render.py, 2026-12-30)
+Con los planos (render card por card) y `marco_flow` encendido: **todo clip de YT** va dentro de un marco (claqueta «TOMA n») con fondo/color/estilo distinto;
+**las imágenes web** van en marco el **80 %**; el 20 % sin marco solo si es foto grande (≥1000×700 y ≥50 KB); una foto chica siempre va en marco.
+Los fondos no repiten combinación estilo×color con los de Flow (hay 48 combinaciones; en un video con más de 48 marcos se repiten). Solo actúa en el
+render con planos; sin planos el render sigue como antes. Prueba: un clip real enmarcado (claqueta TOMA 4, fondo verde); render completo sin probar.
+
+## Corrección (2026-12-30): el estilo viaja dentro del plano
+`agregar_planos` movía los planos y perdía el estilo de la tabla (solo 2 de 13 coincidían). Ahora `timeline_nuevo.plano_con_estilo` crea cada plano COMPLETO
+(atlas_id, prompt, título…) con el estilo de la tabla, y en modo nuevo `cerrar_timeline` NO llama a `agregar_planos`. Un plano sin estilo libre en la tabla
+para su momento queda clip de YT. Las fichas de datos (fecha, cifras, collage, recorrido) mandan sobre el estilo de la tabla donde coinciden.
+Puma: 11 planos, 7 con estilo de la tabla + 4 fichas. El relleno deja huecos para clips de YT desde el segundo 0 (`armar_relleno`, si existe `tramos.json`).
+
+## Relleno 80/20, collages con diseño y rótulos (2026-12-30)
+- **Relleno:** 80 % «YT en collage» / 20 % YT normal a pantalla completa (`mezcla_relleno.json`; `timeline_nuevo` lo escribe si no existe). Las fotos ya son segmentos del timeline.
+- **Collage (`collage_marcos.py`):** clip dentro de un marco sobre un fondo oscuro que cambia en cada uno: 8 fondos (cuadrícula, pececitos, puntos, rayas, rombos, ondas, estrellas, escamas) × 7 paletas oscuras (sin rosa ni verde) × 7 marcos
+  (foquitos amarillos, neón, polaroid, cinta de película, doble borde, tele, simple), tamaño y posición distintos. Dos seguidos no repiten fondo, marco ni color. Solo con timeline nuevo (`tramos.json`).
+- **YT normal:** sin marco (el collage ya trae el suyo). Para enmarcarlo también: `"marco_yt": true` en metadata.json (render.py).
+- **Rótulos (`rotulos_ia.py` + `rotulos.py`):** texto estilo «tercio inferior» (franja de claqueta + nombre + línea pequeña) abajo a la izquierda, en el segundo EXACTO en que se menciona
+  una persona (o su parentesco resuelto con nombres del guion: «las hijas» → LILIANA Y LILIBETH), un año, una fecha o un monto. La IA elige qué rotular y la palabra ancla; el código pone el segundo con los tiempos por palabra de Whisper.
+  Cada ≥ 9 s, 3,5 s de duración, ninguno sobre planos/fichas. Se guarda en `05-montaje/rotulos_ia.json`; `rotulos.poner` lo usa al renderizar (si hay `tramos.json`).
+- **Sin probar:** render completo con rótulos y collages. Observación: algunos clips de YT traen subtítulos quemados y el anti-huella (hflip) los deja al revés.
+
+## Modo prueba (audio de 5 min) — qué se acelera
+- Se detecta solo: existe `_modo_prueba_5min.json` (botón de la app), `metadata.video_prueba/prueba_corta`, o el audio dura < 10 min (`armar_todo.es_prueba`).
+- Del video de referencia solo se usan los **primeros 3 min** (`PRUEBA_SEG = 180`, variable `CLIPS_HASTA`): `clips.py` descarga con `--download-sections` y corta solo ahí; `clips_buscados.py` recodifica/descarga solo ese tramo; `armar_relleno.a_medida` elige tramos dentro de esos 3 min.
+- Solo se cortan los clips que piden los huecos (+25 %), y el relleno no pasa de `huecos + 10 %` (antes +150 s).
+- Imágenes web: las búsquedas de candidatas se bajan en paralelo (6 a la vez) antes de elegir con CLIP.
+- Mezcla del relleno editable en el encabezado del dashboard 5001 (`/api/riq/mezcla/<carpeta>`).

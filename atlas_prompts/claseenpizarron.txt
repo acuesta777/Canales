@@ -1,0 +1,19 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo clase en pizarrón.
+
+Look:
+- Pizarrón verde con radialGradient (más claro al centro), manchas de borrado con feTurbulence estirada y arcos anchos muy desenfocados (pasadas de borrador).
+- Restos de una clase anterior: fórmulas viejas con blur y opacidad 0.08.
+- Marco de madera arriba y abajo con bandeja, borrador y dos tizas.
+- Filtro de tiza para todo lo que se dibuja: feDisplacementMap con ruido fino (borde quebrado) + alpha tomada de feTurbulence type=turbulence (trazo granulado y con huecos) + un halo de polvo muy tenue.
+- Colores de tiza: blanco, celeste, rosa y amarillo; rellenos rayados con <pattern> diagonal.
+
+Tipografía: Caveat 700. Los textos se “escriben” con una máscara que barre de izquierda a derecha.
+
+Movimiento:
+- Un pedacito de tiza en SVG sigue la punta del trazo activo y suelta polvo que cae.
+- Las líneas se dibujan una por una con un leve sobrepase al final; las etiquetas entran con spring.
+- Cuadrículas que se completan dentro de las figuras para “contar” el resultado.
+- Push-in lento (scale 1 → 1.05).
+- Remate entre los frames 98-140: se escribe la fórmula, debajo el ejemplo numérico y un círculo amarillo que la encierra (strokeDashoffset) con tres rayitas de “¡ojo!”.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

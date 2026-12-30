@@ -1,5 +1,5 @@
 import React, {useMemo} from "react";
-import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing, random} from "remotion";
+import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing, Img, staticFile, random} from "remotion";
 import {loadFont as loadWork} from "@remotion/google-fonts/WorkSans";
 import {loadFont as loadPlex} from "@remotion/google-fonts/IBMPlexMono";
 
@@ -11,6 +11,7 @@ export type Topografico08Props = {
   subtitulo: string;
   campamentos: string[]; // etapas que se oyen, máx. 4
   cumbre: string;        // frase corta del remate
+  foto?: string;         // foto del personaje
 };
 
 const clamp = {extrapolateLeft: "clamp", extrapolateRight: "clamp"} as const;
@@ -107,6 +108,11 @@ export const Topografico08: React.FC<Topografico08Props> = (P) => {
         )}
       </AbsoluteFill>
 
+      {P.foto ? (
+        <div style={{position: "absolute", left: 1500, top: 500, padding: 14, background: "#fff", boxShadow: "0 18px 40px rgba(0,0,0,0.4)", transform: `rotate(2deg) scale(${spring({frame: frame - 8, fps, config: {damping: 14}})})`}}>
+          <Img src={staticFile(P.foto)} style={{display: "block", width: 300, height: 360, objectFit: "cover", objectPosition: "50% 20%"}} />
+        </div>
+      ) : null}
       {/* marco cartográfico */}
       <svg width={1920} height={1080} style={{position: "absolute"}}>
         {[160, 480, 800, 1120, 1440, 1760].map((x) => <path key={x} d={`M${x} 40 V1040`} stroke="#3b2a18" strokeDasharray="2 10" opacity={0.45} />)}

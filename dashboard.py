@@ -49,11 +49,16 @@ def _flow_clip(img_dir, seg_id):
     """Devuelve (clip_name, clip_path) priorizando VEO animado sobre zoompan."""
     import pathlib as _pl
     img_dir = _pl.Path(img_dir)
-    veo = img_dir / f"flow_{seg_id:04d}.mp4"
+    # seg_id puede ser int (1) o string ("flow_0101" o "1")
+    if isinstance(seg_id, str) and seg_id.startswith("flow_"):
+        base = seg_id  # ya tiene el prefijo, ej: "flow_0101"
+    else:
+        base = f"flow_{int(seg_id):04d}"
+    veo = img_dir / f"{base}.mp4"
     if veo.exists():
-        return f"flow_{seg_id:04d}.mp4", veo
-    zp = img_dir / f"flow_{seg_id:04d}_zp.mp4"
-    return f"flow_{seg_id:04d}_zp.mp4", zp
+        return f"{base}.mp4", veo
+    zp = img_dir / f"{base}_zp.mp4"
+    return f"{base}_zp.mp4", zp
 
 def _get_dims(path):
     try:
@@ -120,7 +125,8 @@ def _buscar_brave(query, count=10):
         for item in data.get("results",[]):
             props = item.get("properties",{}) or {}
             img_url = props.get("url") or item.get("url","")
-            if not img_url: continue
+            from agencias import url_de_agencia
+            if not img_url or url_de_agencia(img_url, item.get("url")): continue
             iw = props.get("width") or 0; ih = props.get("height") or 0
             if iw and ih and (iw < MIN_W or ih < MIN_H): continue
             thumb = (item.get("thumbnail",{}) or {}).get("src") or img_url
@@ -228,7 +234,7 @@ def _copiar_clips_a_icloud_bg(nombre, clips_dir):
         shutil.rmtree(carpeta_icloud)
         nueva = carpeta_icloud
     else:
-        nueva = ICLOUD_ARTISTAS / nombre.replace("_", " ").upper()
+        nueva = ICLOUD_ARTISTAS / __import__('nombres').sin_codigo(nombre).replace('_', ' ').upper()
 
     nueva.mkdir(parents=True, exist_ok=True)
     copiados = 0
@@ -473,7 +479,7 @@ def video_preview(personaje):
 @app.route("/audio/<path:personaje>/guion")
 def audio_guion(personaje):
     carpeta = BASE_DIR / personaje
-    mp3s = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name])
+    mp3s = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")])
     if not mp3s:
         return "No audio", 404
     return send_file(mp3s[0], mimetype="audio/mpeg", conditional=True)
@@ -645,6 +651,15 @@ def footage_clip(personaje, clip_name):
     return "Not found", 404
 
 
+@app.route("/animated_clip/<path:personaje>/<path:rel_path>")
+def animated_clip(personaje, rel_path):
+    """Sirve un clip plano_animado (Remotion) por ruta relativa a la carpeta del personaje."""
+    clip_path = BASE_DIR / personaje / rel_path
+    if clip_path.exists():
+        return _serve_video(clip_path)
+    return "Not found", 404
+
+
 @app.route("/api/yt_clips/<path:personaje>")
 def yt_clips_list(personaje):
     """Lista clips de YouTube (clips/yt/ o clips/). Devuelve todos para que el front pueda reemplazar rechazados."""
@@ -664,6 +679,24 @@ def yt_clips_list(personaje):
         [f for f in search_dir.glob("*.mp4") if _re.search(r"\d+", f.stem)],
         key=_clip_index
     )
+    # Incluir clips de fotos_protagonista (clips/fotos/foto_*.mp4) y fotos_g (ZP grandes)
+    fotos_dir = clips_dir / "fotos"
+    if fotos_dir.exists():
+        foto_files = sorted(
+            [f for f in fotos_dir.glob("foto_*.mp4")],
+            key=_clip_index
+        )
+        files = foto_files + files  # fotos HF
+        collage_files = sorted(fotos_dir.glob("collage_*.mp4"), key=_clip_index)   # «YT en collage» del timeline nuevo: pool propio para reemplazos
+        files = files + collage_files
+
+    # fotos ZP grandes — copiadas como foto_g_XXXX.mp4 en clips/
+    fotog_files = sorted(
+        [f for f in clips_dir.glob("foto_g_*.mp4")],
+        key=_clip_index
+    )
+    if fotog_files:
+        files = fotog_files + files  # fotos ZP también al pool
     rejected = {}
     saved_order = []
     if meta_path.exists():
@@ -672,14 +705,23 @@ def yt_clips_list(personaje):
         saved_order = meta.get("clips_order", [])
 
     # Si hay clips_order guardado, respetar ese orden en el grid
+    # Las fotos van alternadas con los clips YT, nunca agrupadas al inicio
+    # fotos = foto_* (HF) + foto_g_* (ZP grandes)
+    foto_files_list = [f for f in files if f.name.startswith("foto_")]
+    non_foto_files  = [f for f in files if not f.name.startswith("foto_")]
     files_by_name = {f.name: f for f in files}
     if saved_order:
+        # Respetar clips_order exacto — incluye fotos y YT en el orden correcto
         ordered_files = [files_by_name[n] for n in saved_order if n in files_by_name]
-        # Agregar al final cualquier clip no incluido en el orden guardado
         ordered_names = set(saved_order)
         ordered_files += [f for f in files if f.name not in ordered_names]
     else:
-        ordered_files = files
+        # sin orden guardado: alternar clip YT y foto
+        ordered_files = []
+        for i, f in enumerate(non_foto_files):
+            ordered_files.append(f)
+            if foto_files_list and i < len(foto_files_list):
+                ordered_files.append(foto_files_list[i])
 
     clips = []
     for f in ordered_files:
@@ -697,7 +739,7 @@ def yt_clips_list(personaje):
 def serve_yt_clip(personaje, clip_name):
     """Sirve clip del pool: clips/yt/, clips/google/, clips/ o 03-imagenes/ (fallback YT)."""
     base = BASE_DIR / personaje / "clips"
-    for sub in ["yt", "google", ""]:
+    for sub in ["yt", "google", "fotos", ""]:
         p = (base / sub / clip_name) if sub else (base / clip_name)
         if p.exists():
             return _serve_video(p)
@@ -742,7 +784,7 @@ def serve_yt_poster(personaje, clip_name):
     poster_path = poster_dir / f"{stem}.jpg"
     if not poster_path.exists():
         clip_path = None
-        for sub in ["yt", "google", ""]:
+        for sub in ["yt", "google", "fotos", ""]:
             p = (base_clips / sub / clip_name) if sub else (base_clips / clip_name)
             if p.exists():
                 clip_path = p
@@ -750,8 +792,10 @@ def serve_yt_poster(personaje, clip_name):
         if not clip_path:
             return "Not found", 404
         poster_dir.mkdir(exist_ok=True)
-        # Intentar en 0.5s primero; si falla (clip muy corto), usar frame 0
-        for seek in ["0.5", "0"]:
+        # Fotos protagonista: extraer a t=2.5s (foto ya visible en el slide de entrada)
+        # YT clips: 0.5s primero; si falla (clip muy corto), frame 0
+        is_foto = clip_path.parent.name == "fotos"
+        for seek in (["2.5", "0"] if is_foto else ["0.5", "0"]):
             subprocess.run(
                 ["ffmpeg", "-y", "-ss", seek, "-i", str(clip_path),
                  "-vframes", "1", "-q:v", "5", "-vf", "scale=320:-1", str(poster_path)],
@@ -803,6 +847,113 @@ def trim_clip(personaje):
 
     tmp_path.replace(clip_path)
     return jsonify({"ok": True, "clip": clip_name, "duration": round(duration, 2)})
+
+
+@app.route("/api/riq/nuevo_collage/<path:personaje>", methods=["POST"])
+def nuevo_collage(personaje):
+    """Collage rechazado → otro collage con el MISMO diseño (fondo, paleta, marco) y un clip de YT que no esté en uso."""
+    import random, sys as _sys
+    _sys.path.insert(0, str(BASE_DIR))
+    import collage_marcos, clip_texto, armar_relleno
+    body = request.json or {}
+    viejo = pathlib.Path(body.get("clip", "")).stem
+    carpeta = BASE_DIR / personaje
+    fotos = carpeta / "clips" / "fotos"
+    meta_p = carpeta / "metadata.json"
+    meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else {}
+    fuera = set(meta.get("deleted_yt_clips", {})) | set(meta.get("rejected_yt_clips", {}))
+    reg = carpeta / "05-montaje" / "clips_en_planos.json"
+    if reg.exists():
+        fuera |= {n for v in json.loads(reg.read_text()).values() for n in v}
+    usados = set()
+    for j in fotos.glob("collage_*.json"):
+        try:
+            usados.add(json.loads(j.read_text(encoding="utf-8"))["clip"])
+        except Exception:
+            pass
+    for c in (body.get("visible_clips") or []):      # clips que ya se ven en el grid
+        usados.add(c)
+    libres = [f for d in ("yt", "google", "") for f in sorted((carpeta / "clips" / d).glob("*.mp4"))
+              if not f.name.startswith(("foto_", "source_", "medida_", "buscado_", "collage_")) and f.name not in fuera and f.name not in usados]
+    if not libres:
+        return jsonify({"ok": False, "error": "sin clips de YouTube libres"})
+    side = fotos / f"{viejo}.json"
+    try:
+        spec = json.loads(side.read_text(encoding="utf-8"))["spec"]
+    except Exception:
+        spec = collage_marcos.plan(1, random.randrange(10 ** 6))[0]
+    src = random.choice(libres)
+    salida = fotos / f"collage_{src.stem}.mp4"
+    fotos.mkdir(exist_ok=True)
+    if not salida.exists() and not collage_marcos.enmarcar(clip_texto.limpiar(src), salida, spec, armar_relleno.ALTERAR, tmp=fotos):
+        return jsonify({"ok": False, "error": "no se pudo armar el collage"})
+    salida.with_suffix(".json").write_text(json.dumps({"spec": spec, "clip": src.name}, ensure_ascii=False), encoding="utf-8")
+    return jsonify({"ok": True, "name": salida.name})
+
+
+def _reemplazo_cards(tipo, personaje, sid):
+    """Corre reemplazos_cards.py como proceso aparte y devuelve su JSON."""
+    r = subprocess.run([sys.executable, str(BASE_DIR / "reemplazos_cards.py"), str(BASE_DIR / personaje), tipo, str(sid)],
+                       capture_output=True, text=True, timeout=900, cwd=str(BASE_DIR))
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception:
+        return {"ok": False, "error": "falló el reemplazo", "log": (r.stdout + r.stderr)[-300:]}
+
+
+def _mezcla_estado(personaje):
+    """Mezcla del relleno (lo configurado) y el reparto REAL de los huecos (lo que hay en clips_order)."""
+    import sys as _sys
+    _sys.path.insert(0, str(BASE_DIR))
+    import mezcla_relleno as mr
+    carpeta = BASE_DIR / personaje
+    n_yt, n_g, n_c = mr.disponible(carpeta)
+    hay = {"yt": n_yt >= 10, "collage": n_yt >= 10, "grande": n_g > 0, "chica": n_c > 0}
+    m = mr.ajustar(mr.cargar(carpeta), hay["yt"], hay["grande"], hay["chica"])
+    suma = sum(m.values()) or 1
+    ent = {t: int(100 * m[t] / suma) for t in mr.TIPOS}
+    for t in sorted(mr.TIPOS, key=lambda t: -(100 * m[t] / suma - ent[t]))[:100 - sum(ent.values())]:
+        ent[t] += 1
+    meta_p = carpeta / "metadata.json"
+    orden = json.loads(meta_p.read_text(encoding="utf-8")).get("clips_order", []) if meta_p.exists() else []
+    real = {t: 0 for t in mr.TIPOS}
+    for n in orden:
+        real["collage" if n.startswith("collage_") else "grande" if n.startswith("foto_g_") else "chica" if n.startswith("foto_") else "yt"] += 1
+    return {"mezcla": ent, "disp": hay, "real": real, "total": len(orden), "nombres": mr.NOMBRES,
+            "cant": {"yt": n_yt, "collage": n_yt, "grande": n_g, "chica": n_c}}
+
+
+@app.route("/api/riq/mezcla/<path:personaje>", methods=["GET"])
+def mezcla_get(personaje):
+    return jsonify(_mezcla_estado(personaje))
+
+
+@app.route("/api/riq/mezcla/<path:personaje>", methods=["POST"])
+def mezcla_set(personaje):
+    """Guarda los % y reparte de nuevo el relleno (armar_relleno.py: rehace el orden y los collages que falten) + la propuesta de la página de aprobación."""
+    import sys as _sys
+    _sys.path.insert(0, str(BASE_DIR))
+    import mezcla_relleno as mr
+    carpeta = BASE_DIR / personaje
+    mr.guardar(carpeta, request.json or {})
+    for args in ([], ["--propuesta"]):
+        r = subprocess.run([sys.executable, str(BASE_DIR / "armar_relleno.py"), str(carpeta), *args], cwd=str(BASE_DIR),
+                           capture_output=True, text=True, timeout=1800)
+        if r.returncode:
+            return jsonify({"ok": False, "log": (r.stdout + r.stderr)[-400:]}), 500
+    return jsonify({"ok": True, **_mezcla_estado(personaje)})
+
+
+@app.route("/api/riq/rechazar_imagen_web/<path:personaje>", methods=["POST"])
+def rechazar_imagen_web(personaje):
+    """Imagen web rechazada → otra candidata de la misma búsqueda (reemplazos_cards.py)."""
+    return jsonify(_reemplazo_cards("web", personaje, int((request.json or {}).get("segment_id", 0))))
+
+
+@app.route("/api/riq/rechazar_plano/<path:personaje>", methods=["POST"])
+def rechazar_plano(personaje):
+    """Plano animado rechazado → otro estilo del mismo momento, renderizado de nuevo (tarda; reemplazos_cards.py)."""
+    return jsonify(_reemplazo_cards("plano", personaje, int((request.json or {}).get("segment_id", 0))))
 
 
 @app.route("/api/yt_clip_action/<path:personaje>", methods=["POST"])
@@ -897,6 +1048,8 @@ def render_launch(personaje):
         return jsonify({"ok": False, "error": "Carpeta no existe"}), 404
     if personaje in render_procs and render_procs[personaje]["proc"].poll() is None:
         return jsonify({"ok": False, "error": "Render ya en proceso"}), 409
+    import cola_noche                       # darle a renderizar en el dashboard es tu revisión (9.1)
+    cola_noche.marcar(carpeta, ("Dashboard, verificar clips",))
     log_path = LOGS_DIR / f"render_{personaje.replace('/', '_')}.log"
     log_file = open(log_path, "w")
     proc = subprocess.Popen(
@@ -906,6 +1059,18 @@ def render_launch(personaje):
     render_procs[personaje] = {"proc": proc, "log": str(log_path)}
     log("?", personaje, "render_launch", f"PID {proc.pid}")
     return jsonify({"ok": True, "pid": proc.pid, "log": str(log_path)})
+
+
+@app.post("/api/capcut/<path:personaje>")
+def exportar_a_capcut(personaje):
+    """Crea un proyecto de CapCut con los clips y tiempos de este dashboard (exportar_capcut.py)."""
+    carpeta = (BASE_DIR / personaje).resolve()
+    origen = request.headers.get("Origin")
+    if not carpeta.is_relative_to(BASE_DIR.resolve()) or not carpeta.is_dir() or (origen and origen != request.host_url.rstrip("/")):
+        return jsonify({"ok": False, "mensaje": "Carpeta no válida"}), 404
+    r = subprocess.run([sys.executable, str(BASE_DIR / "exportar_capcut.py"), str(carpeta), "--lanzar"], capture_output=True, text=True, timeout=900)
+    lineas = (r.stdout if r.returncode == 0 else r.stderr).strip().splitlines()
+    return jsonify({"ok": r.returncode == 0, "mensaje": lineas[-1] if lineas else "No se pudo exportar"})
 
 
 @app.route("/api/render_launch_status/<path:personaje>")
@@ -965,23 +1130,11 @@ def cola_auto_approve(personaje):
         if info.get("estado") == "pendiente":
             info["estado"] = "aprobado"
 
-    # Generar clips_order shuffleado si no existe
+    # Sin orden guardado: relleno alternado clip YT / foto animada
     if not _m2.get("clips_order"):
-        clips_dir = carpeta / "clips"
-        deleted_yt = set(_m2.get("deleted_yt_clips", {}).keys()) | set(_m2.get("rejected_yt_clips", {}).keys())
-        def _ci(f):
-            m = _re.search(r"(\d+)", f.stem)
-            return int(m.group(1)) if m else 0
-        # Buscar en yt/ y google/ además de raíz
-        all_files = []
-        for sub in ["yt", "google", ""]:
-            d = clips_dir / sub if sub else clips_dir
-            if d.exists():
-                all_files.extend(f for f in d.glob("*.mp4") if f.name not in deleted_yt and not any(x.name == f.name for x in all_files))
-        clip_files = sorted(all_files, key=_ci)
-        names = [f.name for f in clip_files]
-        random.shuffle(names)
-        _m2["clips_order"] = names
+        from armar_relleno import alternar
+        _save_meta(meta_path, _m2)
+        _m2["clips_order"] = alternar(carpeta)
 
     _save_meta(meta_path, _m2)
     log("🤖", personaje, "cola_auto_approve", f"auto-aprobado por cola_videos.py")
@@ -1113,23 +1266,33 @@ def render_preview_api(personaje):
         tl = json.load(open(tl_path))
         meta_path = carpeta / "metadata.json"
         footage = {}
+        _meta_root = {}
         if meta_path.exists():
-            footage = json.loads(meta_path.read_text(encoding="utf-8")).get("footage", {})
+            _meta_root = json.loads(meta_path.read_text(encoding="utf-8"))
+            footage = _meta_root.get("footage", {})
         segments = []
         for seg in tl.get("visual_timeline", []):
             # Solo incluir segmentos con source=flow/brave/ia/hyperframe/yt_clip
-            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe", "yt_clip"):
+            # yt_clip segments are gap-fillers assigned during render — skip here
+            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe"):
+                continue
+            # plano_animado se manejan en su propio loop abajo
+            if seg.get("type") == "plano_animado":
                 continue
             seg_id    = seg.get("segment_id", seg.get("segmento_id", 0))
             clip_name, clip_path = _flow_clip(carpeta / "03-imagenes", seg_id)
+            if seg.get("type") in ("imagen_web", "imagen_real_x"):   # su imagen no es de Flow
+                clip_path = pathlib.Path(seg.get("clip_path") or carpeta / "03-imagenes" / f"imagen_{seg['type']}_{seg_id}.mp4")
+                clip_name = clip_path.name
             info      = footage.get(clip_name, {})
             t_start   = seg.get("start_seconds", seg.get("inicio_segundos", 0))
             t_end     = seg.get("end_seconds",   seg.get("fin_segundos", t_start + seg.get("duration", seg.get("duracion", 6.0))))
             dur       = round(t_end - t_start, 2)
             meta_fuente = info.get("fuente", seg.get("source", "flow"))
-            seg_type  = "flow" if meta_fuente in ("flow", "brave", "ia", "hyperframe") else "yt_clip"
+            seg_type  = "flow"
             segments.append({
                 "type":        seg_type,
+                "web":         seg.get("type") in ("imagen_web", "imagen_real_x"),
                 "clip":        clip_name,
                 "t_start":     round(t_start, 2),
                 "t_end":       round(t_end, 2),
@@ -1140,6 +1303,38 @@ def render_preview_api(personaje):
                 "exists":      clip_path.exists(),
                 "recycled":    False,
             })
+        # plano_animado: clips Remotion con beats animados
+        for seg in tl.get("visual_timeline", []):
+            if seg.get("type") != "plano_animado":
+                continue
+            # sin clip_path se usa el nombre con que lo guarda generar_clips_remotion.py
+            clip_abs = seg.get("clip_path") or str(
+                carpeta / "03-imagenes" / f"plano_animado_{seg.get('segment_id', 0):02d}.mp4")
+            cp = pathlib.Path(clip_abs)
+            t_start = seg.get("start_seconds", 0)
+            t_end   = seg.get("end_seconds", t_start + seg.get("duration", 6.0))
+            dur     = round(t_end - t_start, 2)
+            # ruta relativa a carpeta del personaje para servir vía HTTP
+            try:
+                rel = str(cp.relative_to(carpeta))
+            except ValueError:
+                rel = cp.name
+            segments.append({
+                "type":        "plano_animado",
+                "clip":        cp.name,
+                "clip_rel":    rel,
+                "clip_abs":    clip_abs,
+                "t_start":     round(t_start, 2),
+                "t_end":       round(t_end, 2),
+                "duration":    dur,
+                "description": seg.get("scene_description_es") or seg.get("scene_description", ""),
+                "label":       seg.get("beats", []),
+                "estado":      "aprobado" if cp.exists() else "faltante",
+                "exists":      cp.exists(),
+                "recycled":    False,
+            })
+        # Ordenar flow + plano_animado por t_start para que aparezcan en orden del timeline
+        segments.sort(key=lambda s: s.get("t_start", 0))
         # Incluir también clips del pool: clips/yt/, clips/google/, clips/
         recycled_count_ia = 0
         _audio_dur = 0.0
@@ -1158,14 +1353,14 @@ def render_preview_api(personaje):
                 return (group, _cidx(f))
             # Buscar en subcarpetas yt/ y google/ además de la raíz
             raw_files = []
-            for sub in ["yt", "google", ""]:
+            for sub in ["yt", "google", "fotos", ""]:
                 d = extra_clips_dir / sub if sub else extra_clips_dir
                 if d.is_dir():
                     raw_files.extend(f for f in d.glob("*.mp4") if "_raw" not in f.name and not f.name.startswith("source_"))
             # Todos los clips disponibles (sin borrados)
             available = {f.name: f for f in raw_files if f.name not in deleted_extra}
             # Respetar clips_order guardado si existe
-            saved_order = footage.get("clips_order", [])
+            saved_order = _meta_root.get("clips_order", []) or footage.get("clips_order", [])
             if saved_order:
                 # Clips en el orden guardado (solo los que aún existen)
                 ordered_names = [n for n in saved_order if n in available]
@@ -1177,7 +1372,7 @@ def render_preview_api(personaje):
                 extra = sorted(available.values(), key=_extra_sort)
             # Calcular duración del audio para saber hasta dónde llegar
             import math as _math2
-            _mp3s = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name])
+            _mp3s = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")])
             _audio_dur = 0.0
             if _mp3s:
                 try:
@@ -1189,6 +1384,10 @@ def render_preview_api(personaje):
                 except Exception:
                     _audio_dur = 0.0
             _MAX_T = _audio_dur if _audio_dur > 0 else 1800.0
+            _hasta = float(_meta_root.get("render_hasta") or 0)
+            if _hasta:  # ejemplo parcial: solo hasta ese segundo
+                _MAX_T = min(_MAX_T, _hasta)
+                segments = [x for x in segments if x["t_start"] < _MAX_T]
 
             extra_cycle = list(extra)
             ei = 0
@@ -1210,23 +1409,37 @@ def render_preview_api(personaje):
                 }
 
             # Riqueza/fútbol: intercalar YT cronológicamente entre los Flow
-            if extra_cycle:
+            if extra_cycle and any(x["type"] == "plano_animado" for x in segments):
+                # mismo reparto que la página de aprobación: un clip de clips_order por casilla, en orden
+                from armar_relleno import casillas
+                fijos = [(s["start_seconds"], s["end_seconds"]) for s in tl.get("visual_timeline", [])]
+                relleno = []
+                for t0, t1, _txt in casillas(carpeta, _MAX_T, fijos):
+                    ef = extra_cycle[ei % len(extra_cycle)]
+                    ei += 1
+                    recycled_count_ia += ei > len(extra_cycle)
+                    relleno.append(_yt_seg(ef, t0, t1 - t0, ei > len(extra_cycle)))
+                segments = sorted(segments + relleno, key=lambda s: s["t_start"])
+            elif extra_cycle:
                 flow_queue = list(segments)   # ya ordenados por t_start
                 segments = []
                 cursor_t = 0.0
                 for flow_seg in flow_queue:
                     flow_start = flow_seg["t_start"]
-                    while cursor_t < flow_start - 0.1 and extra_cycle:
-                        ef = extra_cycle[ei % len(extra_cycle)]
-                        ei += 1
-                        is_recycled = ei > len(extra_cycle)
-                        if is_recycled:
-                            recycled_count_ia += 1
-                        dur_e = min(5.0, flow_start - cursor_t, _MAX_T - cursor_t)
-                        if dur_e < 0.5:
-                            break
-                        segments.append(_yt_seg(ef, cursor_t, dur_e, is_recycled))
-                        cursor_t += dur_e
+                    hueco = min(flow_start, _MAX_T) - cursor_t
+                    if hueco >= 0.5 and extra_cycle:
+                        # el hueco se reparte en partes iguales: sin sobrantes cortos (3–7 s por clip)
+                        n = max(1, int(hueco // 5) + (hueco % 5 >= 3))
+                        if hueco / n > 7:
+                            n += 1
+                        for _ in range(n):
+                            ef = extra_cycle[ei % len(extra_cycle)]
+                            ei += 1
+                            is_recycled = ei > len(extra_cycle)
+                            if is_recycled:
+                                recycled_count_ia += 1
+                            segments.append(_yt_seg(ef, cursor_t, hueco / n, is_recycled))
+                            cursor_t += hueco / n
                     segments.append(flow_seg)
                     cursor_t = flow_seg["t_end"]
                 # Llenar el resto con YT clips
@@ -1258,7 +1471,7 @@ def render_preview_api(personaje):
         # Crear metadata mínimo para que el dashboard funcione
         _m = {
             "personaje": carpeta.name,
-            "nicho": carpeta.parent.name,
+            "nicho": __import__('nombres').nicho(carpeta),
             "estado": "pendiente",
             "deleted_yt_clips": {},
             "rejected_yt_clips": {},
@@ -1287,7 +1500,7 @@ def render_preview_api(personaje):
     if tl_path.exists():
         tl = json.load(open(tl_path))
         for seg in tl.get("visual_timeline", []):
-            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe", "yt_clip"):
+            if seg.get("source", "flow") not in ("flow", "brave", "ia", "hyperframe"):
                 continue
             ts = float(seg.get("start_seconds", seg.get("start_time", 0)))
             flow_inserts[ts] = seg
@@ -1390,7 +1603,7 @@ def render_preview_api(personaje):
 
     # Calcular clips necesarios: duración del MP3 / 5s por clip
     import math as _math
-    mp3s = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name])
+    mp3s = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")])
     audio_dur = 0.0
     if mp3s:
         try:
@@ -1699,6 +1912,25 @@ function buildMedia(posterUrl, videoUrl, eager) {{
   return wrap;
 }}
 
+// ── Flow media: play al hover ───────────────────────────────
+function buildFlowMedia(videoUrl) {{
+  const wrap = document.createElement('div');
+  wrap.className = 'media-wrap';
+  wrap.style.cssText = 'position:relative;width:100%;height:90px;background:#111;overflow:hidden;cursor:pointer';
+  const v = document.createElement('video');
+  v.src = videoUrl; v.muted = true; v.loop = true;
+  v.setAttribute('playsinline', '');
+  v.style.cssText = 'width:100%;height:90px;object-fit:cover;display:block';
+  const icon = document.createElement('div');
+  icon.textContent = '▶';
+  icon.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);color:#fff;font-size:22px;text-shadow:0 0 8px #000;pointer-events:none;transition:opacity .2s';
+  wrap.appendChild(v); wrap.appendChild(icon);
+  wrap.addEventListener('mouseenter', () => {{ v.play().catch(()=>{{}}); icon.style.opacity='0'; }});
+  wrap.addEventListener('mouseleave', () => {{ v.pause(); v.currentTime=0; icon.style.opacity='1'; }});
+  wrap.addEventListener('click', () => {{ v.paused ? v.play().catch(()=>{{}}) : v.pause(); }});
+  return wrap;
+}}
+
 // ── Flow card ──────────────────────────────────────────────
 function buildFlowCard(seg, num) {{
   const clip   = seg.clip || '';
@@ -1707,7 +1939,7 @@ function buildFlowCard(seg, num) {{
   div.className = `card ${{estado}}`;
   div.id = `fc-${{clip}}`;
   div.innerHTML = `<div class="card-label" style="background:#7c3aed">#${{num}} FLOW</div>`;
-  div.appendChild(buildMedia(`/flow_poster/${{PERSONAJE}}/${{clip}}`, `/footage/${{PERSONAJE}}/${{clip}}?t=${{Date.now()}}`));
+  div.appendChild(buildFlowMedia(`/footage/${{PERSONAJE}}/${{clip}}?t=${{Date.now()}}`));
   const body = document.createElement('div');
   body.className = 'card-body';
   body.innerHTML = `
@@ -1842,7 +2074,14 @@ function rechazarYT(name, idx, num) {{
 
   // _ytAll es array de objetos {{name, estado, ...}} — extraer nombres
   const enGrid = new Set(_ytGrid);
-  const pool   = _ytAll.filter(c => c.name !== name && c.estado !== 'rechazado' && !enGrid.has(c.name));
+  const isFotoC2 = name.startsWith('foto_c_');
+  const isFotoG2 = name.startsWith('foto_g_');
+  const pool   = _ytAll.filter(c =>
+    c.name !== name && c.estado !== 'rechazado' && !enGrid.has(c.name) &&
+    (isFotoC2 ? c.name.startsWith('foto_c_') :
+     isFotoG2 ? c.name.startsWith('foto_g_') :
+     !c.name.startsWith('foto_'))
+  );
   const nuevo  = pool.length ? pool[Math.floor(Math.random()*pool.length)] : null;
 
   // Marcar rechazado en servidor
@@ -2081,11 +2320,16 @@ def footage_page(personaje):
 
 <div class="actions-top" id="actions-top-header" style="flex-wrap:wrap;align-items:center">
   <button class="btn btn-green" onclick="aprobarTodos()">✓ Aprobar todos</button>
+  <button class="btn" style="background:#b91c1c;color:#fff;font-weight:bold" onclick="const b=this;if(!confirm('¿Renderizar el video ahora?'))return;b.disabled=true;b.textContent='⏳ Renderizando…';const u='/api/render_launch';fetch(u+'/{personaje}',{{method:'POST'}}).then(r=>r.json()).then(j=>{{if(!j.ok){{alert(j.error||j.msg||'No se pudo lanzar');b.disabled=false;b.textContent='🎥 Renderizar';return}}const v=setInterval(async()=>{{const s=await (await fetch(u+'_status/{personaje}')).json();if(!s.running){{clearInterval(v);b.disabled=false;b.textContent=s.returncode===0?'✅ Video listo':'❌ Falló el render';alert(b.textContent+(s.returncode===0?'':String.fromCharCode(10)+(s.log_tail||[]).join(String.fromCharCode(10))))}}}},5000)}}).catch(()=>{{alert('No se pudo lanzar');b.disabled=false;b.textContent='🎥 Renderizar'}})">🎥 Renderizar</button>
   <button class="btn btn-gray" onclick="location.reload()">↻ Actualizar</button>
   <button class="btn btn-gray" onclick="location.href='/'">← Dashboard</button>
+  <button class="btn" style="background:#1a1a3a;color:#fff;border:1px solid #fff" onclick="const b=this;b.disabled=true;b.textContent='Guardando y abriendo…';fetch('/api/capcut/{personaje}',{{method:'POST'}}).then(r=>r.json()).then(j=>alert(j.mensaje)).catch(()=>alert('No se pudo exportar')).finally(()=>{{b.disabled=false;b.textContent='🎬 Abrir en CapCut'}})">🎬 Abrir en CapCut</button>
   <button class="btn" style="background:#1a1a3a;color:#4ecdc4;border:1px solid #4ecdc4" onclick="abrirModalAgregar()">＋ Agregar clips</button>
   <span id="clips-counter-pill" style="margin-left:auto;background:rgba(0,0,0,0.4);padding:4px 14px;border-radius:20px;font-size:13px;font-weight:700;border:1px solid #333"></span>
 </div>
+
+<!-- Mezcla del relleno: % de cada tipo en los huecos; cambias los números y se reparte de nuevo -->
+<div id="mezcla-panel" style="background:#111827;border:1px solid #475569;border-radius:10px;padding:10px 14px;margin:8px 0;font-size:12px"></div>
 
 <!-- Banner déficit de clips -->
 <div id="deficit-banner" style="display:none;margin:8px 0 4px;padding:12px 16px;border-radius:10px;font-size:13px;font-weight:600;line-height:1.5"></div>
@@ -2113,6 +2357,7 @@ def footage_page(personaje):
         <button id="trim-save-btn" onclick="trimSave()" style="background:#f5b933;color:#000;border:none;border-radius:6px;padding:5px 14px;cursor:pointer;font-size:12px;font-weight:700">✂ Recortar y guardar</button>
         <button onclick="trimPreview()" style="background:#1b5e20;color:#fff;border:none;border-radius:6px;padding:5px 14px;cursor:pointer;font-size:12px">▶ Ver recorte</button>
         <button onclick="trimReset()" style="background:#333;color:#fff;border:none;border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px">↺ Reset</button>
+        <button onclick="event.stopPropagation();_abrirReemplazar()" style="background:#6a0dad;color:#fff;border:none;border-radius:6px;padding:5px 14px;cursor:pointer;font-size:12px;font-weight:700">📂 Reemplazar</button>
       </div>
     </div>
   </div>
@@ -2354,10 +2599,11 @@ function buildFlowCard(seg, footage, num) {{
   const clip = seg.clip;
   const info = footage[clip] || {{}};
   const estado = info.estado || "pendiente";
-  const fuente = info.fuente || "ia";
+  const fuente = seg.web ? "web" : (info.fuente || "ia");
+  const color = seg.web ? "#0d9488" : "#7c3aed";   // imagen de internet: otro color que la de IA
   const descEs   = seg.description || info.descripcion_es || info.descripcion || "";
   const iaPrompt = seg.label || info.ia_prompt || info.prompt || "";
-  const costoRaw = fuente in COSTO_FUENTE ? COSTO_FUENTE[fuente] : 0.003;
+  const costoRaw = seg.web ? 0 : fuente in COSTO_FUENTE ? COSTO_FUENTE[fuente] : 0.003;
   const costoLabel = costoRaw === 0 ? "GRATIS" : `$${{costoRaw.toFixed(3)}}`;
   const costoColor = costoRaw === 0 ? "#4caf50" : "#ce93d8";
   const promptId = `prompt-${{clip.replace(/[^a-z0-9]/gi,'_')}}`;
@@ -2370,14 +2616,16 @@ function buildFlowCard(seg, footage, num) {{
     : estado === "error"
     ? `<span style="color:#ff9800;font-size:11px">⚠ Error</span>`
     : `<span style="color:#ffc107;font-size:11px">⏳ Pendiente</span>`;
+  const btnRechWeb = seg.web && /imagen_web_\d+\.mp4$/.test(clip)
+    ? `<button class="btn-re" onclick="event.stopPropagation();reemplazarCard('${{clip}}','web')">✗ Rechazar</button>` : "";
   const estadoBtns = `<div class="card-btns" id="${{btnsId}}" style="display:flex;gap:4px;align-items:center;margin-top:4px">
-    ${{aprobadoBadge}}
+    ${{aprobadoBadge}} ${{btnRechWeb}}
   </div>`;
 
   return `
-    <div class="card ${{estado}}" id="card-${{clip}}" data-num="${{num}}" data-type="flow" style="border-top:3px solid #7c3aed;cursor:pointer"
-         onclick="abrirPreview(event, '/footage/${{PERSONAJE}}/${{clip}}?t=${{Date.now()}}', '#${{num}} FLOW · ${{clip}} · ${{seg.duration}}s', '${{clip}}', 'footage', PERSONAJE)">
-      <div style="position:absolute;top:0;left:0;background:#7c3aed;color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:0 0 4px 0;z-index:2">#${{num}} ${{fuente.toUpperCase()}} ${{fmtTime(seg.t_start)}}</div>
+    <div class="card ${{estado}}" id="card-${{clip}}" data-num="${{num}}" data-type="flow" style="border-top:3px solid ${{color}};cursor:pointer"
+         onclick="abrirPreview(event, '/footage/${{PERSONAJE}}/${{clip}}?t=${{Date.now()}}', '#${{num}} ${{seg.web ? "WEB" : "FLOW"}} · ${{clip}} · ${{seg.duration}}s', '${{clip}}', 'footage', PERSONAJE)">
+      <div style="position:absolute;top:0;left:0;background:${{color}};color:#fff;font-size:9px;font-weight:700;padding:2px 6px;border-radius:0 0 4px 0;z-index:2">#${{num}} ${{seg.web ? "🌐 IMAGEN WEB" : fuente.toUpperCase()}} ${{fmtTime(seg.t_start)}}</div>
       <video data-src="/footage/${{PERSONAJE}}/${{clip}}?t=${{Date.now()}}" muted loop preload="none" class="lazy-video"
              onmouseenter="this.play()" onmouseleave="this.pause();this.currentTime=0;"
              style="width:100%;height:158px;object-fit:cover;background:#111;display:block"></video>
@@ -2386,7 +2634,7 @@ function buildFlowCard(seg, footage, num) {{
           ${{clip}}
           <span class="card-dur">${{seg.duration}}s</span>
         </div>
-        <div style="font-size:12px;color:#fff;background:#2a1a3e;border:1px solid #7c3aed;border-radius:5px;padding:4px 8px;margin-bottom:6px;font-family:monospace;font-weight:700">
+        <div style="font-size:12px;color:#fff;background:${{seg.web ? "#0f2e2b" : "#2a1a3e"}};border:1px solid ${{color}};border-radius:5px;padding:4px 8px;margin-bottom:6px;font-family:monospace;font-weight:700">
           ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end !== undefined ? seg.t_end : seg.t_start + seg.duration)}} &nbsp;<span style="color:#ce93d8">(${{seg.duration}}s)</span>
         </div>
         ${{descEs ? `<div class="card-desc-es">${{descEs}}</div>` : ""}}
@@ -2399,14 +2647,121 @@ function buildFlowCard(seg, footage, num) {{
     </div>`;
 }}
 
+function buildAnimadoCard(seg, num) {{
+  const name  = seg.clip;
+  const beats = Array.isArray(seg.label) ? seg.label.join(' · ') : (seg.label || '');
+  const descEs = seg.description || '';
+  const clipRel = seg.clip_rel || name;
+  const videoUrl = `/animated_clip/${{PERSONAJE}}/${{encodeURIComponent(clipRel)}}?t=${{Date.now()}}`;
+  const onclickUrl = `/animated_clip/${{PERSONAJE}}/${{clipRel}}?t=${{Date.now()}}`;
+  return `
+    <div class="card aprobado" id="animado-${{name}}" data-num="${{num}}" data-type="plano_animado" style="border-top:3px solid #22c55e;cursor:pointer"
+         onclick="abrirPreview(event, '/animated_clip/${{PERSONAJE}}/${{clipRel}}?t=${{Date.now()}}', '#${{num}} 🎬 ANIMADO · ${{name}} · ${{seg.duration}}s', '${{name}}', 'animado', PERSONAJE)">
+      <div style="position:absolute;top:0;left:0;background:#22c55e;color:#000;font-size:9px;font-weight:700;padding:2px 6px;border-radius:0 0 4px 0;z-index:2">#${{num}} 🎬 ANIMADO ${{fmtTime(seg.t_start)}}</div>
+      <video data-src="${{videoUrl}}" muted loop preload="none" class="lazy-video"
+             onmouseenter="this.play()" onmouseleave="this.pause();this.currentTime=0;"
+             style="width:100%;height:158px;object-fit:cover;background:#111;display:block"></video>
+      <div class="card-body">
+        <div class="card-id">
+          <span style="color:#22c55e;font-weight:700;font-size:11px">${{name}}</span>
+          <span class="card-dur">${{seg.duration}}s</span>
+        </div>
+        <div style="font-size:12px;color:#bbf7d0;background:#052e16;border:1px solid #166534;border-radius:5px;padding:4px 8px;margin-bottom:6px;font-family:monospace;font-weight:700">
+          ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end)}} &nbsp;<span style="color:#4ade80">(${{seg.duration}}s)</span>
+        </div>
+        ${{descEs ? `<div class="card-desc-es">${{descEs}}</div>` : ""}}
+        ${{beats ? `<div style="font-size:10px;color:#86efac;padding:3px 6px;background:#0f2a1a;border-radius:4px;font-family:monospace;margin-top:2px">${{beats}}</div>` : ""}}
+        <div class="card-fuente" style="margin-top:6px">Fuente: <span style="color:#22c55e;font-weight:700">REMOTION</span> &nbsp;·&nbsp;<span class="badge badge-aprobado">aprobado</span></div>
+        ${{(descEs.startsWith('[Ficha') || !/plano_animado_\d+\.mp4$/.test(name)) ? '' : `<button class="btn-re" style="margin-top:4px" onclick="event.stopPropagation();reemplazarCard('${{name}}','plano')">✗ Rechazar</button>`}}
+      </div>
+    </div>`;
+}}
+
+const MZ_TIPOS = ['yt', 'collage', 'grande', 'chica'];
+let MZ_DISP = {{}};
+const _mzv = t => +(document.getElementById('mz_' + t) || {{}}).value || 0;
+function mzTotal() {{
+  const s = MZ_TIPOS.reduce((a, t) => a + _mzv(t), 0), e = document.getElementById('mz_tot');
+  if (e) {{ e.textContent = 'Total: ' + s + ' %'; e.style.color = s === 100 ? '#34d399' : '#f87171'; }}
+}}
+function mzBalancear(c) {{
+  // al mover uno, los demás se reajustan solos para que el total sea 100 %
+  const v = Math.min(100, Math.max(0, _mzv(c))); document.getElementById('mz_' + c).value = v;
+  const otros = MZ_TIPOS.filter(t => t !== c && MZ_DISP[t]), resto = 100 - v;
+  if (!otros.length) {{ document.getElementById('mz_' + c).value = 100; mzTotal(); return; }}
+  const suma = otros.reduce((a, t) => a + _mzv(t), 0), nuevo = {{}}, ent = {{}}; let acum = 0;
+  otros.forEach(t => {{ nuevo[t] = suma > 0 ? _mzv(t) * resto / suma : resto / otros.length; ent[t] = Math.floor(nuevo[t]); acum += ent[t]; }});
+  let falta = resto - acum;
+  [...otros].sort((a, b) => (nuevo[b] - ent[b]) - (nuevo[a] - ent[a])).forEach(t => {{ if (falta > 0) {{ ent[t]++; falta--; }} }});
+  otros.forEach(t => document.getElementById('mz_' + t).value = ent[t]); mzTotal();
+}}
+async function cargarMezcla() {{
+  const box = document.getElementById('mezcla-panel'); if (!box) return;
+  const d = await (await fetch(`/api/riq/mezcla/${{PERSONAJE}}`)).json();
+  MZ_DISP = d.disp;
+  const campos = MZ_TIPOS.filter(t => d.disp[t]).map(t => {{
+    const real = d.total ? Math.round(100 * d.real[t] / d.total) : 0, dif = Math.abs(real - d.mezcla[t]);
+    const col = dif <= 10 ? '#34d399' : '#fbbf24';   // hasta 10 puntos de diferencia se considera cerca de lo pedido
+    return `<label style="margin-right:14px;display:inline-block">${{d.nombres[t]}} <span style="color:#94a3b8">(${{d.cant[t]}})</span><br>
+      <input type="number" id="mz_${{t}}" min="0" max="100" step="5" value="${{d.mezcla[t]}}" onchange="mzBalancear('${{t}}')"
+        style="width:62px;background:#0f172a;color:#e2e8f0;border:1px solid #475569;border-radius:6px;padding:3px"> %
+      <span style="color:${{col}};font-weight:700;margin-left:4px">real ${{d.real[t]}} · ${{real}} %</span></label>`;
+  }}).join('');
+  box.innerHTML = `<b>Mezcla del relleno</b> <span style="color:#94a3b8">(${{d.total}} huecos; cambia los % y se reparte de nuevo)</span><br>${{campos}}
+    <b id="mz_tot" style="margin:0 10px"></b>
+    <button class="btn" style="padding:4px 14px;font-size:12px" id="mz_btn" onclick="aplicarMezcla()">Aplicar y regenerar</button>
+    <span id="mz_st" style="margin-left:8px;color:#94a3b8"></span>`;
+  mzTotal();
+}}
+async function aplicarMezcla() {{
+  const b = {{}}; MZ_TIPOS.forEach(t => b[t] = _mzv(t));
+  const btn = document.getElementById('mz_btn'), st = document.getElementById('mz_st');
+  btn.disabled = true; st.textContent = 'Repartiendo y rehaciendo los collages que falten… (puede tardar unos minutos)';
+  try {{
+    const r = await fetch(`/api/riq/mezcla/${{PERSONAJE}}`, {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify(b)}});
+    if (r.ok) location.reload(); else {{ st.textContent = '⚠ no se pudo regenerar'; btn.disabled = false; }}
+  }} catch (e) {{ st.textContent = '⚠ falló'; btn.disabled = false; }}
+}}
+cargarMezcla();
+
+async function reemplazarCard(clip, tipo) {{
+  // imagen web → otra candidata; plano animado → otro estilo del mismo momento (el servidor lo vuelve a renderizar)
+  const sid = parseInt((clip.match(/(\d+)\.mp4$/) || [])[1]);
+  const card = document.getElementById(tipo === 'web' ? `card-${{clip}}` : `animado-${{clip}}`);
+  if (!sid || !card) return;
+  toast(tipo === 'web' ? 'Buscando otra imagen…' : 'Renderizando otro estilo… (puede tardar un minuto)', '#92400e', 4000);
+  card.style.opacity = '0.5';
+  try {{
+    const r = await fetch(`/api/riq/${{tipo === 'web' ? 'rechazar_imagen_web' : 'rechazar_plano'}}/${{PERSONAJE}}`, {{
+      method: 'POST', headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify({{segment_id: sid}})
+    }});
+    const d = await r.json();
+    if (!d.ok) {{ toast('⚠ ' + (d.error || 'no se pudo reemplazar'), '#b45309', 6000); return; }}
+    const v = card.querySelector('video');
+    if (v) {{
+      const u = (v.dataset.src || v.getAttribute('src') || '').replace(/([?&])t=\d+/, '$1t=' + Date.now());
+      v.dataset.src = u; v.setAttribute('src', u); v.load();
+    }}
+    if (d.descripcion) {{ const el = card.querySelector('.card-desc-es'); if (el) el.textContent = d.descripcion; }}
+    toast(tipo === 'web' ? '✓ Imagen cambiada' : `✓ Plano cambiado a ${{d.estilo}}`, '#166634');
+  }} catch (e) {{
+    toast('⚠ falló el reemplazo', '#b45309');
+  }} finally {{
+    card.style.opacity = '';
+  }}
+}}
+
 function buildYTCard(seg, segIdx, num) {{
   const name = seg.clip;
   const isRecycled = !!seg.recycled;
   // Distinguir tipo: clip YT vs imagen zoompan
   const isZoompan = name.startsWith('img_') || name.startsWith('added_');
-  const borderColor = isRecycled ? "#ff9800" : (isZoompan ? "#0ea5e9" : "#ff6b35");
-  const tipoLabel   = isZoompan ? "🖼 ZOOMPAN" : "🎬 YT";
-  const tipoColor   = isZoompan ? "#0ea5e9" : "#ff6b35";
+  const isFotoProta = name.startsWith('foto_');
+  const isCollage = name.startsWith('collage_');
+  const isBanco = name.startsWith('medida_banco_');   // Pexels / Pixabay
+  const borderColor = isRecycled ? "#ff9800" : isBanco ? "#16a34a" : isCollage ? "#d4a017" : (isFotoProta ? "#00bcd4" : (isZoompan ? "#0ea5e9" : "#ff6b35"));
+  const tipoLabel   = isBanco ? "🏦 VIDEO DE BANCO" : isCollage ? "🧩 YT EN COLLAGE" : isFotoProta ? "📸 FOTO" : (isZoompan ? "🖼 ZOOMPAN" : "🎬 YT");
+  const tipoColor   = isBanco ? "#16a34a" : isCollage ? "#d4a017" : isFotoProta ? "#00bcd4" : (isZoompan ? "#0ea5e9" : "#ff6b35");
   const recycledGlow = isRecycled ? "box-shadow:0 0 0 1px #ff9800 inset;" : "";
   return `
     <div class="card" id="ytrow-${{name}}" data-num="${{num}}" data-segidx="${{segIdx}}" data-type="yt" draggable="true"
@@ -2427,6 +2782,7 @@ function buildYTCard(seg, segIdx, num) {{
         <div style="font-size:11px;color:#9c9;background:#0d1f0d;border:1px solid #2a4a2a;border-radius:4px;padding:2px 7px;margin:3px 0;font-family:monospace;font-weight:700">
           ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end !== undefined ? seg.t_end : seg.t_start + seg.duration)}}
         </div>
+        ${{isCollage ? `<div style="font-size:12px;color:#fde68a;font-weight:700;margin:2px 0">YT en collage</div>` : ''}}
         ${{isRecycled ? `<div style="background:#7c2d00;color:#fed7aa;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin:2px 0;text-align:center;letter-spacing:0.5px">♻ CLIP REPETIDO</div>` : ''}}
         <div class="card-btns" style="margin-top:6px;display:flex;gap:4px">
           <button class="btn-re" onclick="rechazarYTClipUnified('${{name}}', ${{segIdx}}, ${{num}})">✗ Rechazar</button>
@@ -2462,7 +2818,7 @@ function _addDragEvents(container) {{
       e.stopPropagation(); e.preventDefault();
       card.classList.remove("drag-over");
       if (_dragSrcEl === card) return;
-      // No permitir soltar sobre cards Flow — permanecen fijas
+      // No permitir soltar sobre cards Flow ni Foto — permanecen fijas
       if (card.dataset.type === "flow") return;
       // Reordenar en el DOM
       const allCards = [...container.querySelectorAll(".card[draggable]")];
@@ -2502,7 +2858,7 @@ function renderUnified(segments, footage, ytClipsAll) {{
   const ytRejected = new Set(ytClipsAll.filter(c => c.estado === 'rechazado').map(c => c.name));
 
   // Filtrar segmentos válidos
-  const visible = segments.filter(s => s.type === "flow" || !ytRejected.has(s.clip));
+  const visible = segments.filter(s => s.type === "flow" || s.type === "plano_animado" || !ytRejected.has(s.clip));
   _pageShown = Math.min(_pageSize, visible.length);
 
   let html = "";
@@ -2510,7 +2866,7 @@ function renderUnified(segments, footage, ytClipsAll) {{
     const seg = visible[i];
     const num = i + 1;
     const segIdx = _timelineSegments.indexOf(seg);
-    html += seg.type === "flow" ? buildFlowCard(seg, footage, num) : buildYTCard(seg, segIdx, num);
+    html += seg.type === "flow" ? buildFlowCard(seg, footage, num) : (seg.type === "plano_animado" ? buildAnimadoCard(seg, num) : buildYTCard(seg, segIdx, num));
   }}
 
   if (visible.length > _pageShown) {{
@@ -2531,12 +2887,12 @@ function mostrarMas() {{
   const container = document.getElementById("unified-timeline");
   const loading   = document.getElementById("unified-loading");
   const ytRejected = new Set(_ytAllClips.filter(c => c.estado === 'rechazado').map(c => c.name));
-  const visible = _timelineSegments.filter(s => s.type === "flow" || !ytRejected.has(s.clip));
+  const visible = _timelineSegments.filter(s => s.type === "flow" || s.type === "plano_animado" || !ytRejected.has(s.clip));
   let html = "";
   for (let i = _pageShown - 40; i < Math.min(_pageShown, visible.length); i++) {{
     const seg = visible[i]; const num = i + 1;
     const segIdx = _timelineSegments.indexOf(seg);
-    html += seg.type === "flow" ? buildFlowCard(seg, _footageData, num) : buildYTCard(seg, segIdx, num);
+    html += seg.type === "flow" ? buildFlowCard(seg, _footageData, num) : (seg.type === "plano_animado" ? buildAnimadoCard(seg, num) : buildYTCard(seg, segIdx, num));
   }}
   // Quitar botón viejo y agregar nuevas cards
   const oldBtn = container.querySelector("button.load-more-btn");
@@ -2641,8 +2997,17 @@ async function rechazarYTClipUnified(clip, segIdx, num) {{
     .map(e => e.id.replace('ytrow-',''));
   const enGridSet = new Set(visiblesActuales);
 
-  // Pool: todos los clips no rechazados (disponibles para reemplazo)
-  const poolClips   = (_ytAllClips || []).filter(c => c.estado !== 'rechazado' && c.name !== clip);
+  // Pool: foto_c_ → solo foto_c_; foto_g_ → solo foto_g_; collage_ → solo collage_; YT normal → solo YT normal
+  const isFotoC = clip.startsWith('foto_c_');
+  const isFotoG = clip.startsWith('foto_g_');
+  const isCollage = clip.startsWith('collage_');
+  const poolClips   = (_ytAllClips || []).filter(c =>
+    c.estado !== 'rechazado' && c.name !== clip &&
+    (isFotoC ? c.name.startsWith('foto_c_') :
+     isFotoG ? c.name.startsWith('foto_g_') :
+     isCollage ? c.name.startsWith('collage_') :
+     !c.name.startsWith('foto_') && !c.name.startsWith('collage_'))
+  );
   // "frescos" = disponibles que NO han sido ya puestos como reemplazo en esta sesión
   // Como el grid renderiza todos, usamos simplemente: total disponibles = poolClips
   const frescoTodos = poolClips;  // cualquier no-rechazado es candidato
@@ -2655,18 +3020,32 @@ async function rechazarYTClipUnified(clip, segIdx, num) {{
   let recycledFast  = false;
   let reemplazoUrl  = null;
 
-  if (frescoTodos.length) {{
+  if (isCollage) {{
+    // Collage rechazado: el servidor arma otro con el MISMO diseño y un clip de YT sin usar (no depende de cuántos sobren)
+    toast(`#${{num}} armando collage nuevo…`, '#92400e');
+    try {{
+      const rc = await fetch(`/api/riq/nuevo_collage/${{PERSONAJE}}`, {{
+        method: 'POST', headers: {{'Content-Type': 'application/json'}},
+        body: JSON.stringify({{clip, visible_clips: visiblesActuales}})
+      }});
+      const dc = await rc.json();
+      if (dc.ok) {{
+        reemplazoFast = dc.name;
+        (_ytAllClips = _ytAllClips || []).push({{ name: dc.name, estado: 'pendiente' }});
+      }}
+    }} catch (e) {{}}
+  }}
+
+  if (!isCollage && frescoTodos.length) {{
     // 1) Clip fresco no visible en el grid
     reemplazoFast = frescoTodos[Math.floor(Math.random() * frescoTodos.length)].name;
     recycledFast  = false;
   }}
 
-  // 2) Último recurso: reciclar clip YT ya visible en el grid
-  if (!reemplazoFast && poolClips.length) {{
+  // 2) Último recurso: reciclar del mismo tipo
+  if (!isCollage && !reemplazoFast && poolClips.length) {{
     const reciclables = poolClips.filter(c => c.name !== clip && c.estado !== 'rechazado');
-    const recClips = reciclables.filter(c => c.name.startsWith('clip_'));
-    const recImgs  = reciclables.filter(c => !c.name.startsWith('clip_'));
-    const recPool  = recClips.length ? recClips : recImgs;
+    const recPool = reciclables;
     if (recPool.length) {{
       reemplazoFast = recPool[Math.floor(Math.random() * recPool.length)].name;
       recycledFast  = true;
@@ -3060,16 +3439,6 @@ async function aprobarTodos() {{
       btn.style.fontWeight = "bold";
       btn.style.cursor = "default";
       btn.onclick = null;
-      // Mostrar botón cola nocturna justo al aprobar
-      const existingNQ = document.getElementById('btn-night-queue');
-      if (!existingNQ) {{
-        const nqBtn = document.createElement('button');
-        nqBtn.id = 'btn-night-queue';
-        nqBtn.textContent = '🌙 Cola nocturna';
-        nqBtn.style.cssText = 'background:#1a1040;color:#b39ddb;border:1px solid #7c4dff;padding:8px 18px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;margin-left:8px';
-        nqBtn.onclick = function() {{ toggleNightQueue(); }};
-        btn.parentNode.insertBefore(nqBtn, btn.nextSibling);
-      }}
     }}
     document.querySelectorAll('#unified-timeline .card[id^="card-"]').forEach(card => {{
       card.className = "card aprobado";
@@ -3413,6 +3782,83 @@ function trimReset() {{
   trimUpdateUI();
 }}
 
+let _reemplazarClipName = null;
+let _reemplazarPersonaje = null;
+let _reemplazarType = "footage";
+
+function _abrirReemplazar() {{
+  _reemplazarClipName  = _trimClipName;
+  _reemplazarPersonaje = _trimPersonaje;
+  _reemplazarType      = _trimClipType;
+  var inp = document.createElement('input');
+  inp.type = 'file';
+  inp.accept = 'image/*,video/mp4';
+  inp.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.01;';
+  document.body.appendChild(inp);
+  var done = false;
+  // addEventListener como primera opción
+  inp.addEventListener('change', function() {{
+    if (done) return; done = true;
+    reemplazarClip(inp);
+    setTimeout(function(){{ if (inp.parentNode) inp.parentNode.removeChild(inp); }}, 5000);
+  }});
+  // Polling como respaldo — detecta selección aunque change no dispare
+  var polls = 0;
+  var poll = setInterval(function() {{
+    polls++;
+    if (done || polls > 600) {{ clearInterval(poll); if (inp.parentNode) inp.parentNode.removeChild(inp); return; }}
+    if (inp.files && inp.files.length > 0) {{
+      clearInterval(poll);
+      if (done) return; done = true;
+      reemplazarClip(inp);
+      setTimeout(function(){{ if (inp.parentNode) inp.parentNode.removeChild(inp); }}, 5000);
+    }}
+  }}, 100);
+  inp.click();
+}}
+
+async function reemplazarClip(input) {{
+  const file = input.files[0];
+  // Usar valores guardados en el label onclick (más confiables que _trim* que pueden limpiarse)
+  const clipName  = _reemplazarClipName  || _trimClipName;
+  const personaje = _reemplazarPersonaje || _trimPersonaje;
+  const clipType  = _reemplazarType      || _trimClipType;
+  if (!file || !clipName) {{ alert("Error: no hay clip seleccionado"); return; }}
+  input.value = "";
+  const fd = new FormData();
+  fd.append("file", file);
+  fd.append("clip_name", clipName);
+  fd.append("clip_type", clipType);
+  fd.append("personaje", personaje);
+  try {{
+    const r = await fetch("/api/reemplazar_clip", {{method:"POST", body:fd}});
+    const j = await r.json();
+    if (j.ok) {{
+      const t = Date.now();
+      const ytCard  = document.getElementById("ytrow-"  + clipName);
+      const fwCard  = document.getElementById("card-"   + clipName);
+      const cardEl  = ytCard || fwCard;
+      if (cardEl) {{
+        const vid = cardEl.querySelector("video");
+        if (vid) {{
+          const base = ytCard
+            ? `/yt_clip/${{personaje}}/${{clipName}}`
+            : `/footage/${{personaje}}/${{clipName}}`;
+          vid.removeAttribute("data-src");
+          vid.src = base + "?t=" + t;
+          vid.load();
+        }}
+      }}
+      cerrarPreview();
+      toast("✓ Reemplazado", "#166634");
+    }} else {{
+      toast("Error: " + (j.error || "desconocido"), "#991b1b");
+    }}
+  }} catch(err) {{
+    toast("Error de red: " + err, "#991b1b");
+  }}
+}}
+
 async function trimSave() {{
   if (!_trimClipName) {{ alert("No hay clip seleccionado"); return; }}
   const dur = _trimEnd - _trimStart;
@@ -3428,6 +3874,21 @@ async function trimSave() {{
     const d = await r.json();
     if (d.ok) {{
       btn.textContent = "✓ Guardado";
+      // Refrescar el video en el modal con el clip recortado
+      const vid = document.getElementById("preview-video");
+      const ts = Date.now();
+      const newSrc = _trimClipType === "footage"
+        ? `/footage/${{_trimPersonaje}}/${{_trimClipName}}?t=${{ts}}`
+        : `/yt_clip/${{_trimPersonaje}}/${{_trimClipName}}?t=${{ts}}`;
+      vid.src = newSrc;
+      vid.load();
+      // Refrescar thumbnail en el card del grid
+      const cardId = _trimClipType === "footage" ? `card-${{_trimClipName}}` : `ytrow-${{_trimClipName}}`;
+      const card = document.getElementById(cardId);
+      if (card) {{
+        const thumb = card.querySelector("video");
+        if (thumb) {{ thumb.src = newSrc; thumb.load(); }}
+      }}
       setTimeout(() => {{ btn.textContent = "✂ Recortar y guardar"; btn.disabled = false; }}, 2000);
     }} else {{
       alert("Error: " + d.error);
@@ -3801,7 +4262,7 @@ def riq_clip_count(personaje):
         total = len([f for f in all_mp4 if f.name not in deleted])
     else:
         total = 0
-    mp3s     = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name])
+    mp3s     = sorted([f for f in carpeta.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")])
     audio_dur = 0.0
     if mp3s:
         try:
@@ -4032,15 +4493,16 @@ def riq_save_order(personaje):
     order = (request.json or {}).get("order", [])
     if not order: return jsonify({"ok": False})
     meta_path = BASE_DIR / personaje / "metadata.json"
-    meta = {}
-    if meta_path.exists():
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
-    # No sobreescribir si ya existe un orden guardado (shuffle previo o drag-drop explícito)
     force = (request.json or {}).get("force", False)
-    if not meta.get("clips_order") or force:
-        meta["clips_order"] = order
-        _save_meta(meta_path, meta)
-        return jsonify({"ok": True, "saved": True})
+    with _delete_yt_lock:       # el borrado de un clip también lee y escribe metadata.json: sin el candado se pisaban y el orden nuevo se perdía
+        meta = {}
+        if meta_path.exists():
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        # No sobreescribir si ya existe un orden guardado (shuffle previo o drag-drop explícito)
+        if not meta.get("clips_order") or force:
+            meta["clips_order"] = order
+            _save_meta(meta_path, meta)
+            return jsonify({"ok": True, "saved": True})
     return jsonify({"ok": True, "saved": False, "reason": "order already exists"})
 
 
@@ -4061,6 +4523,70 @@ def riq_copy_to_icloud(personaje):
 
 
 _render_done_state: dict = {}
+
+@app.route("/api/reemplazar_clip", methods=["POST"])
+def api_reemplazar_clip():
+    import tempfile, subprocess as sp
+    file      = request.files.get("file")
+    clip_name = request.form.get("clip_name", "")
+    clip_type = request.form.get("clip_type", "footage")
+    personaje = request.form.get("personaje", "")
+
+    if not file or not clip_name or not personaje:
+        return jsonify({"ok": False, "error": "faltan parámetros"})
+    # Determinar carpeta destino: flow_* → 03-imagenes; resto → clips (YT)
+    is_flow = clip_name.startswith("flow_")
+    if is_flow:
+        img_dir = BASE_DIR / personaje / "03-imagenes"
+    else:
+        clips_dir = BASE_DIR / personaje / "clips"
+        yt_dir = clips_dir / "yt"
+        img_dir = yt_dir if yt_dir.exists() else clips_dir
+    img_dir.mkdir(parents=True, exist_ok=True)
+    out_name = clip_name
+    out_path = img_dir / out_name
+    # Obtener duración del segmento desde el timeline
+    tl_path = BASE_DIR / personaje / "05-montaje" / "timeline.json"
+    dur = 5.0
+    if tl_path.exists() and clip_name.startswith("flow_"):
+        try:
+            tl = json.load(open(tl_path))
+            seg_id = int(clip_name.replace("flow_","").replace("_zp.mp4","").replace(".mp4",""))
+            for s in tl.get("visual_timeline", []):
+                if s.get("segment_id") == seg_id:
+                    dur = float(s["end_seconds"] - s["start_seconds"])
+                    break
+        except Exception:
+            pass
+    # Guardar archivo subido en tmp
+    ext = pathlib.Path(file.filename).suffix.lower()
+    with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+        file.save(tmp.name)
+        tmp_path = tmp.name
+    try:
+        if ext in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+            # Imagen → zoompan
+            import sys
+            sys.path.insert(0, str(BASE_DIR))
+            from zoompan_clip import make_zoompan
+            make_zoompan(pathlib.Path(tmp_path), out_path, dur)
+        else:
+            # Video → copiar directamente
+            import shutil
+            shutil.copy2(tmp_path, out_path)
+        # Borrar poster cacheado para que se regenere con el nuevo clip
+        for poster_dir in [img_dir / ".posters", BASE_DIR / personaje / "03-imagenes" / ".posters",
+                           BASE_DIR / personaje / "clips" / ".posters"]:
+            pc = poster_dir / (pathlib.Path(out_name).stem + ".jpg")
+            if pc.exists():
+                pc.unlink()
+        return jsonify({"ok": True, "clip_name": out_name, "clip_type": clip_type})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)})
+    finally:
+        try: pathlib.Path(tmp_path).unlink()
+        except: pass
+
 
 @app.route("/api/render_done", methods=["POST"])
 def api_render_done():
@@ -4630,6 +5156,112 @@ document.getElementById("regen-modal").addEventListener("click", function(e){
 @app.route("/")
 def index():
     return Response(HTML, mimetype="text/html")
+
+
+# ── historial central ─────────────────────────────────────────────────────────
+
+@app.route("/historial")
+@app.route("/historial/<canal>")
+def historial_view(canal="riqueza"):
+    import json as _json
+    from collections import Counter
+    hpath = BASE_DIR / "_historial.json"
+    data = _json.loads(hpath.read_text()) if hpath.exists() else {"videos": []}
+    videos = [v for v in data.get("videos", []) if v.get("canal") == canal]
+
+    HOOK_NOMBRES = {"A":"Diálogo","B":"Dato brutal","C":"Pregunta directa","D":"Contraste temporal","E":"Anécdota"}
+    VAR_NOMBRES  = {"A":"Refugio primero","B":"Biografía primero","C":"Éxito primero","D":"Drama primero","E":"Emotiva"}
+
+    hooks_count    = Counter(v.get("hook_tipo") for v in videos if v.get("hook_tipo"))
+    var_count      = Counter(v.get("variante_orden") for v in videos if v.get("variante_orden"))
+    arcos_count    = Counter(str(v.get("arco","?")) for v in videos)
+
+    ultimo_hook    = videos[-1].get("hook_tipo","-") if videos else "-"
+    ultima_var     = videos[-1].get("variante_orden","-") if videos else "-"
+
+    def sig(usados, opciones):
+        recientes = [v for v in usados[-5:]]
+        for o in opciones:
+            if o not in recientes:
+                return o
+        return opciones[0]
+
+    siguiente_hook = sig([v.get("hook_tipo") for v in videos if v.get("hook_tipo")], list("ABCDE"))
+    siguiente_var  = sig([v.get("variante_orden") for v in videos if v.get("variante_orden")], list("ABCDE"))
+
+    canales_disponibles = ["riqueza", "futbol"]
+
+    rows = "".join(
+        f"<tr><td>{v.get('fecha','-')}</td><td>{v.get('personaje','-')}</td>"
+        f"<td>Arco {v.get('arco','-')}</td>"
+        f"<td><b>{v.get('hook_tipo','-')}</b> — {HOOK_NOMBRES.get(v.get('hook_tipo',''),'')}</td>"
+        f"<td><b>{v.get('variante_orden','-')}</b> — {VAR_NOMBRES.get(v.get('variante_orden',''),'')}</td></tr>"
+        for v in reversed(videos[-30:])
+    )
+
+    def bar(counter, nombres):
+        mx = max(counter.values(), default=1)
+        return "".join(
+            f"<div style='display:flex;align-items:center;gap:8px;margin:4px 0'>"
+            f"<span style='width:14px;font-weight:600'>{k}</span>"
+            f"<div style='height:14px;background:#7c3aed;border-radius:3px;width:{int(n/mx*180)}px'></div>"
+            f"<span style='font-size:12px;color:#555'>{nombres.get(k,k)} ({n})</span></div>"
+            for k,n in sorted(counter.items())
+        )
+
+    tabs = "".join(
+        f"<a href='/historial/{c}' style='padding:6px 14px;border-radius:6px;text-decoration:none;"
+        f"background:{'#7c3aed' if c==canal else '#f3f0ff'};color:{'#fff' if c==canal else '#7c3aed'};"
+        f"font-size:13px;font-weight:500'>{c}</a> "
+        for c in canales_disponibles
+    )
+
+    HTML = f"""<!DOCTYPE html><html lang="es"><head><meta charset="utf-8">
+<title>Historial — {canal}</title>
+<style>
+body{{font-family:system-ui,sans-serif;margin:0;background:#f8f7ff;color:#1a1a1a}}
+.top{{background:#7c3aed;color:#fff;padding:16px 28px;display:flex;align-items:center;gap:16px}}
+.top h1{{margin:0;font-size:18px;font-weight:600}}
+.wrap{{max-width:1100px;margin:24px auto;padding:0 20px}}
+.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:24px}}
+.card{{background:#fff;border-radius:10px;border:1px solid #e5e0ff;padding:14px 18px}}
+.card-label{{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.05em}}
+.card-val{{font-size:28px;font-weight:700;color:#7c3aed;margin:4px 0}}
+.card-sub{{font-size:12px;color:#555}}
+.next{{background:#ede9fe;border-radius:10px;padding:14px 18px;margin-bottom:20px;display:flex;gap:24px}}
+.next-item{{font-size:13px}}.next-item b{{color:#7c3aed}}
+.bars{{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}}
+.bar-box{{background:#fff;border-radius:10px;border:1px solid #e5e0ff;padding:14px 18px}}
+.bar-box h3{{margin:0 0 10px;font-size:13px;color:#555;font-weight:600}}
+table{{width:100%;border-collapse:collapse;background:#fff;border-radius:10px;overflow:hidden;border:1px solid #e5e0ff}}
+th{{background:#ede9fe;text-align:left;padding:10px 14px;font-size:12px;color:#555;font-weight:600}}
+td{{padding:9px 14px;font-size:13px;border-bottom:1px solid #f3f0ff}}
+tr:last-child td{{border-bottom:none}}
+</style></head><body>
+<div class="top">
+  <h1>📊 Historial de producción</h1>
+  <div style="margin-left:auto;display:flex;gap:8px">{tabs}</div>
+</div>
+<div class="wrap">
+  <div class="cards">
+    <div class="card"><div class="card-label">Videos producidos</div><div class="card-val">{len(videos)}</div></div>
+    <div class="card"><div class="card-label">Último hook</div><div class="card-val">{ultimo_hook}</div><div class="card-sub">{HOOK_NOMBRES.get(ultimo_hook,'—')}</div></div>
+    <div class="card"><div class="card-label">Última variante</div><div class="card-val">{ultima_var}</div><div class="card-sub">{VAR_NOMBRES.get(ultima_var,'—')}</div></div>
+  </div>
+  <div class="next">
+    <div class="next-item">🎯 Siguiente hook recomendado: <b>{siguiente_hook} — {HOOK_NOMBRES.get(siguiente_hook,'')}</b></div>
+    <div class="next-item">📐 Siguiente variante recomendada: <b>{siguiente_var} — {VAR_NOMBRES.get(siguiente_var,'')}</b></div>
+  </div>
+  <div class="bars">
+    <div class="bar-box"><h3>Hooks usados</h3>{bar(hooks_count, HOOK_NOMBRES) or '<p style="color:#aaa;font-size:13px">Sin datos aún</p>'}</div>
+    <div class="bar-box"><h3>Variantes de orden</h3>{bar(var_count, VAR_NOMBRES) or '<p style="color:#aaa;font-size:13px">Sin datos aún</p>'}</div>
+  </div>
+  <table>
+    <tr><th>Fecha</th><th>Personaje</th><th>Arco</th><th>Hook</th><th>Variante</th></tr>
+    {rows if rows else '<tr><td colspan="5" style="text-align:center;color:#aaa;padding:24px">Sin videos registrados aún</td></tr>'}
+  </table>
+</div></body></html>"""
+    return HTML
 
 
 # ── run ───────────────────────────────────────────────────────────────────────

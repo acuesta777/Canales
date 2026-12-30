@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo escritorio de los 90.
+
+Look:
+- Fondo teal #008080 con tramado de 2 px (pattern SVG) que se aclara en el centro.
+- Ventanas grises #c0c0c0 con biselado 3D hecho con box-shadow inset doble (blanco/gris claro arriba-izquierda, negro/gris oscuro abajo-derecha); barra de título con degradé #000080 → #1084d0 y botones _ □ X biselados. La ventana inactiva pasa a gris.
+- Íconos pixelados propios: mapas de caracteres dibujados como <rect> en SVG con shapeRendering crispEdges (PC, papelera, carpeta, tele con play, error, pregunta, ok) y cursor flecha también pixelado.
+- Barra de progreso hundida con bloques azules, archivo que se copia, "tiempo restante" que se clava en ∞, barra de tareas con Inicio, tarea con tramado y reloj.
+- Textura CRT: scanlines con repeating-linear-gradient, viñeta y grano.
+
+Tipografía: Silkscreen para la interfaz y Press Start 2P para el título dentro del instalador.
+
+Movimiento:
+- La ventana se abre con rectángulos punteados fantasma y un spring; el título entra en dos líneas con spring.
+- El cursor recorre keyframes con Easing.inOut, aprieta botones (estado hundido + onda de clic): Siguiente → diálogo "¿Seguro?" → Sí.
+- Entre los frames 52 y 80, errores que se multiplican en cascada diagonal con temblor de cámara; después se cierran de a uno.
+- Remate (frames 98-125): "Instalación completa", clic en "Abrir" y la ventana se maximiza con Easing.poly(4) hasta llenar la pantalla, con confeti de píxeles cuantizado a grilla y un contador que sube.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

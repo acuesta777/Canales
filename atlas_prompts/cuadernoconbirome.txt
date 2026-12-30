@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "cuaderno con birome".
+
+Look:
+- Hoja de cuaderno sobre un escritorio oscuro, levemente girada y con sombra: renglones celestes y doble margen rojo que se dibujan al inicio, perforaciones que dejan ver el fondo y textura de papel con ruido.
+- Todo en tinta de birome azul con un filtro: feDisplacementMap suave para el pulso de la mano y una turbulencia estirada como máscara para que la tinta tenga vetas y presión variable.
+- Texto manuscrito que se escribe de izquierda a derecha con un clipPath que crece; trazos (subrayado ondulado, tachones, nube, flecha, flores, espiral, lamparita, corazón) que avanzan con strokeDashoffset y pathLength=1.
+- Resaltador amarillo translúcido con mix-blend-mode multiply y bordes irregulares.
+- Una birome dibujada en SVG (cuerpo transparente, carga azul, capuchón) cuya punta sigue lo que se está escribiendo.
+
+Tipografía: Kalam 700 para el título, Kalam 400 para la lista e Indie Flower para una nota en rojo.
+
+Movimiento:
+- La hoja entra con spring; el título se escribe y se subraya.
+- La lista aparece renglón a renglón; dos ideas se tachan (línea y zigzag) y otra recibe un signo de pregunta.
+- Cámara con deriva sutil y empuje final hacia la idea ganadora.
+- Remate (frames 76-125): el resaltador pasa por la idea 4, la birome la encierra en una nube, aparece "¡ESTA!" con spring y doble subrayado, una flecha la señala y saltan estrellitas con spring y giro.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

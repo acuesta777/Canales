@@ -155,7 +155,7 @@ def main():
         sys.exit(1)
 
     slug = video_dir.name
-    canal = video_dir.parent.name
+    canal = __import__('nombres').nicho(video_dir)
 
     # --- Nombre del protagonista ---
     if args.nombre:
@@ -320,7 +320,7 @@ def main():
             "start_time": int(round(t_start)),
             "duration": dur_clip,
             "source": "flow",
-            "path": f"{canal}/{slug}/03-imagenes/{clip_name}",
+            "path": f"{video_dir.resolve().parent.name}/{slug}/03-imagenes/{clip_name}",
             "estado": "aprobado"
         }
 

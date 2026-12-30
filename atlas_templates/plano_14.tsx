@@ -1,5 +1,5 @@
 import React from "react";
-import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from "remotion";
+import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing, Img, staticFile} from "remotion";
 import {loadFont as loadSpace} from "@remotion/google-fonts/SpaceMono";
 import {loadFont as loadPlex} from "@remotion/google-fonts/IBMPlexMono";
 
@@ -12,6 +12,7 @@ export type Plano14Props = {
   bajada: string;               // lo que se oye sobre la propiedad
   propietario: string;
   forma: "casa" | "edificio";
+  foto?: string;                // foto del propietario
 };
 
 const BLANCO = "#eaf4ff";
@@ -74,6 +75,7 @@ export const Plano14: React.FC<Plano14Props> = (P) => {
         <rect width={1920} height={1080} fill="url(#gruesa)" />
         <rect x={40} y={40} width={1840} height={1000} fill="none" stroke={BLANCO} strokeWidth={3} opacity={0.6} />
 
+        <g transform={P.foto ? "translate(0 150) scale(0.8)" : undefined}>
         {/* 1. guías y eje en trazo y punto */}
         <Trazo d={`M${izq} 260 V930`} a={0.02} b={0.14} w={1.5} op={0.35} />
         <Trazo d={`M${der} 260 V930`} a={0.03} b={0.15} w={1.5} op={0.35} />
@@ -143,6 +145,8 @@ export const Plano14: React.FC<Plano14Props> = (P) => {
           <rect x={100} y={915} width={28} height={8} fill="#ffd23f" /><text x={140} y={927}>COMPRESIÓN</text>
         </g>
 
+        </g>
+
         {/* título */}
         <g transform={`translate(${(1 - entra) * -900} 0)`}>
           <text x={100} y={165} fontFamily={space} fontWeight={700} fontSize={tamTitulo} fill={BLANCO}>{P.titulo.toUpperCase()}</text>
@@ -162,6 +166,11 @@ export const Plano14: React.FC<Plano14Props> = (P) => {
           <text x={16} y={118} fontSize={20}>LÁMINA 01 · ALZADO</text>
         </g>
       </svg>
+      {P.foto ? (
+        <div style={{position: "absolute", left: 1430, top: 425, padding: 14, background: "#fff", boxShadow: "0 18px 40px rgba(0,0,0,0.4)", transform: `rotate(2deg) scale(${spring({frame: frame - 8, fps, config: {damping: 14}})})`}}>
+          <Img src={staticFile(P.foto)} style={{display: "block", width: 400, height: 420, objectFit: "cover", objectPosition: "50% 20%"}} />
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };

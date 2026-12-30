@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo cine negro de los años 40.
+
+Look:
+- Todo en blanco y negro de alto contraste (filter grayscale + contrast sobre la escena). Pared de yeso oscura con textura (feTurbulence fino).
+- Ventana con ciudad nocturna en siluetas, ventanitas encendidas, cartel que parpadea, lluvia diagonal y gotas que resbalan por el vidrio.
+- Luz de la ventana proyectada en la pared como franjas de persiana: rects en una máscara con skewX y feGaussianBlur, en mix-blend screen, que barren la pared como si pasara un auto.
+- Detective en silueta (sombrero, gabardina de cuello alto) con luz de borde y brasa que brilla; humo hecho con círculos que suben pasados por feDisplacementMap con feTurbulence animado.
+- Película vieja: parpadeo de proyector (brightness aleatorio), vaivén de la ventanilla, rayas verticales, motas de polvo, grano fuerte y viñeta muy cerrada.
+
+Tipografía: Playfair Display itálica 700 para el título y DM Serif Display para el remate, dentro de un intertítulo de cine mudo con marco art déco (doble filete, esquinas escalonadas, abanico arriba, rombos a los lados).
+
+Movimiento:
+- El intertítulo entra al centro con spring y luego sube a cabecera achicándose.
+- El detective entra desde el costado con spring; push-in lento de cámara.
+- Remate (frames 76-110): apagón, un foco cenital se enciende con titileo sobre la pista (máscara con hueco radial + cono de luz con polvo flotando) y golpea un cartel “CASO CERRADO” con sacudida.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

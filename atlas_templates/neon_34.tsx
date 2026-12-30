@@ -31,7 +31,7 @@ export const Neon34: React.FC<Neon34Props> = (P) => {
       <div style={{position: "absolute", left: 90, top: 150, width: 920, textAlign: "center", fontFamily: pacifico, fontSize: 118, lineHeight: 1.35}}>
         {(() => { let n = 0; return lineas.map((l, i) => <div key={i}>{l.split("").map((c, j) => <span key={j} style={tubo("#ff2d8d", prende(8 + n++ * 1.4))}>{c}</span>)}</div>); })()}
       </div>
-      <div style={{position: "absolute", left: 90, top: 660, width: 920, textAlign: "center", fontFamily: monoton, fontSize: P.nombre.length > 14 ? 66 : 86, textTransform: "uppercase", whiteSpace: "nowrap", letterSpacing: 6}}>
+      <div style={{position: "absolute", left: 90, top: 660, width: 920, textAlign: "center", fontFamily: monoton, fontSize: Math.min(86, Math.floor(920 / (P.nombre.length * 0.95))), textTransform: "uppercase", whiteSpace: "nowrap", letterSpacing: 6}}>
         {P.nombre.split("").map((c, j) => <span key={j} style={{...tubo("#22e0ff", j === 2 && frame % 37 > 24 ? 0 : prende(36 * k)), WebkitTextStroke: "1px #22e0ff", whiteSpace: "pre"}}>{c}</span>)}
       </div>
     </>

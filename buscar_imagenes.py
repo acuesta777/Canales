@@ -14,6 +14,9 @@ API key: ~/.brave_key
 Límite plan free: 2,000 búsquedas/mes — usar queries con criterio.
 """
 
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from agencias import url_de_agencia, archivo_de_agencia
 import sys, json, time, re, urllib.request, urllib.parse
 from pathlib import Path
 
@@ -59,7 +62,7 @@ def score_result(r):
     w = props.get("width", 0) or 0
     h = props.get("height", 0) or 0
 
-    if any(d in source for d in BLOCKED_DOMAINS):
+    if url_de_agencia(source, props.get("url")) or any(d in source for d in BLOCKED_DOMAINS):
         return -1
     if any(nw in title for nw in NEGATIVE_WORDS):
         return -1
@@ -80,6 +83,8 @@ def download(url, dest):
         data = r.read()
     if len(data) < 15_000:   # probablemente placeholder/error
         raise RuntimeError("archivo muy pequeño")
+    if url_de_agencia(url) or archivo_de_agencia(data):
+        raise RuntimeError("foto de agencia (Getty/AP/Shutterstock): descartada")
     dest.write_bytes(data)
     return len(data)
 

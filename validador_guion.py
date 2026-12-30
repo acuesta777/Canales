@@ -1,3 +1,4 @@
+import re
 #!/usr/bin/env python3
 """
 Validador de guion — verifica que el guion cumple con el manual riqueza.md
@@ -83,7 +84,7 @@ BLOQUES_NARRATIVOS = {
     "Cierre emotivo / CTA":       ["comenta", "cuéntanos", "comentarios", "suscríbete", "comparte", "like", "¿qué piensas"],
 }
 
-def validar(carpeta_path):
+def validar(carpeta_path, objetivo=None):   # objetivo = caracteres esperados (la página lo saca de los minutos)
     carpeta = pathlib.Path(carpeta_path)
     nombre  = carpeta.name
     txt     = carpeta / f"{nombre}.txt"
@@ -104,7 +105,13 @@ def validar(carpeta_path):
 
     # ── 1. LONGITUD ──────────────────────────────────────────────────────────
     print("1. LONGITUD:")
-    if 24500 <= chars <= 25500:
+    if objetivo:
+        if objetivo * 0.88 <= chars <= objetivo * 1.12:
+            ok(f"{chars:,} caracteres — acorde a la duración elegida")
+        else:
+            error(f"{chars:,} caracteres — se esperaban unos {objetivo:,}")
+            errores += 1
+    elif 24500 <= chars <= 25500:
         ok(f"{chars:,} caracteres — dentro del rango (24,500–25,500)")
     elif chars < 24500:
         error(f"{chars:,} caracteres — CORTO, faltan {24500-chars:,} chars")
@@ -206,6 +213,8 @@ def validar(carpeta_path):
     atribuciones = ["se estima", "según reportes", "según fuentes", "aproximadamente",
                     "se calcula", "se dice que", "según publicaciones", "según medios"]
     n_attr = sum(texto_lower.count(a) for a in atribuciones)
+    # también valen las atribuciones con nombre («según El Contraste», «según la Wikipedia»)
+    n_attr += len(re.findall(r"\bsegún (?!quién|fuentes|publicaciones|medios|reportes)(?:el |la |los |las |esa |esas |su )?\w+", texto_lower))
     if n_attr >= 5:
         ok(f"{n_attr} frases de atribución encontradas")
     elif n_attr >= 2:

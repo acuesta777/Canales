@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "pared de post-its".
+
+Look:
+- Corcho hecho con filtros SVG: un radialGradient marrón cálido + 3 capas de feTurbulence (gránulos gruesos con feComponentTransfer discrete, poros oscuros y motas claras con feColorMatrix que umbraliza el alfa). Marco de madera con vetas (feTurbulence estirada en un eje).
+- Notas adhesivas en SVG: degradé vertical (banda adhesiva más oscura arriba, más clara abajo), fibra de papel sutil y la esquina inferior derecha curvada (dorso con su propio degradé + sombra difusa que proyecta sobre la nota).
+- Sombra en dos capas con CSS drop-shadow que crece cuando la nota está en el aire y se achica al pegarse.
+- Chinches con radialGradient, brillo y sombra; hilo rojo entre chinches con curva Q que se mece y sombra blureada.
+- Luz de ventana que barre en soft-light, polvo flotando, viñeta y grano.
+
+Tipografía: PermanentMarker para títulos y días, PatrickHand para tareas; título en una tira de papel kraft con cintas adhesivas.
+
+Movimiento:
+- El título cae con spring; las notas llegan desde la cámara (scale 1.5 → 1, rotación) con spring de poco damping para que reboten, y la chinche se clava después.
+- Checks y tachaduras que se dibujan con strokeDashoffset; el hilo rojo se tiende entre las notas.
+- Una nota se despega (la esquina se curva más) y cae con gravedad girando.
+- Remate (frames 90-125): la nota clave entra gigante, se pega al frente con chinche y temblor de cámara, el fondo se oscurece y un círculo de marcador rojo subraya la palabra clave. Push-in lento todo el tiempo.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

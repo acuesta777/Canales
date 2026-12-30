@@ -167,13 +167,14 @@ Antes de escribir el guion, desplegar SIEMPRE esta lista numerada y esperar que 
 ¿Qué arco narrativo usamos para <personaje>?
 
 1. Arco Riqueza — pobreza → ascenso → cima (11 bloques, 24,500–25,500 chars)
-2. Arco "La Mujer Que Controló la Versión" — 8 beats, imagen icónica → poder real (27,000–30,000 chars)
+2. Arco "Ficción + artistas" — 9 bloques (arcos/arco_2.md)
 3. Arco "Porque Vive Así" — por qué un famoso eligió esta vida (9 bloques, 24,500–25,500 chars)
 4. Arco "Detrás de Cámaras" — secretos del elenco de una producción icónica (series/, 20,000–22,000 chars)
 5. Arco Tragedia — crisis médica (ACV / hospitalización de emergencia) — testigo central, 9 bloques (24,500–25,500 chars)
 6. Arco Traición — drama doméstico conyugal, ficción genérica, 13 bloques (24,500–25,500 chars)
 7. Arco Legado — épica biográfica de ícono cultural: origen doloroso → ascenso heroico → caídas + traición económica → redención → crepúsculo digno (7 fases, 24,500–25,500 chars)
 8. Arco Última Hora — investigación serial episódica: allanamiento / arresto / dinero oculto / funeral / drama judicial — 9 bloques, hook in medias res, tono documental + telenovela (30,000–40,000 chars)
+9. Arco Dinastía — video multi-personaje sobre una familia, dúo o grupo donde CADA miembro lleva sus propios clips (hook unificador + N bloques individuales, 25,000–33,000 chars)
 
 Escribe el número y avanzo:
 ```
@@ -186,6 +187,7 @@ Escribe el número y avanzo:
 - **Arco 6** → leer memory `project_arco_traicion.md` y seguir su estructura — script `generar_timeline_traicion.py`, triggers domésticos (home_exterior, living_room, bedroom, kitchen, car_interior, etc.), ⛔ NUNCA triggers médicos, ⛔ NUNCA rostros
 - **Arco 7** → leer memory `project_arco_legado.md` y seguir su estructura — script `generar_timeline_legado.py`, carpeta `riqueza/<personaje>/`, ⛔ NO correr validar_arco.py, ⛔ NO usar título «Así es/fue la lujosa vida»
 - **Arco 8** → seguir la estructura de 9 bloques descrita en la sección **"Arco 8 — Última Hora"** más abajo — script `generar_timeline_ultimahora.py`, carpeta `riqueza/<personaje>/` o `noticias/<personaje>/`, ⛔ NO correr validar_arco.py, ⛔ NO usar título «Así es/fue la lujosa vida»
+- **Arco 9** → seguir la sección **"Arco 9 — Dinastía"** más abajo — PASO 1 especial (clips por miembro), guion en archivos separados, script `generar_timeline_dinastia.py`, carpeta `riqueza/<tema>/` (ej: `riqueza/hijos_vicente_fernandez/`), ⛔ NO correr validar_arco.py, ⛔ NO usar título «Así es/fue la lujosa vida»
 
 **Solo cuando el usuario responda con un número → leer el archivo del arco elegido y continuar.**
 No proponer arco por defecto ni continuar sin respuesta.
@@ -396,6 +398,10 @@ Los hechos del caso son los mismos. Lo que cambia es **el ángulo de entrada y e
 - El CTA del B3 puede variar el gancho ("esta investigación", "esta serie", "este expediente")
 - Puedes usar los mismos datos/cifras pero en contexto distinto — el número $3,000 millones puede aparecer en B2 de V1 y en B6 de V2
 
+**⛔ AUDIO FINGERPRINT — el ángulo diferente protege sin sacrificar viralidad:**
+YouTube detecta copia por dos vías: Content ID del video (cubierto con clips/imágenes distintos) Y fingerprint del audio TTS. Si el guion es 95% idéntico, el audio también lo es.
+La solución NO es cambiar palabras al azar — eso arruina el guion. La solución es el ángulo distinto por versión (tabla arriba): el mismo caso contado desde otra perspectiva produce frases naturalmente diferentes porque el contexto emocional cambia. V1 describe la puerta rompiéndose. V2 describe a la esposa viendo las noticias. V3 describe al informante que hizo la llamada. Mismos datos, misma carga viral, audio 100% distinto.
+
 #### Reglas de clips para Arco 8
 
 Ver **PASO 1 — URLs múltiples** al inicio del pipeline — aplica igual que en todos los arcos.
@@ -412,9 +418,32 @@ Lo que sí puede variar entre versiones para reforzar diferenciación:
 
 No es necesario modificar el script — el guion diferente produce automáticamente un timeline diferente.
 
+**ESTRUCTURA DEL HOOK — ARCO 8 (5 movimientos obligatorios dentro de B1+B2):**
+
+El B1 y B2 juntos forman el hook completo. Deben recorrer estos 5 movimientos en orden:
+
+**M1 — Umbral periodístico** (~600 chars): Entrar por la escena del evento antes de nombrar al protagonista. La puerta del juzgado, el aeropuerto a las 3am, la madrugada del allanamiento. `lugar/momento → tensión → nombre`.
+> "A las cuatro y veinte de la mañana del [fecha], en [ciudad], cuarenta agentes rodearon un edificio que nadie en el barrio miraba con sospecha. Usted no sabe lo que encontraron adentro."
+Clave: **nunca el nombre primero**. El espectador se planta frente a la escena sin saber de quién es.
+
+**M2 — Lista de impacto periodístico** (~500 chars): Ráfaga de hallazgos/cargos/cifras, cada uno con amplificador de credibilidad. Fórmula: `dato + fuente o contexto` ("según el expediente", "confirmado por tres testigos", "registrado en las cámaras").
+> "Ciento veinte millones en efectivo. Veintitrés propiedades registradas a nombre de prestanombres. Cuatro identidades falsas con pasaporte vigente. Y una libreta con nombres que nadie en ese país esperaba ver ahí."
+⛔ NUNCA inventar cifras en Arco 8 — usar datos reales o plausibles periodísticamente. La credibilidad es el activo.
+
+**M3 — Enaltecimiento + contraste** (~400 chars): Quién era este personaje públicamente vs lo que acaba de pasar. Logros reales en ráfaga, luego el "y sin embargo".
+> "[N] años al frente de [cargo/empresa]. Fotografiado con presidentes. Invitado a Davos. Y sin embargo, esta mañana, esposado."
+
+**M4 — Preguntas + semillas de cierre** (~500 chars): 2–3 preguntas concretas sin respuesta + mínimo 2 semillas con título que prometen datos específicos para el final.
+> "¿Cómo operó durante tanto tiempo sin que nadie lo detuviera? ¿Quién firmó las autorizaciones? Quédate hasta el final porque vamos a abrir [el documento que lleva tres años sellado] y [el nombre que aparece en la última página del expediente]."
+
+**M5 — CTA periodístico** (~150 chars): Una sola frase. Anclar en la promesa investigativa, no en el canal.
+> "Si te gusta que los casos se investiguen con este nivel de detalle, suscríbete."
+
+---
+
 **9 bloques obligatorios del Arco 8:**
-- **B1 GANCHO IN MEDIAS RES** (~3,500 chars): Arranca en el momento de mayor tensión dramática sin introducción. Opciones: puerta rompiéndose / cateo, féretro llegando al pueblo, detención en la calle, revelación explosiva. Primera frase impacta ANTES de que el espectador sepa nada. Nunca empezar con "Hoy te voy a contar".
-- **B2 ESCALADA DE STAKES** (~2,500 chars): "Lo que encontraron dentro cambia todo lo que creías saber." Promete una revelación al final sin revelar aún nada. Sube la apuesta. Puede incluir cifras concretas (3,000 millones, 5 años, 1,400 operaciones) para anclar credibilidad.
+- **B1 GANCHO IN MEDIAS RES** (~3,500 chars): Contiene M1+M2+M3. Arranca en el momento de mayor tensión dramática sin introducción. Primera frase impacta ANTES de que el espectador sepa nada. Nunca empezar con "Hoy te voy a contar".
+- **B2 ESCALADA DE STAKES** (~2,500 chars): Contiene M4+M5. "Lo que encontraron dentro cambia todo lo que creías saber." Promete una revelación al final sin revelar aún nada. Sube la apuesta con cifras concretas para anclar credibilidad.
 - **B3 CTA INTEGRADO** (~800 chars): Breve, anclado en la promesa investigativa: *"si te gusta que los casos se investiguen con este nivel de detalle, suscríbete"*. No suena a publicidad, suena a contrato con el espectador.
 - **B4 CONTEXTO / QUIÉN ES** (~4,000 chars): Presenta al protagonista o al caso desde cero. Datos concretos. Números. Fechas. Establece credibilidad. ¿Quién es esta persona? ¿Cómo llegó aquí? Narrado con detalle pero sin perder la tensión del B1.
 - **B5 LAS PIEZAS DEL ROMPECABEZAS / TAXONOMÍA** (~4,500 chars): El canal da su propia taxonomía o análisis (ej: "tres tipos de cómplices", "tres piezas del expediente", "así funciona una red de protección"). Funciona como gancho de autoridad: *"aprende a ver esto con otros ojos"*. Siempre anclar la taxonomía en personas o hechos reales del caso, nunca en concepto abstracto.
@@ -430,12 +459,258 @@ No es necesario modificar el script — el guion diferente produce automáticame
 - Taxonomías propias del canal (siempre numeradas: "tres tipos", "cuatro piezas")
 - Detalles sensoriales concretos en cada escena clave
 - Cada bloque termina dejando una pregunta abierta que el siguiente responde
+- ⛔ **INTRO ≤ 90 segundos de audio** — presentar el conflicto UNA sola vez y pasar directo a los registros/evidencia. No repetir el mismo gancho (silencio, arresto, rumor) más de una vez en los primeros 4 minutos. Dato real de retención: repetir hooks antes del min 4 baja la duración promedio de vistas de ~9 min a ~7 min.
+- ⛔ **Título = hallazgo más sólido, no el rumor** — si el eje central es un rumor que el video desmente, el título NO puede prometer "revelaciones de X". Usar el hecho judicial o el contraste más concreto. La fricción entre promesa del título y desarrollo genera abandono temprano.
 
 **Título formato Arco 8:**
 - Formato A (allanamiento/operativo): *"Lo que encontraron [dentro/enterrado/escondido] en la casa de [nombre]: [dato concreto más impactante]"*
 - Formato B (arresto/fuga): *"Así cayó [nombre] después de [X] años: [el detalle que nadie esperaba]"*
 - Formato C (funeral/muerte): *"El último [día/deseo/adiós] de [nombre]: [la promesa/revelación más impactante]"*
 - CAPS en ENTERRADO/ESCONDIDO/CAYÓ/VERDAD/SECRETO/NADIE
+
+---
+
+**Si el usuario eligió Arco 9 (Dinastía — Multi-personaje):**
+- ⛔ NO usar el título "Así es/fue la lujosa vida de X" — Arco 9 tiene su propio formato
+- ⛔ NO correr `validador_guion.py` ni `validar_arco.py` — saltarlos completamente
+- ⛔ NO usar `generar_timeline_riqueza.py` — usar SIEMPRE `generar_timeline_dinastia.py`
+- ⛔ NUNCA mezclar clips entre personajes — cada miembro tiene su subcarpeta de clips
+- Longitud: 25,000–33,000 chars — `wc -m` del total de todos los TXT
+- Seguir EXACTAMENTE la sección **"Arco 9 — Dinastía"** más abajo
+
+---
+
+## Arco 9 — Dinastía (Multi-personaje: familia / dúo / grupo)
+
+Este arco es para videos donde el protagonismo está repartido entre N personas de una misma familia, grupo o dúo. Cada miembro tiene su propio bloque narrativo **y sus propios clips de YouTube**. Los clips del bloque de Alejandro Fernández vienen solo de videos de Alejandro — nunca de Vicente Jr.
+
+### Cuándo usar este arco
+
+- Video sobre los hijos de un artista famoso (ej: "Los 4 hijos de Vicente Fernández")
+- Video sobre los integrantes de un grupo musical (ej: "Qué fue de Los Bukis")
+- Video sobre una familia artística (ej: "La dinastía Aguilar")
+- Video sobre un dúo (ej: "Las Jilguerillas: qué fue de cada una")
+- Cualquier video donde el título nombra N personas o "la familia de X"
+
+### Ángulo obligatorio — "¿Cómo viven HOY?"
+
+El gancho del Arco 9 siempre es el contraste entre el legado del patriarca/matriarca y la vida actual de cada miembro. El espectador no quiere una biografía — quiere saber **cómo viven hoy**.
+
+**Fórmula de título:**
+- `"Así viven hoy los [N] hijos de [Nombre]: lo que nadie esperaba"`
+- `"Mira cómo vive cada hijo de [Nombre] en [año]"`
+- `"Los [N] hijos de [Nombre]: [contraste en pocas palabras]"`
+- CAPS en NADIE/NUNCA/VERDAD/HOY/ASÍ
+
+El título NO menciona "lujosa vida" — el eje no es la riqueza sino el contraste entre el legado recibido y lo que cada uno hizo con él.
+
+### PASO 1 especial — Clips del video-madre (arranque inmediato)
+
+**Al detectar el Arco 9**, lanzar clips.py con la URL que trajo el usuario a `clips/referencia/` — igual que siempre, sin esperar nada:
+
+```bash
+bash run_timeout.sh 900 clips python3 clips.py "<url_referencia>" riqueza/<tema>/clips/referencia/ > logs/clips_referencia.log 2>&1 &
+```
+
+Estos clips del video-madre se usan en el **hook y cierre** (donde se habla de la familia/grupo como unidad).
+
+**Los clips de cada miembro se cargan desde el dashboard — no se piden URLs al inicio.**
+
+### Clips por miembro — flujo del dashboard
+
+El dashboard del Arco 9 muestra una sección por cada miembro con su propio pool de clips. Para cada miembro el usuario puede:
+
+1. **Pegar una URL de YouTube** → el dashboard lanza clips.py en background a `clips/<slug_miembro>/` y recarga cuando termina
+2. **Subir clips directamente** (drag & drop de mp4) → se guardan en `clips/<slug_miembro>/`
+3. **Usar clips ya descargados** si la subcarpeta ya tiene clips de una sesión anterior
+
+El dashboard detecta el estado de cada miembro:
+- `🔴 Sin clips` — subcarpeta vacía o inexistente
+- `🟡 Descargando...` — clips.py corriendo en background
+- `🟢 N clips listos` — subcarpeta con clips disponibles
+
+Mientras el usuario no apruebe todos los miembros con clips suficientes, el botón **"Aprobar todo y renderizar"** permanece deshabilitado.
+
+**Estructura de subcarpetas:**
+```
+riqueza/<tema>/clips/
+├── referencia/        ← video-madre (URL del pipeline)
+├── vicentito/         ← cargados desde el dashboard
+├── alejandro_fernandez/
+├── gerardo_fernandez/
+└── vicente_jr/
+```
+
+El slug de cada miembro se genera automáticamente del nombre: minúsculas, sin tildes, espacios → guión bajo.
+
+### PASO 2 especial — Guion en archivos separados
+
+**Formato de archivos** (igual que farandula):
+```
+riqueza/<tema>/
+├── 00_HOOK.txt
+├── 01_VICENTITO.txt
+├── 02_ALEJANDRO_FERNANDEZ.txt
+├── 03_GERARDO_FERNANDEZ.txt
+├── 04_VICENTE_JR.txt
+├── 05_CIERRE.txt
+└── miembros.txt          ← lista de nombres en orden, uno por línea
+```
+
+### ⛔ CÁLCULO OBLIGATORIO ANTES DE ESCRIBIR UNA SOLA LÍNEA
+
+**Fórmula fija (igual que farandula):**
+```
+Chars por miembro = (Total objetivo - 2,500 hook - 300 cierre) / N miembros
+```
+
+**Tabla de referencia:**
+| Nº miembros | Total objetivo | Hook  | Cierre | Por miembro |
+|---|---|---|---|---|
+| 3  | 25,000 | 2,500 | 300 | ~7,400 |
+| 4  | 29,000 | 2,500 | 300 | ~6,550 |
+| 5  | 31,000 | 2,500 | 300 | ~5,640 |
+| 6  | 33,000 | 2,500 | 300 | ~5,033 |
+| 7  | 33,000 | 2,500 | 300 | ~4,314 |
+| 8  | 33,000 | 2,500 | 300 | ~3,775 |
+| 9  | 33,000 | 2,500 | 300 | ~3,356 |
+
+Mostrar siempre esta ficha al usuario ANTES de empezar:
+```
+📋 CÁLCULO — <Tema>
+
+Miembros: N
+Total objetivo: XX,000 chars (~XX min)
+Hook: 2,500 | Cierre: 300
+Chars por miembro: ~X,XXX
+
+Orden propuesto:
+  01 — [Nombre más conocido]
+  02 — [...]
+  0N — [Nombre más impactante/sorprendente]
+
+¿Arranco con este orden?
+```
+Esperar "sí" antes de abrir el primer archivo.
+
+**Verificación bash al terminar cada archivo:**
+```bash
+# Verificar un TXT individual
+wc -m riqueza/<tema>/01_NOMBRE.txt
+
+# Verificar total acumulado
+total=0
+for f in riqueza/<tema>/0*.txt; do
+  chars=$(wc -m < "$f")
+  total=$((total + chars))
+  printf "%6d | %s\n" $chars "$(basename "$f")"
+done
+printf "TOTAL: %d chars\n" $total
+```
+
+**Si el total está fuera de rango:**
+- Bajo el mínimo → expandir los miembros más cortos: agregar dato nuevo, consecuencia no mencionada, o pregunta de comunidad más desarrollada
+- Sobre el máximo → recortar los más largos: eliminar contexto que no aporta emoción, comprimir descripciones
+
+### Reglas del guion
+
+**00_HOOK.txt (~2,500 chars) — clips de `clips/referencia/`:**
+- Los clips del hook vienen de la URL original que el usuario pegó al iniciar el pipeline — esa URL es la fuente del tema (el video sobre la familia/grupo completo)
+- Apertura cinematográfica con el patriarca/matriarca o el origen del legado — sin nombrar todavía a los hijos
+- El nombre de la familia/grupo aparece en los primeros 60 segundos
+- Promesa explícita: "vas a conocer la historia real de cada uno de los [N] [hijos/integrantes]"
+- CTA integrado (suscripción)
+- Anticipa al miembro más sorprendente: "y el [número] te va a dejar sin palabras"
+- Transición directa al primer miembro — última frase: "Empezamos con [Nombre 1]."
+
+**01...0N_MIEMBRO.txt (chars según cálculo) — clips de `clips/<slug_miembro>/`:**
+
+Cada bloque usa el **ADN del Arco 3 (PVA)** adaptado a la extensión disponible. La pregunta central de cada miembro es siempre: **¿cómo vive hoy / por qué vive así?**
+
+Estructura por bloque (proporcional al espacio disponible):
+
+| Sub-bloque | Contenido | % del bloque |
+|---|---|---|
+| **Apertura** | Dato gancho — lo más sorprendente de cómo vive hoy, sin contexto previo | ~15% |
+| **Legado recibido** | Qué heredó (nombre, dinero, fama, trauma) — muy breve, 2–3 líneas | ~10% |
+| **Lo que hizo con ello** | Su carrera, decisiones, ascenso o caída — el desarrollo principal | ~45% |
+| **Contraste HOY** | Cómo vive hoy: matrimonio, hijos, dinero, salud, visibilidad — el corazón PVA | ~20% |
+| **Siembra + comunidad** | Imagen específica que anticipa al siguiente + pregunta de comentarios | ~10% |
+
+**Cuándo aplicar Arco 3 completo vs ADN de Arco 3:**
+- Si el miembro tiene suficiente material (bloque ≥ 5,000 chars) → aplicar los 5 subtipos PVA (A/B/C/D/E) completos
+- Si el bloque es corto (< 4,000 chars, ej: 9 hijos) → usar solo el eje contraste (legado recibido vs vida actual) sin los 5 subtipos formales
+- En ambos casos: el dato gancho siempre va primero, el contraste HOY nunca se omite
+
+**0N+1_CIERRE.txt (~300 chars):**
+- Una sola línea que captura el tema de toda la familia/grupo
+- Invitación al siguiente video
+- Sin despedidas largas
+
+### Estrategia de orden de miembros
+
+| Posición | Criterio |
+|---|---|
+| **1** | El más reconocido del grupo — engancha desde el minuto 1 |
+| **2 a N-1** | Los más emotivos, polémicos o con datos oscuros — retienen en el bloque medio |
+| **N (último)** | El más impactante o el que tiene la historia más inesperada — se anticipa en el hook para retener hasta el final |
+
+Proponer orden al usuario y esperar confirmación antes de escribir.
+
+### PASO 6 especial — Timeline de imágenes Flow
+
+Igual que en arcos 1–8: generar prompts de Flow para los segmentos visuales (hook y momentos clave de cada miembro). Este timeline cubre SOLO las imágenes IA — los clips de YouTube por miembro se asignan en el dashboard.
+
+```bash
+python3 generar_timeline_dinastia.py riqueza/<tema>/
+```
+
+El script lee `miembros.txt` para saber en qué segundo empieza y termina cada miembro, y genera prompts contextuales para cada segmento. Los segmentos del hook usan estilo general (familia/legado). Los segmentos de cada miembro usan prompts específicos de ese miembro.
+
+**⚠️ Este script aún no existe — crear `generar_timeline_dinastia.py` cuando llegues al PASO 6, adaptando `generar_timeline_riqueza.py` con lectura de `miembros.txt`.**
+
+### PASO 8 especial — Dashboard con clips por miembro
+
+El dashboard del Arco 9 reemplaza el dashboard estándar. Arrancarlo con:
+
+```bash
+python3 dashboard_dinastia.py riqueza/<tema>/
+# → http://localhost:5001/aprobar/riqueza/<tema>/
+```
+
+El dashboard muestra:
+- **Sección Hook** — clips de `clips/referencia/` + imágenes Flow del hook
+- **Sección por miembro** — pool de clips de `clips/<slug_miembro>/` + campo URL para descargar más + botón de subida directa
+- **Sección Cierre** — clips de `clips/referencia/`
+
+Para cada miembro el usuario puede desde el dashboard:
+1. Pegar URL de YouTube → el servidor lanza clips.py en background → recarga automática al terminar
+2. Arrastrar mp4 directamente → se guarda en la subcarpeta del miembro
+3. Aprobar/rechazar clips individuales con el mismo flujo del dashboard estándar
+
+El botón **"Aprobar todo"** solo se activa cuando todos los miembros tienen al menos el mínimo de clips aprobados (calculado por duración del bloque ÷ 7.5s por slot).
+
+**⚠️ `dashboard_dinastia.py` aún no existe — crearlo cuando llegues al PASO 8, adaptando `dashboard.py` + la lógica por sección de `dashboard_farandula_mono.py`.**
+
+### Verificaciones y render
+
+Igual que el pipeline estándar — el render.py lee el `timeline.json` generado por `generar_timeline_dinastia.py` y aplica los mismos parámetros.
+
+### Título formato Arco 9
+
+- Formato familia: **"Los [N] hijos de [Nombre]: [lo que nadie contó]"** — CAPS en NADIE/NUNCA/VERDAD/SECRETO
+- Formato grupo: **"Qué fue de [Nombre del grupo]: [el miembro más sorprendente] y más"**
+- Formato dúo: **"[Nombre1] y [Nombre2] hoy: [contraste entre los dos]"**
+- Máximo 100 chars. Verificar vivo/muerto de cada miembro para usar "es"/"fue" correctamente.
+
+### ⛔ Reglas duras Arco 9
+
+- NUNCA pedir URLs por miembro al inicio — el dashboard es donde se cargan
+- NUNCA mezclar clips de un miembro con el bloque de otro en el render
+- NUNCA escribir todos los miembros en un solo TXT — un archivo por miembro
+- NUNCA asumir orden de miembros sin estrategia de retención (posición 1 = más conocido, posición N = más impactante)
+- NUNCA lanzar render hasta que todos los miembros tengan clips aprobados en el dashboard
+- El hook y el cierre siempre usan `clips/referencia/` — nunca clips de un miembro específico
 
 ---
 

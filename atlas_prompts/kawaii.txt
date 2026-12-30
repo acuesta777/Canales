@@ -1,0 +1,16 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo kawaii.
+
+Look:
+- Fondo degradé pastel (lavanda → rosa) con lunares blancos en un pattern SVG que se desliza despacio y un halo cálido detrás del personaje secundario.
+- Personajes propios en SVG: formas redondeadas con contorno grueso (stroke 10, color tinta violeta oscuro, strokeLinejoin round), ojos ovalados con dos brillos blancos, mejillas rosadas y boquita en “w”. Costura punteada (strokeDasharray) y un brillo blanco en el borde.
+- Nubes armadas como unión de círculos (primero todos los contornos, después todos los rellenos): una capa de fondo sin contorno y otra adelante con contorno, con paralaje.
+- Estrellitas y corazones con contorno que hacen pop con spring de poco damping; grano muy suave.
+
+Tipografía: Fredoka 700 con contorno grueso (-webkit-text-stroke + paint-order: stroke fill), letra por letra con squash & stretch según la velocidad del spring; Sniglet para textos chicos. Tarjetitas tipo píldora con número.
+
+Movimiento:
+- El personaje principal cae, se aplasta al tocar (scaleY baja, scaleX sube con un rebote amortiguado) y respira.
+- Parpadeos y mirada que sigue la acción; cámara con push-in y deriva lateral leves.
+- Remate entre los frames 80-120: el personaje cierra los ojos, suelta “z” que suben y se desvanecen, y aparece un sello con el dato clave (spring elástico) rodeado de destellos.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

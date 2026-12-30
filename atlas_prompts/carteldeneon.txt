@@ -1,0 +1,19 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo cartel de neón de noche.
+
+Look:
+- Pared de ladrillo hecha con un <pattern> SVG (hiladas trabadas, junta oscura, filo claro arriba de cada ladrillo) + poros y mugre con feTurbulence.
+- Tubos de neón: cada texto se dibuja dos veces, apagado (vidrio oscuro) y prendido. El prendido lleva trazo de color + núcleo casi blanco de 3 px y un glow en capas (tres feGaussianBlur de 3, 12 y 34 fusionados con feMerge).
+- Luz derramada sobre la pared: radialGradients rosa, cian y ámbar en screen, que siguen la intensidad de cada tubo.
+- Vereda mojada: el letrero invertido (scale 1 -1) como reflejo, ondulado con feDisplacementMap (ruido con hueRotate animado), desenfocado y con máscara que se desvanece.
+- Lluvia en tres capas de profundidad, salpicaduras que se abren en el piso y bokeh de primer plano.
+
+Tipografía: Pacifico para la palabra principal (tubo rosa), Monoton para la secundaria (cian) y Righteous en un letrero vertical ámbar.
+
+Movimiento:
+- Encendido con parpadeos irregulares (patrón de on/off por frame), letra por letra.
+- Zumbido: la intensidad nunca está quieta (suma de senos + ruido).
+- Un letrero secundario falla: una letra titila al azar y se apaga del todo un rato.
+- Remate entre los frames 84-120: sobrecarga de brillo, el número late con spring y una flecha de bombitas persigue hacia la puerta.
+- Push-in lento con deriva lateral.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

@@ -456,7 +456,7 @@ def main():
         sys.exit(f"{R}ERROR: No existe la carpeta: {carpeta}{E}")
 
     personaje = carpeta.name
-    personaje_upper = personaje.replace("_", " ").upper()
+    personaje_upper = __import__('nombres').sin_codigo(personaje).replace('_', ' ').upper()
     ref_path  = REFS_DIR / f"{personaje}.jpg"
     if not ref_path.exists():
         # Intentar .png

@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""cola_noche.py — Deja videos aprobados y los hace seguidos cuando tú digas (gym, noche): armar (planos, imágenes, clips) →
+ZIP de Flow → render (guarda también el proyecto de CapCut). Tú revisas el dashboard al volver.
+  python3 cola_noche.py anadir <carpeta>   (o el botón «🌙 Dejar en cola» de la página de aprobación)
+  python3 cola_noche.py correr             (o el botón de http://localhost:5097/cola)
+  python3 cola_noche.py ver
+No se salta el check list ni las aprobaciones: si algo lo frena, ese video queda «falló» con el motivo y sigue el siguiente."""
+import fcntl, json, os, pathlib, re, shutil, subprocess, sys, time, zipfile
+
+import armar_todo
+
+RAIZ = pathlib.Path(__file__).resolve().parent
+COLA = RAIZ / "config" / "cola_noche.json"
+# pasos que la propia cola ejecuta: se marcan solo después de que salieron bien
+DE_ARMAR = ("Fotos de tu carpeta", "Imágenes web según el audio", "Cortar el video referente", "Fichas de datos del guion")
+
+
+def leer():
+    if not COLA.exists():
+        return []
+    try:
+        return json.loads(COLA.read_text(encoding="utf-8"))
+    except ValueError:      # archivo dañado: se aparta (no se borra) y la cola arranca vacía
+        COLA.replace(COLA.with_name(f"cola_noche.danado-{int(time.time())}.json"))
+        return []
+
+
+def guardar(cola):
+    COLA.parent.mkdir(parents=True, exist_ok=True)
+    tmp = COLA.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cola, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, COLA)
+
+
+def poner(rel, **datos):
+    cola = leer()
+    for v in cola:
+        if v["carpeta"] == rel:
+            v.update(datos)
+    guardar(cola)
+
+
+def ruta_log(rel):
+    return RAIZ / "logs" / f"cola_{rel.replace('/', '_')}.log"
+
+
+def anotar(rel, texto):
+    """El diario de cada fila: qué paso hizo, a qué hora y qué salió."""
+    ruta_log(rel).parent.mkdir(exist_ok=True)
+    with open(ruta_log(rel), "a", encoding="utf-8") as f:
+        f.write(f"[{time.strftime('%d-%m %H:%M:%S')}] {texto.rstrip()}\n")
+
+
+def ejecutar(rel, titulo, orden, **extra):
+    """Corre un paso escribiendo su salida en el log mientras avanza (si algo se corta, queda hasta donde llegó)."""
+    anotar(rel, f"▶ {titulo}")
+    with open(ruta_log(rel), "a", encoding="utf-8") as f:
+        r = subprocess.run(orden, cwd=RAIZ, stdout=f, stderr=subprocess.STDOUT, env=dict(extra.get("env") or os.environ, PYTHONUNBUFFERED="1"))
+    anotar(rel, f"{'✓' if not r.returncode else '✗ código ' + str(r.returncode)} {titulo}")
+    return r.returncode
+
+
+def cortadas():
+    """Una fila «corriendo» sin cola activa es que se interrumpió (apagón, reinicio, proceso cerrado)."""
+    if not any(v["estado"] == "corriendo" for v in leer()):
+        return
+    with open(COLA.with_suffix(".lock"), "w") as candado:
+        try:
+            fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        for v in leer():
+            if v["estado"] == "corriendo":
+                anotar(v["carpeta"], f"✗ Se interrumpió mientras hacía: {v['detalle']}")
+                poner(v["carpeta"], estado="falló", detalle=f"Se interrumpió en: {v['detalle']}")
+
+
+def pedidas_flow(c):
+    tl = json.loads((c / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))["visual_timeline"]
+    return sum(1 for s in tl if s.get("source") == "flow" and s.get("ia_prompt", "").strip())
+
+
+def imagenes(z):
+    return len([n for n in zipfile.ZipFile(z).namelist() if not n.endswith("/") and "__MACOSX" not in n])
+
+
+def coinciden(z, c):
+    """Cuántas imágenes del ZIP casan por nombre con un prompt de este video. Solo lee la lista de nombres: es instantáneo."""
+    from emparejar_imagenes import palabras
+    tl = json.loads((c / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))["visual_timeline"]
+    pp = [palabras(s["ia_prompt"].split(", cinematic lighting")[0]) for s in tl if s.get("source") == "flow" and s.get("ia_prompt", "").strip()]
+    nn = [palabras(pathlib.Path(n).name) for n in zipfile.ZipFile(z).namelist() if not n.endswith("/") and "__MACOSX" not in n]
+    cand = sorted(((len(w & p) / max(1, len(w)), i, j) for i, w in enumerate(nn) for j, p in enumerate(pp)), reverse=True)
+    imgs, usados = set(), set()
+    for nota, i, j in cand:
+        if nota >= 0.5 and i not in imgs and j not in usados:
+            imgs.add(i)
+            usados.add(j)
+    return len(imgs), len(nn)
+
+
+def revisar(carpeta):
+    """¿Está todo para armar este video? Aparta su ZIP de Flow en 05-montaje/flow.zip. -> (ok, mensaje, imágenes, certificado)"""
+    c = pathlib.Path(carpeta).resolve()
+    rel = str(c.relative_to(RAIZ))
+    meta = c / "metadata.json"
+    m = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+    mp4 = m.get("referencia_mp4")
+    if not (m.get("referencia_url") or m.get("url_referencia") or (mp4 and (c / mp4).exists())):
+        return False, "Falta el video de referencia de este video (URL o archivo): sin él no se pueden cortar los clips. Dímelo en el chat y vuelve a pulsar.", 0, ""
+    if not next(c.glob("*.mp3"), None):
+        return False, "Falta la voz (el .mp3 del video): sin ella no hay línea de tiempo ni se pueden calcular los huecos. Genérala en el paso 9 y vuelve a pulsar.", 0, ""
+    if not (c / "05-montaje" / "timeline.json").exists():
+        return False, "Falta la línea de tiempo (05-montaje/timeline.json). Ármala en el paso 10 y vuelve a pulsar.", 0, ""
+    try:        # las fotos del personaje (Downloads/Varios/personajes/<nombre>) se copian a la carpeta del video ANTES de armar
+        import fotos_personaje
+        if not fotos_personaje.traer_fotos(c):
+            print("⚠ Sin fotos del personaje: ni en la carpeta del video ni en Downloads/Varios/personajes. Los planos con foto intentarán bajarlas de Brave.")
+    except Exception as ex:
+        print("⚠ No pude revisar las fotos del personaje:", str(ex)[:120])
+    archivos = m.get("referencias") or ([mp4] if mp4 else [])
+    perdidos = [pathlib.Path(a).name for a in archivos if not str(a).startswith("http") and not ((c / a).is_file() and (c / a).stat().st_size)]
+    if perdidos:
+        return False, "No encuentro el video de donde salen los clips: " + ", ".join(perdidos) + " (si está en iCloud, descárgalo) y vuelve a pulsar.", 0, ""
+    pasos_md = (c / "PASOS.md").read_text(encoding="utf-8") if (c / "PASOS.md").exists() else ""
+    linea_fotos = next((l for l in pasos_md.splitlines() if " 1.5 " in l), "")
+    if linea_fotos.startswith("- [x]") and not any(f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".heic") for f in (c / "fotos_protagonista").glob("*")):
+        return False, "La carpeta de fotos del personaje está vacía (fotos_protagonista). Pon las fotos y vuelve a pulsar.", 0, ""
+    pedidas, zip_propio = pedidas_flow(c), c / "05-montaje" / "flow.zip"
+    if pedidas and armar_todo.flow_listo(c):
+        return True, "", pedidas, f", los {pedidas} Flow ya están animados (no hace falta ZIP)"
+    if pedidas:
+        z, n = armar_todo.buscar_zip()
+        base = c / "05-montaje" / "timeline.antes-prompt-cine.json"      # nace con los prompts de este video
+        if z and n == pedidas and base.exists() and z.stat().st_mtime < base.stat().st_mtime:
+            return False, f"El último ZIP ({z.name}) es más viejo que los prompts de este video: es de otro. Descarga el de Flow y vuelve a pulsar.", 0, ""
+        if z and n == pedidas:
+            shutil.copy2(z, zip_propio)
+        elif not (zip_propio.exists() and imagenes(zip_propio) == pedidas):
+            return False, f"Falta el ZIP de Flow: la línea de tiempo pide {pedidas} imágenes y el último ZIP trae {n}. Descárgalo y vuelve a pulsar.", 0, ""
+    certificado = ""
+    if pedidas:
+        bien, total = coinciden(zip_propio, c)
+        if bien < 0.7 * total:      # con el ZIP correcto casan casi todas; con el de otro video, menos de un tercio
+            zip_propio.unlink()
+            return False, f"Ese ZIP no es de este video: solo {bien} de {total} nombres de imagen coinciden con sus prompts.", 0, ""
+        certificado = f", {bien}/{total} coinciden por nombre"
+    return True, "", pedidas, certificado
+
+
+def segundos_de(archivo):
+    """Duración de un audio o video según ffprobe; 0 si está dañado o no se puede leer."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(archivo)], capture_output=True, text=True)
+    try:
+        return float(r.stdout.strip())
+    except ValueError:
+        return 0.0
+
+
+def revisar_archivos(c):
+    """Lo que haría fallar el render o la verificación horas después y ya se puede ver al encolar. -> lista de problemas"""
+    from PIL import Image
+    problemas = []
+    if not (shutil.which("ffmpeg") and shutil.which("ffprobe")):
+        return ["no encuentro ffmpeg en este Mac"]
+    libre = shutil.disk_usage(c).free / 1e9
+    if libre < 10:
+        problemas.append(f"quedan solo {libre:.0f} GB libres en el disco (mínimo 10)")
+    audios = sorted((f for f in c.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")),
+                    key=lambda f: (f.stem != c.name, f.name))
+    audio = segundos_de(audios[0]) if audios else 0.0
+    if not audio:
+        problemas.append("falta el audio de la voz (mp3) o está dañado")
+    try:
+        tl = json.loads((c / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))["visual_timeline"]
+        fin = max((float(x.get("start_seconds", 0)) + float(x.get("duration", 0)) for x in tl), default=0)
+        if audio and fin > audio + 10:
+            problemas.append(f"la línea de tiempo llega al segundo {fin:.0f} y el audio dura {audio:.0f}: son de versiones distintas")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return problemas + ["la línea de tiempo (05-montaje/timeline.json) falta o está dañada"]
+    meta = c / "metadata.json"
+    m = json.loads(meta.read_text(encoding="utf-8")) if meta.exists() else {}
+    for a in m.get("referencias") or ([m["referencia_mp4"]] if m.get("referencia_mp4") else []):
+        if not str(a).startswith("http") and (c / a).is_file() and not segundos_de(c / a):
+            problemas.append(f"el video de referencia {pathlib.Path(a).name} está dañado")
+    for f in (c / "fotos_protagonista").glob("*"):
+        if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            try:
+                with Image.open(f) as img:
+                    img.verify()
+            except Exception:
+                problemas.append(f"la foto {f.name} está dañada")
+    z = c / "05-montaje" / "flow.zip"
+    if z.exists():
+        try:
+            dañado = zipfile.ZipFile(z).testzip()
+        except (zipfile.BadZipFile, OSError):
+            dañado = z.name
+        if dañado:
+            problemas.append(f"el ZIP de Flow está dañado ({pathlib.Path(dañado).name}); descárgalo otra vez")
+    return problemas
+
+
+def anadir(carpeta):
+    """Deja el video pendiente en la cola (cada uno con su propio ZIP, así no se mezclan)."""
+    if not (pathlib.Path(carpeta).resolve() / "05-montaje" / "timeline.json").exists():
+        return False, "Falta la línea de tiempo (05-montaje/timeline.json)."
+    ok, mensaje, *resto = revisar(carpeta)
+    if not ok:
+        return False, mensaje
+    pedidas, certificado = resto
+    c = pathlib.Path(carpeta).resolve()
+    rel = str(c.relative_to(RAIZ))
+    if any(v["carpeta"] == rel and v["estado"] == "corriendo" for v in leer()):
+        return False, "Ese video se está procesando ahora mismo; no se vuelve a poner en cola."
+    if problemas := revisar_archivos(c):
+        return False, "No lo dejo en cola, antes hay que arreglar: " + "; ".join(problemas) + "."
+    cola = [v for v in leer() if v["carpeta"] != rel]
+    cola.append({"carpeta": rel, "estado": "pendiente", "detalle": f"{pedidas} imágenes de Flow", "agregado": time.strftime("%d-%m %H:%M")})
+    guardar(cola)
+    marcar(c, ("Aprobar la línea de tiempo",))      # dejarlo en cola es tu aprobación (7.2)
+    anotar(rel, f"+ Puesto en cola ({pedidas} imágenes de Flow)")
+    return True, f"✅ ZIP verificado{certificado}. En cola ({len([v for v in cola if v['estado'] == 'pendiente'])} pendiente(s)). Córrela desde localhost:5097/cola o dime «corre la cola»."
+
+
+def marcar(c, textos, nota=""):
+    p = c / "PASOS.md"
+    if not p.exists():
+        return
+    lineas = p.read_text(encoding="utf-8").splitlines()
+    for i, l in enumerate(lineas):
+        if l.startswith("- [ ]") and any(t in l for t in textos):
+            lineas[i] = (l.replace("- [ ]", "- [-]", 1) + f" · no aplica: {nota}") if nota else l.replace("- [ ]", "- [x]", 1)
+    p.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
+def etapa(c, modo, entorno):
+    rel = str(c.relative_to(RAIZ))
+    codigo = ejecutar(rel, {"armar": "Armar", "zip": "Imágenes de Flow (ZIP)"}[modo], [sys.executable, str(RAIZ / "armar_todo.py"), modo, str(c)], env=entorno)
+    estado = c / "05-montaje" / f"estado_{modo}.json"
+    fallos = json.loads(estado.read_text(encoding="utf-8")).get("fallos", []) if estado.exists() else []
+    if codigo or fallos:
+        raise RuntimeError("; ".join(fallos) or f"{modo} falló (mira el log)")
+
+
+def aprobar(rel):
+    """Lo mismo que «✓ Aprobar todos» del dashboard: aprueba lo pendiente y deja fijo el orden que armó la línea de tiempo."""
+    from dashboard import app
+    r = app.test_client().post(f"/api/cola_auto_approve/{rel}").get_json()
+    if not r or not r.get("ok") or not r.get("clips_order"):
+        raise RuntimeError("no pude aprobar el dashboard: no hay orden de clips")
+    anotar(rel, f"✓ Dashboard aprobado y guardado: {r['clips_order']} clips en orden")
+
+
+# lo que escriben verificar_render.py y validar_orden_render.py cuando el video NO pasa
+NO_PASA = ("✗ VIDEO CON PROBLEMAS", "Video no encontrado o corrupto", "❌ ORDEN INCORRECTO", "El render no terminó", "clips_order vacío")
+
+
+def no_paso(rel):
+    """Los errores de la verificación del último render, o "" si pasó."""
+    texto = ruta_log(rel).read_text(encoding="utf-8", errors="ignore") if ruta_log(rel).exists() else ""
+    salida = re.sub(r"\x1b\[[0-9;]*m", "", texto.split("▶ Render")[-1])
+    if not any(m in salida for m in NO_PASA):
+        return ""
+    errores = [l.strip().lstrip("✗❌ ") for l in salida.splitlines() if l.strip().startswith(("✗", "❌")) or any(m in l for m in NO_PASA)]
+    return "No pasó la verificación (el video sí se generó, revísalo): " + "; ".join(errores[:3])
+
+
+def hacer(rel):
+    c = RAIZ / rel
+    entorno = dict(os.environ, RELLENO_SEMANTICO="1")      # solo la cola nocturna analiza los clips de YT (lento); el proceso normal los pone al azar
+    zip_propio = c / "05-montaje" / "flow.zip"
+    if not (c / "05-montaje" / "timeline.json").exists():      # falla al momento, sin gastar minutos armando
+        raise RuntimeError("Falta la línea de tiempo (05-montaje/timeline.json)")
+    poner(rel, estado="corriendo", detalle="Armando (planos, imágenes, clips)")
+    etapa(c, "armar", entorno)
+    marcar(c, DE_ARMAR)
+    if pedidas_flow(c):
+        poner(rel, detalle="Animando las imágenes de Flow")
+        etapa(c, "zip", dict(entorno, ARMAR_ZIP=str(zip_propio)))
+    marcar(c, ("Imágenes de Flow",))
+    marcar(c, ("Dashboard, verificar clips",), nota="iba en la cola; el usuario revisa el dashboard después del render")
+    if armar_todo.SIMULAR:
+        return "Simulación: no se renderiza"
+    aprobar(rel)
+    poner(rel, detalle="Renderizando")
+    final, de_cola = c / f"{c.name}_final.mp4", c / f"{c.name.removesuffix('_cola')}_final_cola.mp4"
+    prueba, aparte = (c / "05-montaje" / "prueba_cola").exists(), c / f"{c.name}_final.guardado.mp4"
+    if prueba and final.exists():       # el del paso a paso se aparta para que no lo pise
+        final.rename(aparte)
+    try:
+        codigo = ejecutar(rel, "Render", [sys.executable, str(RAIZ / "render.py"), str(c)])
+        if prueba and not codigo and final.exists():
+            final.replace(de_cola)
+    finally:
+        if aparte.exists():
+            aparte.replace(final)
+    if codigo or not (de_cola if prueba else final).exists():
+        lineas = [l.strip() for l in ruta_log(rel).read_text(encoding="utf-8", errors="ignore").split("▶ Render")[-1].splitlines() if l.strip()]
+        freno = next((i for i, l in enumerate(lineas) if "BLOQUEADO" in l or l.startswith(("⛔", "ERROR"))), None)
+        raise RuntimeError(" ".join(lineas[freno:freno + 4] if freno is not None else lineas[-4:]))
+    if problema := no_paso(rel):
+        raise RuntimeError(problema)
+    poner(rel, detalle="Armando el pack de subida")
+    try:
+        import pack_subida
+        pack_subida.generar(c)
+        anotar(rel, "✓ Pack de subida guardado en la carpeta (upload_pack.md)")
+    except Exception as e:      # el video ya está: un pack fallido no lo marca como malo
+        anotar(rel, f"⚠ Sin pack de subida: {e}")
+        return "Video final listo. El pack de subida falló: créalo desde la columna"
+    return "Video final listo. Revisa el dashboard"
+
+
+def duracion(segundos):
+    h, resto = divmod(int(segundos), 3600)
+    m, s = divmod(resto, 60)
+    return f"{h} h {m} min" if h else f"{m} min {s} s"
+
+
+def correr():
+    COLA.parent.mkdir(parents=True, exist_ok=True)
+    with open(COLA.with_suffix(".lock"), "w") as candado:
+        try:
+            fcntl.flock(candado, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("La cola ya está corriendo")
+            return
+        if shutil.which("caffeinate") and not armar_todo.SIMULAR:   # que el Mac no se duerma mientras corre
+            subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
+        for v in leer():          # quedó a medias en una corrida anterior
+            if v["estado"] == "corriendo":
+                anotar(v["carpeta"], f"✗ Se interrumpió mientras hacía: {v['detalle']}")
+                poner(v["carpeta"], estado="falló", detalle=f"Se interrumpió en: {v['detalle']}")
+        hechos = []
+        while pendiente := next((v for v in leer() if v["estado"] == "pendiente"), None):
+            rel, t0 = pendiente["carpeta"], time.time()
+            poner(rel, inicio=time.strftime("%d-%m %H:%M"), inicio_seg=t0, terminado="", duracion="")
+            try:
+                detalle = hacer(rel)
+                poner(rel, estado="listo", detalle=detalle, terminado=time.strftime("%d-%m %H:%M"), duracion=duracion(time.time() - t0))
+            except Exception as e:
+                anotar(rel, f"✗ FALLÓ: {e}")
+                poner(rel, estado="falló", detalle=str(e)[:400], terminado=time.strftime("%d-%m %H:%M"), duracion=duracion(time.time() - t0))
+            else:
+                anotar(rel, "✓ PROCESADO")
+            anotar(rel, f"⏱ Duró {duracion(time.time() - t0)}")
+            hechos.append(rel)
+            armar_todo.avisar(f"Cola: {rel} → {next(v['estado'] for v in leer() if v['carpeta'] == rel)}")
+        print(f"✓ Cola terminada: {len(hechos)} video(s)")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["anadir"]:
+        print(anadir(sys.argv[2])[1])
+    elif sys.argv[1:2] == ["correr"]:
+        correr()
+    else:
+        print(json.dumps(leer(), ensure_ascii=False, indent=1))

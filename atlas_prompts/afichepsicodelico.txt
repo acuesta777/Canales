@@ -1,0 +1,20 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo afiche psicodélico de los 60.
+
+Look:
+- Paleta saturada: naranja #ff7a1a, magenta #e5157a, verde ácido #b6f01e, violeta #5b1e8c, amarillo #ffd21f y fondo violeta noche.
+- Fondo de 26 anillos concéntricos que respiran (radio con onda senoidal que viaja hacia afuera) y cambian de color, deformados como aceite con feDisplacementMap. Truco: rotá el tono del ruido con feColorMatrix hueRotate cada frame para que la deformación fluya.
+- Op-art: una segunda familia de anillos finos oscuros con el centro corrido, que genera moiré.
+- Rayos de sol que giran en mix-blend screen.
+- Trama de serigrafía (pattern de puntos) en multiply, grano y viñeta.
+
+Tipografía:
+- Título gigante en Shrikhand, letra por letra en arco, con relleno degradé amarillo→naranja→magenta, contorno grueso oscuro (paint-order stroke) y copia verde corrida como mala registración.
+- Las letras se derriten: feDisplacementMap vertical que crece y chorreados (gotas con punta redonda) que se alargan.
+- Subtítulo en Righteous con contorno grueso.
+
+Movimiento:
+- Las letras caen con spring y rebote, una tras otra.
+- Una flor estilizada en SVG (dos coronas de pétalos) arranca como capullo y florece con spring elástico en el frame 78; en su centro aparece el año con spring.
+- Push-in con un leve vaivén de rotación.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

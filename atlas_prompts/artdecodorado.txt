@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "art déco dorado".
+
+Look:
+- Fondo negro profundo con un resplandor cálido abajo.
+- Oro metálico: un linearGradient en userSpaceOnUse con spreadMethod="reflect" y bandas claras/oscuras, desplazado con gradientTransform en cada cuadro para que el brillo recorra todos los dorados.
+- Composición simétrica: sol de rayos escalonados desde abajo, un rascacielos escalonado con pinstripes verticales, ventanas que se encienden, corona en arcos y aguja; reflectores que barren detrás.
+- Marco doble con esquinas escalonadas, banda de líneas paralelas finas, copas de champagne en línea con burbujas.
+- Destellos en cruz con glow y viñeta.
+
+Tipografía: Playfair Display 700/900 en mayúsculas con números lining (font-variant-numeric) y degradé dorado vertical; Josefin Sans light espaciada para los subtítulos. El título va partido a ambos lados de la aguja.
+
+Movimiento:
+- El marco se dibuja; los rayos crecen; el edificio sube con spring; el título entra desde los costados cerrando el letter-spacing.
+- Las copas aparecen en cascada.
+- Remate (frames 76-130): dos abanicos se abren en simetría (varillas que giran con spring), aparece "1925" en una placa con brillo que la barre y destellos que recorren el borde de los abanicos.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

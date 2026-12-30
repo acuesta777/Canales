@@ -131,15 +131,71 @@ Los guiones de referencia usados para construir este arco:
 
 ### BLOQUE 1 — LA IMAGEN QUE NADIE ESPERABA (anzuelo)
 
-**Fórmula obligatoria del hook — 4 movimientos en orden:**
+**Fórmula obligatoria del hook — 5 movimientos en orden (versión expandida):**
 
-1. **Lugar físico específico** — una calle, un edificio, un barrio, una ciudad. Con nombre real. Sin abstracciones.
-2. **Detalle ordinario o contradictorio** — algo que no encaja con la fama del personaje. Lo cotidiano chocando con lo extraordinario.
-3. **Los logros en números fríos** — cuánto ganó, cuántos títulos, cuántos premios. Sin adjetivos. Solo la cifra.
-4. **La pregunta que no cierra** — no la respondas. Déjala abierta. El espectador tiene que necesitar saber.
+---
 
-**Estructura de frase para el hook:**
-> "Hay [lugar concreto] en [ciudad]. [Detalle ordinario que sorprende]. [Nombre del personaje] tiene [edad]. [Logro 1]. [Logro 2]. [Cifra de lo que ganó]. Y sin embargo, hoy [contraste con su vida actual]. ¿Cómo llegó aquí? ¿Por qué vive así?"
+**MOVIMIENTO 1 — Umbral inverso (~200–300 chars)**
+
+Entrar por un lugar humilde, ordinario o inesperado ANTES de nombrar al personaje. El lugar activa la disonancia; el nombre llega cuando ya hay tensión.
+
+> "En [barrio/calle/ciudad modesta], hay [casa/cuarto/garaje/banco del parque] que no llama la atención de nadie. [Detalle ordinario o austero]. Usted no sabe quién vive ahí."
+
+Clave: **lugar humilde → misterio → nombre**. Nunca al revés.
+- El espectador se planta frente a una puerta que no parece importante
+- La revelación del nombre produce el shock — no el lugar, sino el contraste entre el lugar y quién es
+
+---
+
+**MOVIMIENTO 2 — Lista de logros en ráfaga (~300 chars)**
+
+Después del umbral, soltar los logros del personaje en ráfaga sin pausa. Sin adjetivos — solo cifras y hechos. El espectador necesita entender la magnitud de lo que tuvo para que el contraste funcione.
+
+> "[N] títulos mundiales. [N] películas. [N] millones de discos vendidos. [Logro único que lo coloca en un club exclusivo]. Más de [N] décadas siendo el más grande."
+
+Regla: mínimo 3 logros, máximo 5. Ordenar de menor a mayor impacto. El último debe ser el más difícil de creer.
+
+---
+
+**MOVIMIENTO 3 — Enaltecimiento + "y sin embargo" (~250 chars)**
+
+Tras los logros, una frase que eleva al personaje al máximo — y luego el golpe del contraste.
+
+> "Un hombre que tuvo el mundo en la mano. Que pudo haber elegido cualquier ciudad, cualquier casa, cualquier vida. Y sin embargo, hoy [imagen concreta de su vida actual — sin adjetivos, solo el hecho]."
+
+Regla: el "y sin embargo" es obligatorio. Es el pivote que activa la pregunta.
+
+---
+
+**MOVIMIENTO 4 — Preguntas sin respuesta (~250 chars)**
+
+Plantar 2–3 preguntas concretas sobre su vida actual que el espectador genuinamente no sabe responder.
+
+> "¿Por qué vive así? ¿Qué pasó con todo lo que ganó? ¿Y qué hay detrás de esa elección que nadie ha explicado con claridad?"
+
+Reglas:
+- Las preguntas deben ser sobre su vida cotidiana HOY — no sobre su carrera pasada
+- Al menos una debe incomodar levemente ("¿qué pasó con el dinero?")
+- Máximo 3 — más diluye la tensión
+
+---
+
+**MOVIMIENTO 5 — Semillas de cierre + CTA (~300 chars)**
+
+Sembrar 2–3 misterios concretos del contraste con nombre propio — no vagas promesas sino titulares específicos. Luego el CTA.
+
+> "Y va a cerrar con el dato que nadie espera. [El trofeo que terminó en una bodega]. [El rancho que regaló]. [El número de cuenta que nunca usó]. Si este video te está interesando, suscríbete, dale like y activa la campanita."
+
+Reglas de las semillas PVA:
+- Deben nombrar algo concreto que el personaje TUVO y ya no tiene, o que PUDO y no quiso
+- Al menos una debe contradecir la narrativa de riqueza ("que regaló", "que vendió por nada", "que abandonó")
+- Se formulan como titulares de 4–8 palabras sin verbo conjugado
+- Se responden en el Bloque 8 del guion — nunca quedar sin respuesta
+
+---
+
+**Estructura de frase completa para el hook (referencia):**
+> "Hay [lugar humilde/ordinario] en [ciudad]. [Detalle austero que sorprende]. [Nombre del personaje] tiene [edad]. [Logro 1]. [Logro 2]. [Cifra de lo que ganó]. Y sin embargo, hoy [contraste con su vida actual]. ¿Por qué vive así? ¿Qué pasó con todo lo que ganó? Quédate hasta el final, porque [promesa de recorrido específico]. Y va a cerrar con [semilla 1] y [semilla 2]."
 
 **Ejemplos reales extraídos de los guiones de referencia:**
 - "Hay una estatua en Ciudad de Panamá que mira hacia una calle cualquiera de un barrio llamado el Cangrejo. Y si caminas una cuadra desde esa estatua, puede que te cruces con el hombre de bronce caminando en carne y hueso. 75 años. Las manos que un día fueron las más temidas del boxeo mundial. Hoy sostienen una bolsa del mercado."
@@ -287,6 +343,69 @@ Cerrar respondiendo explícitamente la pregunta del título.
 
 ---
 
+---
+
+## ⛔ ANTI-DESMONETIZACIÓN — Arco 3
+
+### 1. Títulos rotativos (consultar historial antes de elegir)
+```bash
+python3 /Users/anyelocuesta/Downloads/Canales/historial.py siguiente --canal <nicho> --campo titulo_arco3
+```
+Registrar en metadata.json como `"titulo_formula": "T3-A"` / `"T3-B"` / `"T3-C"`.
+
+- **T3-A — Pregunta + razón:** *"¿Por qué [Nombre] vive/vivió así pese a [N logros]? La VERDADERA razón"*
+- **T3-B — Lugar + contraste:** *"La Casa de [Nombre] en [Ciudad] — La HUMILDE vida de [apodo] a sus [edad] años"*
+- **T3-C — Nadie esperaba:** *"Nadie ESPERABA que [Nombre] viviera así a pesar de [logro]"*
+
+⛔ No repetir la misma fórmula dos videos seguidos del mismo canal.
+
+---
+
+### 2. [EDITORIAL] — mínimo 3, posiciones obligatorias
+- [EDITORIAL] 1 → Bloque 3 (lo que hace hoy — perspectiva propia sobre por qué esa elección cotidiana)
+- [EDITORIAL] 2 → Bloque 7 (el quiebre o elección — el análisis que nadie más hace sobre ese momento)
+- [EDITORIAL] 3 → Bloque 9 (cierre — la reflexión final que conecta con el espectador)
+
+Fórmulas válidas para Arco 3:
+- *"Lo que nadie se pregunta es por qué [Nombre] eligió esto precisamente cuando podría haber…"*
+- *"El dato que más me llama la atención de todo esto es…"*
+- *"Hay algo en esta decisión que el público no suele notar…"*
+
+---
+
+### 3. Google Trends — correr siempre antes del Arco 3
+El Arco 3 responde preguntas de curiosidad genuina — exactamente el tipo de búsqueda que Trends captura.
+Buscar: "[nombre personaje] por qué vive / dónde vive / cómo vive hoy"
+La pregunta encontrada va en [EDITORIAL] 2 (Bloque 7 — el quiebre).
+
+---
+
+### 4. Aperturas rotativas Bloque 1 — 3 variantes
+
+- **Apertura B1-1 — Umbral inverso (lugar humilde primero):**
+> "En [barrio/calle/ciudad modesta] hay [casa/cuarto/banco del parque] que no llama la atención de nadie. [Detalle austero]. Usted no sabe quién vive ahí."
+
+- **Apertura B1-2 — El encuentro inesperado (alguien lo reconoce):**
+> "Un [día ordinario / martes / tarde de lluvia], alguien en [lugar cotidiano] reconoció a [Nombre]. No estaba en un teatro, ni en un estadio. Estaba [haciendo algo completamente ordinario]."
+
+- **Apertura B1-3 — La pregunta directa al espectador:**
+> "Si te dijera que la persona que [logro icónico] vive hoy en [descripción modesta], ¿lo creerías? La mayoría no lo cree hasta que lo ve."
+
+---
+
+### 5. Aperturas rotativas Bloque 7 — 3 variantes (el quiebre o elección)
+
+- **Apertura B7-1 — La fecha exacta del quiebre:**
+> "[Año]. Fue entonces cuando [Nombre] tomó una decisión que nadie de su entorno entendió. [El hecho concreto]."
+
+- **Apertura B7-2 — La frase que lo explica todo:**
+> "[Nombre] lo dijo una sola vez, en una entrevista que casi nadie recordó: '[cita real o muy plausible]'. En ese momento quedó claro todo."
+
+- **Apertura B7-3 — El contraste con un contemporáneo:**
+> "Mientras [contemporáneo del mismo nivel] [acción contrastante — construyó fortuna, siguió en la fama], [Nombre] eligió exactamente lo contrario. [El hecho concreto de la elección]."
+
+---
+
 ## Checklist antes del TTS
 
 - [ ] Subtipo PVA anotado en línea 1 del guion
@@ -295,6 +414,9 @@ Cerrar respondiendo explícitamente la pregunta del título.
 - [ ] Bloque 4 presenta cifras como estimaciones con fuente
 - [ ] Bloque 7 incluye frase real del personaje
 - [ ] Longitud medida con `wc -m`: entre 24,500 y 25,500 chars
+- [ ] 3 [EDITORIAL] presentes en B3, B7 y B9
+- [ ] Google Trends corrido — pregunta respondida en B7
+- [ ] Título formula registrada en metadata.json
 - [ ] Título en formato PVA (no "Así es/fue la lujosa vida de X")
 - [ ] validador_guion.py **NO correr** — este arco no tiene arco de riqueza en primeros 10 min
 

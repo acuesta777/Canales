@@ -1,0 +1,16 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo acuarela.
+
+Look:
+- Fondo de papel crema (#f4ecdc) con relieve de papel prensado en frío: feTurbulence + feDiffuseLighting con feDistantLight, encima de todo en multiply.
+- Cada mancha usa un filtro de acuarela: feDisplacementMap con ruido de baja frecuencia (borde irregular), feGaussianBlur suave, granulado del pigmento (alpha tomada de un ruido fino con feComposite in) y borde oscuro de secado: la forma menos su versión erosionada (feMorphology erode + blur, feComposite out) oscurecida con feColorMatrix.
+- Capas en mix-blend multiply, como veladuras: cielo azul→durazno, sol cálido, cordillera violeta, motivo principal, colinas verdes y pinceladas secas oscuras. Debajo del motivo principal, una “reserva” del color del papel para que no se transparenten las capas de atrás.
+- Las manchas aparecen “floreciendo”: máscara con un óvalo desplazado que crece con spring.
+
+Tipografía: Fraunces itálica 600, azul tinta, entra letra por letra (spring + desenfoque); subrayado de pincel que se dibuja con strokeDashoffset.
+
+Movimiento:
+- Push-in lento (scale 1 → 1.075) con paralaje por capa.
+- Un elemento se transforma de a poco (ej.: la nieve que se encoge) y una forma se dibuja con una máscara de trazo que avanza (strokeDashoffset), con reflejos que corren por dentro.
+- Remate entre los frames 95-115: una floración grande de pigmento y una frase corta en itálica.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

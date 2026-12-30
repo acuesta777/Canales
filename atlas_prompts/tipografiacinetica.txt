@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo tipografía cinética. Solo texto, nada de ilustraciones.
+
+Look:
+- Tres fondos que se alternan con cortes secos: crema #F1EADB, terracota #C4552E y negro #111010. Cambiá de escena cada 16-36 frames.
+- Marco editorial fijo en mono: título arriba a la izquierda, "Nº 0X / 06" arriba a la derecha, timecode abajo, barra de progreso fina y marcas de registro en las esquinas; todo invierte su color según el fondo.
+- Grano (multiply sobre claro, screen sobre negro).
+
+Tipografía: Archivo Black y Anton (grotescas muy pesadas) para las palabras grandes; Space Mono chica para rótulos, filas que corren y un texto que se tipea.
+
+Movimiento:
+- Cada palabra clave entra con spring desde scale 3 (300%) con un poco de blur, más un sacudón de 6 frames en el impacto.
+- Copia en contorno (text-stroke) gigante detrás, a baja opacidad.
+- Kerning que se abre (letterSpacing animado).
+- Lista de frases que suben dentro de máscaras (overflow hidden) y se tachan con una barra terracota que crece con scaleX.
+- Palabra partida en dos mitades (clip-path) que entran desde lados opuestos.
+- Remate: "MÁS" llena la pantalla, se reduce a un punto y ese punto queda como el final de la frase.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

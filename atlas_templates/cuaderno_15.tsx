@@ -1,5 +1,5 @@
 import React from "react";
-import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from "remotion";
+import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing, Img, staticFile} from "remotion";
 import {loadFont as loadKalam} from "@remotion/google-fonts/Kalam";
 import {loadFont as loadIndie} from "@remotion/google-fonts/IndieFlower";
 
@@ -11,6 +11,7 @@ export type Cuaderno15Props = {
   items: string[];   // máx. 6
   ganador: number;   // índice del ítem que se resalta
   nota: string;      // nota roja del remate
+  foto?: string;     // foto del personaje (polaroid a la derecha)
 };
 
 const AZUL = "#1f3a93";
@@ -31,7 +32,7 @@ const nubePath = (cx: number, cy: number, rx: number, ry: number, n = 14) => {
   return d;
 };
 
-export const Cuaderno15: React.FC<Cuaderno15Props> = ({titulo, items, ganador, nota}) => {
+export const Cuaderno15: React.FC<Cuaderno15Props> = ({titulo, items, ganador, nota, foto}) => {
   const frame = useCurrentFrame();
   const {fps, durationInFrames: D} = useVideoConfig();
   const t = (a: number, b: number) =>
@@ -50,7 +51,10 @@ export const Cuaderno15: React.FC<Cuaderno15Props> = ({titulo, items, ganador, n
   const raya1 = t(r + 68, r + 78);
   const raya2 = t(r + 76, r + 86);
 
-  const ancho = (s: string, px: number) => Math.min(1300, s.length * px * 0.5);
+  // con foto, la lista se achica para dejarle la columna derecha
+  const largo = Math.max(1, ...lista.map((s) => s.length + 2));
+  const fs = foto ? Math.max(40, Math.min(72, 780 / (largo * 0.46))) : 72;
+  const ancho = (s: string, px: number) => Math.min(foto ? 800 : 1300, s.length * (px === 72 ? fs : px) * 0.5);
   const gy = Y0 + ganador * PASO;
   const gw = ancho(lista[ganador] ?? "", 72);
 
@@ -116,13 +120,13 @@ export const Cuaderno15: React.FC<Cuaderno15Props> = ({titulo, items, ganador, n
               stroke={AZUL} strokeWidth={6} fill="none" strokeLinecap="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - t(34, 44)} />
             {lista.map((s, i) => (
               <g key={i} clipPath={`url(#c${i})`}>
-                <text x={X} y={Y0 + i * PASO} fontFamily={kalam} fontSize={72} fill={AZUL}>{`• ${s}`}</text>
+                <text x={X} y={Y0 + i * PASO} fontFamily={kalam} fontSize={fs} fill={AZUL}>{`• ${s}`}</text>
               </g>
             ))}
             <path d={nubePath(X + gw / 2 + 5, gy - 22, gw / 2 + 62, 58)} fill="none" stroke={AZUL} strokeWidth={6}
               strokeLinejoin="round" pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - nube} opacity={nube > 0 ? 1 : 0} />
             <g opacity={frame >= r + 55 ? 1 : 0}
-              transform={`translate(${Math.min(1420, X + gw + 270)} ${gy}) scale(${sello}) rotate(-8)`}>
+              transform={`translate(${foto ? X + 300 : Math.min(1420, X + gw + 270)} ${foto ? Y0 + n * PASO + 70 : gy}) scale(${sello}) rotate(-8)`}>
               <text textAnchor="middle" y={-10} fontFamily={indie} fontSize={96} fill={ROJO}>{nota}</text>
               <line x1={-150} x2={150} y1={20} y2={14} stroke={ROJO} strokeWidth={6} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - raya1} />
               <line x1={-135} x2={140} y1={38} y2={32} stroke={ROJO} strokeWidth={5} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - raya2} />
@@ -138,6 +142,13 @@ export const Cuaderno15: React.FC<Cuaderno15Props> = ({titulo, items, ganador, n
           </g>
         </g>
       </svg>
+      {foto ? (
+        <div style={{position: "absolute", left: 1210, top: 270, width: 440, padding: "18px 18px 70px", background: "#fff",
+          boxShadow: "0 18px 40px rgba(0,0,0,0.35)", transform: `translateY(${(1 - entra) * 1100}px) rotate(3deg)`}}>
+          <Img src={staticFile(foto)} style={{width: "100%", height: 500, objectFit: "cover", objectPosition: "50% 20%"}} />
+          <div style={{position: "absolute", left: 160, top: -28, width: 160, height: 56, background: "rgba(240,220,150,0.8)", transform: "rotate(-4deg)"}} />
+        </div>
+      ) : null}
     </AbsoluteFill>
   );
 };

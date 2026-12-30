@@ -1,0 +1,16 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "interfaz de vidrio" (glassmorphism).
+
+Look:
+- Fondo azul noche con 5 manchas de color (rosa, violeta, celeste, naranja, verde) que se desplazan lento, todas con blur(100px), y una trama de puntitos.
+- Tarjetas translúcidas: degradé blanco 20% → 6%, backdrop-filter blur(30px) saturate(170%), borde de 1,5 px blanco 26%, filo de luz arriba (inset box-shadow) y sombra suave profunda; un reflejo diagonal que se desliza.
+- Profundidad: cada tarjeta con su propio perspective() + translate3d + rotateX/Y/Z (no uses preserve-3d porque rompe el backdrop-filter).
+- Widgets: gráfico de línea conceptual con etiqueta "gráfico ilustrativo" (sin números), anillo de progreso con degradé, lista de tareas con checks, tarjeta de próximo video, comentarios.
+
+Tipografía: Poppins 700-800 para títulos, Inter 500-600 para la interfaz.
+
+Movimiento:
+- Las tarjetas entran escalonadas con spring() desde atrás y abajo, flotando desordenadas.
+- Un cursor recorre la lista y tilda tareas (presión + onda), la línea del gráfico se dibuja con clip y un punto que late; entra una notificación de vidrio desde la derecha.
+- Remate (frame 84-130): un spring lleva todas las tarjetas a una grilla perfecta (rotaciones y Z a cero), el anillo se completa y aparece una píldora de vidrio "Todo en orden" con un check que se dibuja (strokeDashoffset) y una onda que se expande.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

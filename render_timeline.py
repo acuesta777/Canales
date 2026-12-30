@@ -312,7 +312,7 @@ def main():
     if "--canal" in sys.argv:
         canal = sys.argv[sys.argv.index("--canal") + 1]
     else:
-        canal = carpeta.parent.name
+        canal = __import__('nombres').nicho(carpeta)
         print(f"  {AMARILLO}⚠{RESET} --canal no especificado, infiriendo: {canal}")
 
     preview_sec = None

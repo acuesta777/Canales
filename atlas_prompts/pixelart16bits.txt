@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo pixel art de 16 bits.
+
+Look:
+- Grilla real: un SVG con viewBox 0 0 320 180 escalado a 1920×1080 con shapeRendering="crispEdges" y todas las posiciones redondeadas a enteros (×6 = píxeles gordos).
+- Paleta limitada de 16 colores definida en un objeto; el cielo en bandas con tramado (dither) en las transiciones usando patterns de 2×2.
+- Paralaje de 3 capas: montañas violetas con nieve (columnas de 1 px), colinas con pinos de píxeles y suelo de pasto y tierra en tiles de 8 px, con un pozo.
+- Personaje propio armado con rectángulos (gorra, buzo, pantalón) con contorno de 1 px; animación de carrera de 4 cuadros, pose de salto y pose agarrado al mástil.
+- Monedas que giran cambiando el ancho 6-4-2-4, “100” que sube al agarrarlas, plataforma de ladrillos, HUD con puntos, monedas, mundo, vidas en corazones y tiempo.
+- Scanlines suaves encima.
+
+Tipografía: Press Start 2P para el HUD y los títulos, Silkscreen para la línea secundaria.
+
+Movimiento:
+- Cartel “NIVEL 1 / TU PRIMER CANAL” cae con spring y se va hacia arriba.
+- La cámara sigue al personaje; corre, salta el pozo y recoge monedas en arco (detección de colisión por frame).
+- Remate (frames 97-115): salta al mástil, la bandera sube, estalla confeti de píxeles con gravedad y entra “¡NIVEL COMPLETADO!” titilando; el puntaje suma 1000.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

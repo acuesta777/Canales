@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo mapa topográfico.
+
+Look:
+- Campo de elevación propio: value noise determinista (fbm de 3 octavas) + gaussianas para el macizo y los cerros vecinos, con caída a los bordes para que todas las curvas cierren.
+- Curvas de nivel con marching squares calculadas una vez, encadenadas en polilíneas. Líneas finas marrones y curvas maestras más gruesas con cota escrita sobre la línea.
+- Hipsometría: cada nivel rellena sus curvas cerradas de abajo hacia arriba, de verde seco a tierra y a blanco nieve en la cima.
+- Marco cartográfico con borde ajedrezado, coordenadas en los márgenes, grilla punteada, rosa con el norte, escala gráfica, pliegues del papel y grano en multiply.
+
+Tipografía: Work Sans 800-900 para el título en cartela y los campamentos; IBM Plex Mono para coordenadas, cotas y datos.
+
+Movimiento:
+- Las curvas se dibujan con pathLength=1 y strokeDashoffset, escalonadas por nivel, y los rellenos aparecen detrás.
+- El título entra letra por letra con spring.
+- Un sendero rojo punteado avanza revelado por una máscara; los campamentos (triángulo + nombre + altura) aparecen con spring cuando el marcador pasa.
+- Abajo, un perfil de elevación se grafica en sincronía con un contador de metros.
+- Remate (frames 100-130): zoom hacia la cumbre, etiqueta "6.961 m" con spring y anillos que pulsan.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

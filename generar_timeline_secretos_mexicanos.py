@@ -22,16 +22,17 @@ OR_MODEL    = "google/gemini-2.5-flash-lite"
 OR_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 
 VALID_TRIGGERS = {"CIUDAD","PRENSA","DINERO","POBREZA","HOSPITAL","CINE","RADIO",
-                  "CONCIERTO","ACCIDENTE","DOCUMENTO","INTERIOR","FUNERAL","ENFERMEDAD","ROMANCE"}
+                  "CONCIERTO","ACCIDENTE","DOCUMENTO","INTERIOR","FUNERAL","ENFERMEDAD","ROMANCE",
+                  "PROPIEDAD","POSESIONES"}
 
 # ── Prompt principal ─────────────────────────────────────────────────────────
 SYSTEM_PROMPT = """You are a Visual Timeline Planner for a Spanish-language YouTube documentary channel called "Secretos Mexicanos".
 
-YOUR JOB: Read each sentence from the narration and decide if it strongly and clearly evokes one of the 14 trigger types. If yes, assign the trigger and write an image prompt. If not, mark it as YT_CLIP.
+YOUR JOB: Read each sentence from the narration and decide if it strongly and clearly evokes one of the 16 trigger types. If yes, assign the trigger and write an image prompt. If not, mark it as YT_CLIP.
 
 🔴 MANDATORY OPENING PLACE RULE: If the VERY FIRST ENTRY of the FIRST BATCH contains a city or location name — you MUST generate a CIUDAD insert at start_seconds=0 showing that exact city. NEVER skip the opening city even if it appears in a date line. The city is ALWAYS the first trigger when it appears at t=0.
 
-THE 14 TRIGGERS — only assign when the sentence CLEARLY and SPECIFICALLY mentions:
+THE 16 TRIGGERS — only assign when the sentence CLEARLY and SPECIFICALLY mentions:
 
 1. CIUDAD — a specific city, street, neighborhood, landmark, airport, prison, border crossing, or geographic place
    → image: cinematic shot of that exact place
@@ -79,6 +80,13 @@ THE 14 TRIGGERS — only assign when the sentence CLEARLY and SPECIFICALLY menti
 14. ROMANCE — a romantic relationship: girlfriend, boyfriend, wife, husband, lover, affair, falling in love, getting married
     → CRITICAL: "esposa" by itself could mean he had a wife (trigger) OR be mentioned in passing. Only trigger if the sentence is clearly about the romantic relationship itself.
     → image: silhouette of the partner from behind, no face, romantic lighting
+
+15. PROPIEDAD — a house, mansion, ranch, apartment, land, real estate, property owned or lost
+    → image: exterior of a large Mexican mansion, empty ranch at dusk, luxury property gates
+    → IMPORTANT: generic "lugar" or "casa" in metaphors does NOT trigger. Must refer to an actual property.
+
+16. POSESIONES — luxury possessions: cars, watches, jewelry, designer clothes, expensive objects, fleet of vehicles
+    → image: luxury car keys on a marble surface, collection of watches, expensive jewelry on velvet
 
 STRICT RULES:
 - Analyze the FULL MEANING of each sentence, not just individual words
@@ -346,7 +354,8 @@ TRIGGER_COLORS = {
     "POBREZA": "#f59e0b", "HOSPITAL": "#ef4444", "CINE": "#ec4899",
     "RADIO": "#06b6d4", "CONCIERTO": "#a855f7", "ACCIDENTE": "#dc2626",
     "DOCUMENTO": "#78716c", "INTERIOR": "#475569", "FUNERAL": "#1e293b",
-    "ENFERMEDAD": "#7f1d1d", "ROMANCE": "#be185d", "YT_CLIP": "#374151",
+    "ENFERMEDAD": "#7f1d1d", "ROMANCE": "#be185d",
+    "PROPIEDAD": "#92400e", "POSESIONES": "#b45309", "YT_CLIP": "#374151",
 }
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))

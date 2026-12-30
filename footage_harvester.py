@@ -26,6 +26,9 @@ API keys requeridas:
     ~/.muapi_key    — https://api.muapi.ai (fallback IA)
 """
 
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from agencias import url_de_agencia, archivo_de_agencia
 import sys, os, json, time, subprocess, urllib.request, urllib.error, urllib.parse
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
@@ -179,7 +182,7 @@ def texto_a_query_en(texto_es, personaje=""):
                if w and w[0].isupper() and len(w) > 3
                and w.lower() not in _STOP_ES and not w.isdigit()]
     # Excluir el personaje mismo para no buscar su cara (usamos B-roll genérico)
-    slug = personaje.replace("_", " ").lower()
+    slug = __import__('nombres').sin_codigo(personaje).replace('_', ' ').lower()
     propios = [p for p in propios if p.lower() not in slug.split()][:2]
     partes.extend(propios)
 
@@ -345,7 +348,7 @@ def buscar_brave_imagen(query, api_key, count=5):
                 continue
             props = r.get("properties", {})
             img_url = props.get("url") or r.get("thumbnail", {}).get("src")
-            if img_url:
+            if img_url and not url_de_agencia(src, img_url):
                 urls.append(img_url)
         return urls
     except Exception:
@@ -356,6 +359,9 @@ def imagen_url_a_clip(img_url, clip_final, footage_dir, idx):
     """Descarga imagen de URL y la convierte a clip Ken Burns."""
     tmp_img = footage_dir / f"_tmp_brave_{idx:03d}.jpg"
     descargar(img_url, tmp_img)
+    if tmp_img.exists() and archivo_de_agencia(tmp_img.read_bytes()):
+        tmp_img.unlink()
+        raise RuntimeError("foto de agencia: descartada")
     imagen_a_clip(tmp_img, clip_final, index=idx)
     tmp_img.unlink(missing_ok=True)
 

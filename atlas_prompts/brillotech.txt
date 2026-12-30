@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "brillo tech".
+
+Look:
+- Fondo azul marino profundo con degradé radial y dos halos de color (cian abajo a la izquierda, violeta arriba a la derecha).
+- Grilla en perspectiva: un plano con dos linear-gradient de líneas cian, rotateX(74deg) dentro de un contenedor con perspective, que se desplaza lento y se funde con un mask-image.
+- Íconos y diagrama en SVG de línea fina (teléfono, antena reticulada con ondas, servidor con LEDs que parpadean, otro teléfono), todos con un filtro de glow: dos feGaussianBlur fusionados con feMerge sobre el trazo original.
+- Cables como curvas Bézier cúbicas con degradé cian → violeta que se dibujan con strokeDashoffset, y un segundo trazo punteado que corre encima.
+- Partículas en 3 profundidades, scanlines con repeating-linear-gradient, viñeta y grano.
+
+Tipografía: Space Grotesk 500/700 para el título (la palabra clave en cian con text-shadow de neón), Inter para las etiquetas y Space Mono para numeración y tags.
+
+Movimiento:
+- El título entra en dos líneas con spring + blur; los nodos aparecen escalonados con spring.
+- Un paquete de luz con estela (punto blanco + bloom) recorre los cables calculando la posición sobre la Bézier; en cada nodo dispara un anillo expansivo y un tag tipo píldora ("SE CIFRA", "VIAJA POR RADIO"…).
+- Remate (frames 108-135): llega al teléfono destino, estallido de rayitas, aparece la burbuja "¡Hola!" y se dibuja el doble tilde, que se vuelve cian; una píldora arriba pasa de "Entregado" a "Leído" mientras la cámara se acerca con Easing.poly(4).
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

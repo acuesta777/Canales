@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "arcade vectorial".
+
+Look:
+- Fondo casi negro azulado; todo son trazos de una línea (sin rellenos).
+- Bloom: filtro con tres feGaussianBlur (2,5, 10 y 26 px) sumados con feMerge al original.
+- Estela de fósforo: los objetos que se mueven se dibujan también en los cuadros anteriores (f-1, f-2, f-3, f-5) con opacidad que cae.
+- La partida es un guion determinista: asteroides poligonales irregulares que derivan y giran, una nave triangular que rota hacia cada blanco, balas que viajan 10 cuadros, impactos que parten el asteroide en dos y sueltan segmentos que vuelan.
+- Campo de estrellas en puntos y un parpadeo leve del monitor.
+
+Tipografía: una fuente de vectores propia (cada letra es una polilínea en una grilla de 4×6) y números de 7 segmentos para el puntaje y el récord.
+
+Movimiento:
+- El título se dibuja trazo a trazo con spring de escala; "JUGADOR 1" titila.
+- El puntaje sube con cada impacto.
+- Remate (frames 96-130): ráfaga triple, explosión de 64 líneas con anillos que se expanden, el resto de los asteroides estalla en cadena, sacudón de pantalla y destello, y "NUEVO RÉCORD" parpadea en amarillo mientras el puntaje pasa al récord.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

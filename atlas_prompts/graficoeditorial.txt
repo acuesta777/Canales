@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "gráfico editorial" de revista.
+
+Look:
+- Papel crema con fibra (feTurbulence estirado en multiply) y grano. Filetes dobles arriba, volanta roja en mayúsculas espaciadas y sección a la derecha.
+- Gráfico conceptual sin cifras: ejes negros con flechas rotulados "TIEMPO" y "RESULTADOS", grilla punteada, una recta discontinua gris ("lo que esperás") y la curva real en tinta negra: casi plana con leves ondulaciones y después sube fuerte.
+- Franja vertical rayada (pattern a 45°, líneas punteadas a los lados) con el rótulo "ACÁ ABANDONA LA MAYORÍA".
+- Anotaciones manuscritas en azul y rojo con flechas finas que se dibujan, y una llave bajo el tramo plano: "meses sin ver nada…".
+- Columna lateral "Cómo leerlo" con leyenda y una cita en serif itálica. Pie: "Gráfico ilustrativo. Curva conceptual, sin datos reales."
+
+Tipografía: Fraunces 800 para el titular (la palabra clave en itálica roja), Work Sans para notas y rótulos, Caveat para lo manuscrito.
+
+Movimiento:
+- El titular entra palabra por palabra con spring() desde una máscara; filetes y ejes se trazan.
+- La curva se dibuja con strokeDashoffset y un punto rojo en la punta; lenta en el tramo plano y rápida en la subida. Leve push-in de cámara.
+- Remate (frame 96-115): el codo de la curva se ilumina (halo radial + anillos que pulsan), sube una línea guía y aparece "acá empieza" en serif itálica roja.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

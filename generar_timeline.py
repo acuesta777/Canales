@@ -270,7 +270,7 @@ def main():
         sys.exit(1)
 
     client = anthropic.Anthropic(api_key=api_key)
-    player_name = nombre.replace('_', ' ').title()
+    player_name = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
 
     print(f"\n{'═'*62}")
     print(f"  VISUAL TIMELINE PLANNER — {player_name.upper()}")

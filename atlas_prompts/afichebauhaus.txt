@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "afiche Bauhaus".
+
+Look:
+- Fondo crema #efe5cf con grano y fibra de papel (feTurbulence en multiply) y viñeta suave.
+- Paleta estricta: rojo #d4342a, azul #1d4f9e, amarillo #f1b80a, negro #161514. Sin degradés ni sombras.
+- Grilla constructiva de 12 columnas que se traza al inicio, una diagonal fina siempre presente y una banda diagonal negra + roja en el remate.
+- Solo formas primarias: círculo, cuadrado, triángulo y barra. Anillos con mask (círculo negro en la máscara), el cuadrado se vuelve círculo animando rx.
+
+Tipografía: Jost en minúsculas (700 para titulares, 400 con mucho tracking para los datos).
+
+Movimiento:
+- Todo se mueve con una función seq() de keyframes y un easing bezier(0.75, 0, 0.08, 1): arranca rápido y clava en seco. En cada llegada, un impulso corto sacude la cámara 2-3 px.
+- Las formas entran deslizándose desde fuera de cuadro; el cuadrado y el triángulo rotan de a 90°.
+- El título entra con spring desde la izquierda.
+- Remate (frames 80-125): el título sale, la barra negra gira 90° y se vuelve el "1", el círculo rojo se agujerea y es el primer "0", el cuadrado azul se redondea en el segundo "0" con una cuña amarilla; entra la columna de texto y la banda diagonal, y queda armado el afiche completo.
+- Secundarios: aguja de reloj que gira, hilera de puntos que se encienden en secuencia, arco que orbita. Push-in muy leve.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

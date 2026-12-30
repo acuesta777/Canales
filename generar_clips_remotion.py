@@ -14,12 +14,15 @@ Uso:
 Env: SCRATCHPAD — trabaja en scratchpad, NO toca pipeline hasta integración.
 """
 
-import sys, os, json, time, subprocess, shutil, urllib.request, tempfile, argparse
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from agencias import url_de_agencia, archivo_de_agencia
+import sys, os, json, time, subprocess, shutil, urllib.request, tempfile, argparse, zlib
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # ── Estilos que necesitan imagen de fondo AI33 ────────────────────────────────
-STYLES_NEED_BG = {"#07"}
+STYLES_NEED_BG = set()   # #07 ya no usa fondo pagado: el mapa se dibuja entero en código
 # Estilos que necesitan FOTO REAL del protagonista (carpeta fotos_protagonista/), no imagen AI
 STYLES_NEED_PHOTO = {"#26"}
 TEMPLATES_DIR = Path(__file__).resolve().parent / "atlas_templates"
@@ -59,9 +62,46 @@ def build_bg_prompt(seg):
         return seg.get("ia_prompt", f"Imagen cinematográfica relacionada con: {covers[:80]}. Fotorrealista, 4K, sin texto.")
     return None
 
+import threading
+_SEMILLA = os.urandom(8).hex()
+_TURNO = threading.local()
+
+
+def _turno(seg, carpeta):
+    """Qué número de plano de su estilo es este dentro del video."""
+    familia = lambda a: {"V01": "V", "V02": "V", "V03": "V"}.get(a, a)
+    tl = Path(carpeta) / "05-montaje" / "timeline.json"
+    segs = json.loads(tl.read_text())["visual_timeline"] if tl.exists() else []
+    ids = [x["segment_id"] for x in sorted(segs, key=lambda x: x["start_seconds"])
+           if x.get("type") == "plano_animado" and familia(x.get("atlas_id")) == familia(seg.get("atlas_id"))]
+    return ids.index(seg["segment_id"]) if seg["segment_id"] in ids else 0
+
+
+def _plantilla(nombre):
+    """Plantilla del estilo: la original o una de sus variantes de animación (mismo diseño), al azar en cada corrida.
+    Las variantes las crea variantes.py en atlas_templates/variantes/<plantilla>/."""
+    import random
+    global ULTIMA_PLANTILLA
+    ULTIMA_PLANTILLA = nombre
+    original = TEMPLATES_DIR / nombre
+    forzada = os.environ.get("FORZAR_VARIANTE")
+    if forzada:
+        return Path(forzada).read_text()
+    opciones = [original, *sorted((TEMPLATES_DIR / "variantes" / original.stem).glob("v*.tsx"))]
+    random.Random(f"{_SEMILLA}{nombre}").shuffle(opciones)   # barajadas distinto en cada corrida
+    return opciones[getattr(_TURNO, "k", 0) % len(opciones)].read_text()   # sin repetir dentro del video
+
+
 # ── Prompts TSX completos del Atlas (un componente listo para render) ─────────
 # Cada función recibe el segmento y retorna el TSX completo parametrizado
 def build_tsx(seg, bg_filename=None, foto_filename=None, carpeta=None):
+    if seg.get("atlas_id") in ("V04", "V05", "V06"):
+        import planos_nuevos
+        return planos_nuevos.codigo(seg, max(90, min(300, int(seg.get("duration", 6.0) * 30))),
+                                    _frases_cortas(seg.get("covers_text", ""))[0],
+                                    seg.get("variante") or carpeta.name)
+    if seg.get("atlas_id", "").startswith("V"):
+        return _tsx_vidrush(seg, carpeta, max(90, min(360, int(seg.get("duration", 6.0) * 30))))
     atlas_id    = seg.get("atlas_id", "")
     covers      = seg.get("covers_text", "")[:120]
     origen      = seg.get("traslado_origen", "")
@@ -80,6 +120,8 @@ def build_tsx(seg, bg_filename=None, foto_filename=None, carpeta=None):
       <Img src={{staticFile("{bg_filename}")}} style={{{{ position:"absolute", top:0, left:0, width:1920, height:1080, objectFit:"cover" }}}} />
       <div style={{{{ position:"absolute", top:0, left:0, width:1920, height:1080, background:"rgba(0,0,20,0.42)" }}}} />'''
 
+    if _re.search(CTA, covers, _re.I):
+        atlas_id = seg["atlas_id"] = "#03"
     if atlas_id == "#26":
         return _tsx_diario(seg, foto_filename, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#23":
@@ -97,16 +139,22 @@ def build_tsx(seg, bg_filename=None, foto_filename=None, carpeta=None):
     if atlas_id == "#14":
         return _tsx_plano(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#15" and len(_cuaderno_props(seg)["items"]) >= 2:
-        return _tsx_cuaderno(seg, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
+        return _tsx_cuaderno(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if seg.get("plano_tipo") == "pregunta":
         pregunta = seg.get("pregunta_texto", covers[:60].upper())
         return _tsx_pregunta(pregunta, duration_f, bg_import, bg_element)
+    if atlas_id == "#12":
+        return _tsx_hilos(seg, carpeta, duration_f)
+    if atlas_id == "#19":
+        return _tsx_sombras(seg, carpeta, duration_f)
+    if atlas_id == "#11":
+        return _tsx_flujo(seg, carpeta, duration_f)
     if atlas_id == "#07":
-        return _tsx_mapa_transporte(origen, destino, covers, duration_f, bg_import, bg_element)
+        return _tsx_mapa(seg, carpeta, duration_f)
     if atlas_id == "#10":
         return _tsx_cinetica(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#09":
-        return _tsx_grafico_editorial(stat or covers[:40], covers, duration_f)
+        return _tsx_editorial(seg, carpeta, duration_f)
     if atlas_id in ("#36", "#37", "#40", "#42", "#01", "#03", "#05", "#13", "#27", "#28", "#31", "#32", "#33", "#17", "#20", "#29", "#30", "#34", "#35"):
         return _tsx_con_foto(seg, carpeta, min(300, max(150, int(seg.get("duration", 6.0) * 30))))
     if atlas_id == "#08":
@@ -508,8 +556,11 @@ def asegurar_fotos(carpeta, maximo=5):
     if any(f.suffix.lower() in exts for sub in ("fotos_protagonista", "imagenes")
            for f in (carpeta / sub).glob("*")):
         return True
+    import fotos_personaje      # 1.º las fotos del personaje que ya tienes en Downloads/Varios/personajes
+    if fotos_personaje.traer_fotos(carpeta):
+        return True
     from PIL import Image
-    nombre = _re.sub(r"_v\d+$", "", carpeta.name).replace("_", " ").title()
+    nombre = _nombre_personaje(carpeta)
     destino = carpeta / "fotos_protagonista"
     n = 0
     try:
@@ -526,7 +577,10 @@ def asegurar_fotos(carpeta, maximo=5):
             break
         try:
             req = urllib.request.Request(r["properties"]["url"], headers={"User-Agent": "Mozilla/5.0"})
-            im = Image.open(io.BytesIO(urllib.request.urlopen(req, timeout=20).read(15_000_000))).convert("RGB")
+            datos = urllib.request.urlopen(req, timeout=20).read(15_000_000)
+            if url_de_agencia(r.get("url"), r["properties"]["url"]) or archivo_de_agencia(datos):
+                continue
+            im = Image.open(io.BytesIO(datos)).convert("RGB")
             if min(im.size) < 500:
                 continue
             destino.mkdir(parents=True, exist_ok=True)
@@ -548,6 +602,7 @@ def _pick_foto(seg, carpeta, public_dir):
         d = carpeta / sub
         if d.exists():
             fotos += sorted(f for f in d.glob("*") if f.suffix.lower() in exts)
+    fotos = _aptas(carpeta, fotos)
     if not fotos:
         return None, "50% 0%"
     # preferir verticales/grandes primero
@@ -582,7 +637,7 @@ def _periodico_props(seg, carpeta, foto, pos):
         covers = covers[0].upper() + covers[1:]
         if covers[-1] not in ".!?":
             covers = covers.rstrip(",;:") + "…"
-    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    nombre = _nombre_personaje(carpeta)
     apellido = nombre.split()[-1].upper()
     sents = [x.strip() for x in _re.split(r'(?<=[.!?])\s+', covers) if x.strip()]
     m = _re.search(r'(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\s+de\s+(\d{4})', covers, _re.I)
@@ -595,7 +650,7 @@ def _periodico_props(seg, carpeta, foto, pos):
         fecha=fecha, edicion="EDICIÓN ESPECIAL", clima="☁ EDICIÓN VESPERTINA",
         folio="AÑO LXII · N.° 21.891 · 24 PÁGINAS · PRECIO 150",
         titular="",  # obligatorio en seg["periodico"], lo redacta Claude con el audio del segmento
-        bajada=(sents[0] if sents else covers)[:120],
+        bajada=__import__("textwrap").shorten(sents[0] if sents else covers, 120, placeholder="…"),
         col1=" ".join(sents[:half])[:360] or covers[:360],
         col3=" ".join(sents[half:])[:260],
         aviso1="NOTICIA DEL DÍA", aviso2=(f"Edición {anio}" if anio else "Edición de colección"),
@@ -607,9 +662,10 @@ def _periodico_props(seg, carpeta, foto, pos):
 
 def _tsx_diario(seg, foto_filename, carpeta, duration_f):
     import json as _json
-    tpl = (TEMPLATES_DIR / "diario_26.tsx").read_text()
+    tpl = _plantilla("diario_26.tsx")
     pos = seg.get("_pos_foto", "50% 0%")
     props = _periodico_props(seg, carpeta, foto_filename, pos)
+    props["diseno"] = (getattr(_TURNO, "k", 0) + int(_SEMILLA, 16)) % 5
     return (tpl + "\n\nconst PROPS = " + _json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Periodico26 {...PROPS} />;\n")
@@ -622,10 +678,14 @@ def _cuaderno_props(seg):
     covers = seg.get("covers_text", "")
     items = over.get("items") or seg.get("lista_items") or [
         m.strip() for m in re.findall(
-            r"\b(?!(?:19|20)\d\d\b)\d[\d.,]*\s+(?:millones de (?!d[óo]lares|pesos|euros))?(?!(?:de|del|y|a|en|al|millón|millones|mil|por)\b)"
-            r"(?:(?-i:[A-ZÁÉÍÓÚ])[\w-]+(?:\s+(?:de\s+)?(?-i:[A-ZÁÉÍÓÚ])[\w-]+)?|[\w-]+(?:\s+de\s+[\w-]+)?)"
+            r"\b(?!(?:19|20)\d\d\b)\d[\d.,]*\s+(?:millones de (?!d[óo]lares|pesos|euros))?(?!(?:de(?!\s+(?:oro|plata|bronce))|del|y|a|en|al|millón|millones|mil|por)\b)"
+            r"(?:de\s+(?:oro|plata|bronce)|(?-i:[A-ZÁÉÍÓÚ])[\w-]+(?:\s+(?:de\s+)?(?-i:[A-ZÁÉÍÓÚ])[\w-]+)?|[\w-]+(?:\s+de\s+[\w-]+)?)"
             r"(?:\s+(?:mundial(?:es)?|olímpic\w+|nacional(?:es)?|internacional(?:es)?))?",
             covers, re.IGNORECASE)]
+    if len(items) < 2 and "items" not in over:   # sin cifras suficientes: las ideas de la frase
+        partes = [re.sub(r"(\s+(en|de|del|a|al|con|por|para|y|que|el|la|los|las|un|una|su|sus))+$", "", " ".join(t.split()[:6]))
+                  for t in re.split(r"[,;:.]+", covers) if len(t.split()) >= 2]
+        items = [t[0].upper() + t[1:] for t in partes if t][:4]
     ganador = len(items) - 1 if "ganador" not in over else over["ganador"]
     if "items" not in over and re.search(r"fortuna", covers, re.IGNORECASE):
         items = items[:5] + ["¿Fortuna?"]
@@ -634,9 +694,18 @@ def _cuaderno_props(seg):
             "items": items[:6], "ganador": min(ganador, 5), "nota": over.get("nota", "¡ESTA!")}
 
 
-def _tsx_cuaderno(seg, duration_f):
-    tpl = (TEMPLATES_DIR / "cuaderno_15.tsx").read_text()
-    return (tpl + "\n\nconst PROPS: Cuaderno15Props = " + json.dumps(_cuaderno_props(seg), ensure_ascii=False) + ";\n"
+def _tsx_cuaderno(seg, carpeta, duration_f):
+    from PIL import Image
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = _aptas(carpeta, [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")])
+    props = _cuaderno_props(seg)
+    if todas:
+        foto = next((f for f in todas if f.name == seg.get("foto")), todas[seg["segment_id"] % len(todas)])
+        Image.open(foto).convert("RGB").save(public / "retrato.jpg", quality=92)
+        props["foto"] = "retrato.jpg"
+    tpl = _plantilla("cuaderno_15.tsx")
+    return (tpl + "\n\nconst PROPS: Cuaderno15Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Cuaderno15 {...PROPS} />;\n")
 
@@ -651,10 +720,11 @@ def _tsx_plano(seg, carpeta, duration_f):
         if art:
             bajada = art.group(1) + " " + bajada
     props = dict(titulo=seg.get("propiedad_location") or tipo, tipo=tipo.upper(), bajada=__import__("textwrap").shorten(",".join(bajada.split(" que ")[0].split(",")[:2]), 48, placeholder="…"),
-                 propietario=carpeta.name.replace("_v2", "").replace("_", " ").title(),
+                 propietario=_nombre_personaje(carpeta),
                  forma="edificio" if tipo in ("apartamento", "penthouse") else "casa")
+    props["foto"] = _foto(seg, carpeta)
     props.update(seg.get("plano", {}))
-    tpl = (TEMPLATES_DIR / "plano_14.tsx").read_text()
+    tpl = _plantilla("plano_14.tsx")
     return (tpl + "\n\nconst PROPS: Plano14Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Plano14 {...PROPS} />;\n")
@@ -662,10 +732,10 @@ def _tsx_plano(seg, carpeta, duration_f):
 
 def _tsx_postits(seg, carpeta, duration_f):
     from PIL import Image
-    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
     fotos = []
     for sub in ("fotos_protagonista", "imagenes"):
-        for f in sorted((carpeta / sub).glob("*")):
+        for f in _aptas(carpeta, sorted((carpeta / sub).glob("*"))):
             if len(fotos) == 5 or f.suffix.lower() not in (".jpg", ".jpeg", ".png", ".webp", ".avif"):
                 continue
             name = f"postit_{len(fotos) + 1}.jpg"
@@ -676,30 +746,64 @@ def _tsx_postits(seg, carpeta, duration_f):
             fotos.append(name)
     if not fotos:
         raise SystemExit(f"SIN FOTOS en {carpeta}/fotos_protagonista/: no se renderiza el post-it")
-    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    nombre = _nombre_personaje(carpeta)
     # nota clave: lo último que se oye (tras ":" si lo hay), máx. 36 caracteres
     covers = seg.get("covers_text", "")
-    trozo = [t for t in _re.split(r"[:.;,?!]", covers) if len(t.split()) >= 3]
-    trozo = trozo[-1].strip() if trozo else nombre
-    while len(trozo) > 36:
-        trozo = trozo.rsplit(" ", 1)[0]
-    trozo = trozo[0].upper() + trozo[1:]
+    trozo = _idea_completa(covers, 40) if covers.strip() else nombre     # sin frases cortadas
     props = dict(nombre=nombre, fotos=fotos, frase=trozo,
                  clave=max(trozo.split(), key=len).strip("«»\"'"))
     props.update(seg.get("postits", {}))
-    tpl = (TEMPLATES_DIR / "postits_22.tsx").read_text()
+    tpl = _plantilla("postits_22.tsx")
     return (tpl + "\n\nconst PROPS: Postits22Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Postits22 {...PROPS} />;\n")
 
 
-def _tsx_cinetica(seg, carpeta, duration_f):
+def _nombre_personaje(carpeta):
+    """Nombre completo de la ficha (metadata «personaje»); si no hay, el de la carpeta sin sufijos (_v2, _integrado)."""
+    meta = Path(carpeta) / "metadata.json"
+    if meta.exists():
+        completo = (json.loads(meta.read_text(encoding="utf-8")).get("personaje") or "").strip()
+        if " " in completo:
+            return completo
+    return _re.sub(r"(_v\d+|_integrado|_arco\d+|_c\d{4}\w*)+$", "", carpeta.name).replace("_", " ").title()
+
+
+def _aptas(carpeta, fotos):
+    """Si el video trae fotos_buenas.json (fotos revisadas: cara entera y centrada, no se corta al recortar), usa solo esas."""
+    f = Path(carpeta) / "fotos_buenas.json"
+    if not f.exists():
+        return fotos
+    try:
+        ok = set(json.loads(f.read_text()))
+    except Exception:
+        return fotos
+    buenas = [x for x in fotos if x.name in ok] or fotos
+    enc = Path(carpeta) / "fotos_encuadradas"      # copia con la cara centrada (encuadrar_fotos.py)
+    return [(enc / (x.name + ".jpg")) if (enc / (x.name + ".jpg")).exists() else x for x in buenas]
+
+
+def _fotos(carpeta):
+    return _aptas(carpeta, [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+            if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")])
+
+
+def _foto(seg, carpeta):
+    """Foto del segmento (la elegida, o una por turno) copiada a public/retrato.jpg."""
+    from PIL import Image
+    todas = _fotos(carpeta)
+    foto = next((f for f in todas if f.name == seg.get("foto")), todas[seg["segment_id"] % len(todas)])
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    Image.open(foto).convert("RGB").save(public / "retrato.jpg", quality=92)
+    return "retrato.jpg"
+
+
+def _cinetica_texto(seg):
+    """(claves que golpean, renglones) del plano de tipografía cinética."""
     covers = seg.get("covers_text", "")
-    # la frase más larga del segmento (descarta restos de la frase anterior)
-    frases = [f.strip(" ,;:\"“”") for f in _re.split(r"(?<=[.!?])\s+", covers)]
-    frase = max(frases, key=len).rstrip(".,")
-    # quita el arranque de la frase siguiente que quedó colgando (", y eso")
-    frase = _re.sub(r",\s*(y|pero|porque|que|aunque)(\s+\w+)?$", "", frase, flags=_re.I)
+    frase = _idea_completa(covers, 80)
+    # frase redactada al elegir el plano (planos_elegidos.json) manda sobre el recorte
+    frase = seg.get("frase") or frase
     palabras = frase.split()[:14]
     vacias = {"una","uno","unos","unas","que","como","para","pero","porque","donde","cuando","desde","hasta","sobre","entre","este","esta","estos","ese","esa","los","las","del","con","por","sin","más","muy","ser","fue","era","son","hay","sus","les","nos"}
     claves = [w.strip("¿?¡!,.;:\"“”") for w in palabras]
@@ -713,10 +817,24 @@ def _tsx_cinetica(seg, carpeta, duration_f):
         else:
             actual = (actual + " " + w).strip()
     lineas.append(actual)
-    props = dict(titulo=carpeta.name.replace("_v2", "").replace("_", " ").title(),
-                 numero=f"{seg.get('segment_id', 0):02d}", claves=claves or palabras[:3], lineas=lineas[:4])
+    return claves or palabras[:3], lineas[:4]
+
+
+def golpes_cinetica(seg):
+    """Segundos (desde que entra el plano) en que aparece cada palabra, renglón y el remate."""
+    claves, lineas = _cinetica_texto(seg)
+    d = min(300, max(150, int(seg.get("duration", 6.0) * 30)))
+    fin = round(d * 0.48)
+    cuadros = [round(i * fin / len(claves)) for i in range(len(claves))] + [fin + k * 7 for k in range(len(lineas))] + [round(d * 0.78)]
+    return [c / 30 for c in cuadros]
+
+
+def _tsx_cinetica(seg, carpeta, duration_f):
+    claves, lineas = _cinetica_texto(seg)
+    props = dict(titulo=_nombre_personaje(carpeta), claves=claves, lineas=lineas)
+    props["foto"] = _foto(seg, carpeta)
     props.update(seg.get("cinetica", {}))
-    tpl = (TEMPLATES_DIR / "tipografia_10.tsx").read_text()
+    tpl = _plantilla("tipografia_10.tsx")
     return (tpl + "\n\nconst PROPS: Tipografia10Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Tipografia10 {...PROPS} />;\n")
@@ -724,28 +842,24 @@ def _tsx_cinetica(seg, carpeta, duration_f):
 
 def _tsx_manga(seg, carpeta, duration_f):
     from PIL import Image
-    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
-    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
-             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = _aptas(carpeta, [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")])
     todas.sort(key=lambda f: f.stat().st_size, reverse=True)   # las de más detalle primero
     fotos = []
     for f in todas[:4]:
         name = f"manga_{len(fotos) + 1}.jpg"
         Image.open(f).convert("RGB").save(public / name, quality=92)
         fotos.append(name)
-    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    nombre = _nombre_personaje(carpeta)
     covers = seg.get("covers_text", "").strip()
-    frase = max(_re.split(r"(?<=[.!?])\s+", covers), key=len).strip(" .,")
-    cartela = __import__("textwrap").shorten(frase, 120, placeholder="…")
-    # si el segmento corta a media frase, no dejar "en el" colgando
-    corta = _re.sub(r"(\s+(en|de|del|a|al|con|por|para|y|que|el|la|los|las|un|una|su|sus))+$", "", cartela, flags=_re.I)
-    cartela = corta + "…" if corta != cartela else cartela
+    cartela = _idea_completa(covers, 90)
     cifra = _re.search(r"\d+ años", covers)
     unico = _re.search(r"ningún otro|único|nadie", covers, _re.I)
     props = dict(titulo=nombre, fotos=fotos, cartela=cartela[0].upper() + cartela[1:] if cartela else nombre,
-                 dialogo="¡Nadie más!" if unico else "¡Mirá esto!", grito="¡ÚNICO!" if unico else f"¡{cifra.group(0).upper()}!" if cifra else "¡WOW!")
+                 dialogo="¡Nadie más!" if unico else "", grito="¡ÚNICO!" if unico else f"¡{cifra.group(0).upper()}!" if cifra else "")
     props.update(seg.get("manga", {}))
-    tpl = (TEMPLATES_DIR / "manga_23.tsx").read_text()
+    tpl = _plantilla("manga_23.tsx")
     return (tpl + "\n\nconst PROPS: Manga23Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Manga23 {...PROPS} />;\n")
@@ -753,9 +867,9 @@ def _tsx_manga(seg, carpeta, duration_f):
 
 def _tsx_acuarela(seg, carpeta, duration_f):
     from PIL import Image
-    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
-    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
-             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = _aptas(carpeta, [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")])
     Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "motivo.jpg", quality=92)
     covers = seg.get("covers_text", "").strip()
     frases = [f.strip(" ,;:") for f in _re.split(r"(?<=[.!?])\s+", covers) if f.strip()]
@@ -765,7 +879,7 @@ def _tsx_acuarela(seg, carpeta, duration_f):
     props = dict(foto="motivo.jpg", frase=frase[0].upper() + frase[1:],
                  pregunta=bool(_re.search(r"pregunta|\?|misterio|nadie sabe", covers, _re.I)))
     props.update(seg.get("acuarela", {}))
-    tpl = (TEMPLATES_DIR / "acuarela_16.tsx").read_text()
+    tpl = _plantilla("acuarela_16.tsx")
     return (tpl + "\n\nconst PROPS: Acuarela16Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Acuarela16 {...PROPS} />;\n")
@@ -773,23 +887,23 @@ def _tsx_acuarela(seg, carpeta, duration_f):
 
 def _tsx_diorama(seg, carpeta, duration_f):
     from PIL import Image
-    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
-    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
-             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = _aptas(carpeta, [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")])
     Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "recorte.jpg", quality=92)
-    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    nombre = _nombre_personaje(carpeta)
     covers = seg.get("covers_text", "")
     dato = _re.search(r"\d+(?:[.,]\d+)? [a-záéíóúñ]+(?: de [a-záéíóúñ]+)?", covers)
     preguntas = [q.split(" que lo ")[0].strip(" ?,.") for q in _re.findall(r"¿[^¿?]+\??", covers)]
     if preguntas:
         frase = __import__("textwrap").shorten(preguntas[-1], 55, placeholder="…") + "?"
     else:
-        frase = __import__("textwrap").shorten(max(_re.split(r"[.!?]", covers), key=len).strip(" ,"), 55, placeholder="…")
+        frase = _idea_completa(covers, 80)
     titulo = dato.group() if dato else nombre
     props = dict(foto="recorte.jpg", titulo=titulo[0].upper() + titulo[1:],
                  etiqueta=nombre if dato else "La historia", frase=frase)
     props.update(seg.get("diorama", {}))
-    tpl = (TEMPLATES_DIR / "diorama_21.tsx").read_text()
+    tpl = _plantilla("diorama_21.tsx")
     return (tpl + "\n\nconst PROPS: Diorama21Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Diorama21 {...PROPS} />;\n")
@@ -797,7 +911,7 @@ def _tsx_diorama(seg, carpeta, duration_f):
 
 def _tsx_topografico(seg, carpeta, duration_f):
     covers = seg.get("covers_text", "")
-    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    nombre = _nombre_personaje(carpeta)
     # etapas: trozos cortos de una enumeración ("contrato por contrato, estadio por estadio")
     etapas = []
     for t in _re.split(r"[,;:.]", covers):
@@ -809,24 +923,167 @@ def _tsx_topografico(seg, carpeta, duration_f):
     m = _re.search(r"(el|la) (más|mejor|único|única) \w+", covers, _re.I)
     props = dict(titulo=nombre, subtitulo="El recorrido", campamentos=etapas[:4],
                  cumbre=m.group(0) if m else "La cima")
+    props["foto"] = _foto(seg, carpeta)
     props.update(seg.get("topografico", {}))
-    tpl = (TEMPLATES_DIR / "topografico_08.tsx").read_text()
+    tpl = _plantilla("topografico_08.tsx")
     return (tpl + "\n\nconst PROPS: Topografico08Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Topografico08 {...PROPS} />;\n")
+
+
+def _titulo_corto(covers, ancho=26):
+    """Título corto en mayúsculas para planos de una sola idea: nombres propios si los hay, si no las palabras clave."""
+    f = _idea_completa(_sin_cola(covers), 90)
+    pal = _re.findall(r"[\wÁÉÍÓÚÑáéíóúñ'’-]+", f)
+    prop = []
+    for i, w in enumerate(pal):
+        if w[:1].isupper() and (i > 0 or len(pal) == 1):
+            if prop and prop[-1][0] == i - 1:
+                prop[-1] = (i, prop[-1][1] + " " + w)
+            else:
+                prop.append((i, w))
+    for _i, t in sorted(prop, key=lambda x: -len(x[1])):
+        if 4 <= len(t) <= ancho:
+            return t.upper()
+    claves = [w for w in pal if len(w) > 3 and w.lower() not in _STOP_TITULO]
+    t = ""
+    for w in claves:
+        if len((t + " " + w).strip()) > ancho:
+            break
+        t = (t + " " + w).strip()
+    return (t or f[:ancho]).upper()
+
+
+_STOP_TITULO = {"para", "pero", "como", "cuando", "donde", "porque", "entre", "sobre", "desde", "hasta", "había", "tenía", "estaba",
+                "este", "esta", "esos", "esas", "todo", "toda", "todos", "todas", "ellos", "ellas", "aunque", "mientras", "después", "antes"}
+
+
+def _dato_pie(seg, carpeta):
+    """Datillo al pie: el primer año o cifra que se dice, con el nombre del personaje."""
+    m = _re.search(r"\b(?:19|20)\d\d\b|\d[\d.,]*\s*(?:millones|millón|%|mil)", seg.get("covers_text", ""))
+    nombre = _nombre_personaje(carpeta).upper()
+    return f"{nombre} · {m.group(0).upper()}" if m else nombre
+
+
+def _tsx_mapa(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    origen = seg.get("traslado_origen") or "Origen"
+    destino = seg.get("traslado_destino") or _nombre_personaje(carpeta).split()[-1]
+    props = dict(origen=origen, destino=destino, titulo=f"{origen} → {destino}", rio="RÍO DEL RECORRIDO", paradas=[])
+    props.update(seg.get("mapa", {}))
+    tpl = _plantilla("mapa_07.tsx")
+    return (tpl + "\n\nconst PROPS: Mapa07Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Mapa07 {...PROPS} />;\n")
+
+
+def _tsx_editorial(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    f = _idea_completa(_sin_cola(covers), 52)
+    props = dict(volanta=f"{_nombre_personaje(carpeta).upper()} · ANÁLISIS", titular=f.rstrip(".") if len(f.split()) >= 2 else f + " ahora",
+                 esperas="lo que esperabas", real="lo que pasó", franja="EL PUNTO DE QUIEBRE", remate="acá empieza")
+    props.update(seg.get("editorial", {}))
+    tpl = _plantilla("editorial_09.tsx")
+    return (tpl + "\n\nconst PROPS: Editorial09Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Editorial09 {...PROPS} />;\n")
+
+
+def _tsx_flujo(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    m = _re.search(r"(factor[ií]a|semillero|cantera|academia|industria|sistema|generaci[óo]n|red|escuela|talento|f[áa]brica)", covers, _re.I)
+    palabra = (m.group(1) if m else _titulo_corto(covers, 12).split()[0]).upper().replace("Í", "I").replace("Ó", "O").replace("Á", "A")[:12]
+    props = dict(palabra=palabra, rotulo=_nombre_personaje(carpeta).upper())
+    props.update(seg.get("flujo", {}))
+    tpl = _plantilla("flujo_11.tsx")
+    return (tpl + "\n\nconst PROPS: Flujo11Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Flujo11 {...PROPS} />;\n")
+
+
+def _tsx_sombras(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    efecto = "fuego" if _re.search(r"fuego|llama|incendi|quem|ardi|pasi[óo]n|furia|rabia", covers, _re.I) else "magia"
+    props = dict(titulo=_titulo_corto(covers, 20), efecto=efecto)
+    props.update(seg.get("sombras", {}))
+    tpl = _plantilla("sombras_19.tsx")
+    return (tpl + "\n\nconst PROPS: Sombras19Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Sombras19 {...PROPS} />;\n")
+
+
+def _tsx_hilos(seg, carpeta, duration_f):
+    covers = seg.get("covers_text", "")
+    forma = ("circulo", "estrella", "rombo")[zlib.crc32(f"{carpeta.name}{seg.get('segment_id', 0)}".encode()) % 3]
+    props = dict(titulo=_titulo_corto(covers, 22), dato=_dato_pie(seg, carpeta), forma=forma)
+    props.update(seg.get("hilos", {}))
+    tpl = _plantilla("hilos_12.tsx")
+    return (tpl + "\n\nconst PROPS: Hilos12Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            "export const MetroComp: React.FC = () => <Hilos12 {...PROPS} />;\n")
+
+
+CTA = r"suscr[íi]b|dale (un )?like|\bcampanita\b|comp[áa]rtelo|d[ée]jame? (un )?comentario"
+
+
+def _sin_cola(covers):
+    """Quita la cola de la frase anterior cuando el segmento arranca a mitad de oración."""
+    c = covers.strip()
+    partes = _re.split(r"(?<=[.!?])\s+", c, maxsplit=1)
+    if c[:1].islower() and len(partes) == 2 and len(partes[1].split()) >= 3:
+        c = partes[1]
+    if c[:1].islower():                                  # "demás, Era delgado..."
+        c = _re.sub(r"^\w+[,.]\s+(?=[A-ZÁÉÍÓÚ¿])", "", c)
+    partes = _re.split(r"(?<=[.!?])\s+", c, maxsplit=1)
+    if len(partes) == 2 and _re.match(r"\w+,\s+[a-záéíóúñ]", partes[0]):     # "Vizquel, trabajaba..."
+        c = partes[1]
+    c = _re.sub(r",\s*(?:y|pero|porque|que|aunque)(\s+\w+)?,?$", "", c)          # cola de la frase siguiente
+    return _re.sub(r"^(¿?)(?:y|pero)\s+(\w)", lambda m: m[1] + m[2].upper(), c, flags=_re.I)
+
+
+def _idea_completa(covers, ancho):
+    """La oración más larga, recortada en un límite natural: nunca termina en "..." ni en palabra colgando."""
+    f = max(_re.split(r"(?<=[.!?])\s+", _sin_cola(covers)), key=len).strip(" .,;:")
+    if f[:1].islower():                      # arranca a mitad de oración: sin el conector suelto
+        f = _re.sub(r"^(de|del|que|y)\s+", "", f)
+    while len(f) > ancho:
+        cortes = [m.start() for m in _re.finditer(r"[,;:]| y que | pero | porque | aunque | y | que ", f) if m.start() >= 20]
+        if not cortes:
+            f = f[:ancho].rsplit(" ", 1)[0]
+            break
+        signos = [c for c in cortes if c <= ancho and f[c] in ",;:"]   # primero la puntuación
+        f = f[:max(signos or [c for c in cortes if c <= ancho] or cortes[:1])]
+    f = _re.sub(r"(\s+(en|de|del|a|al|con|por|para|y|que|el|la|los|las|un|una|su|sus))+$", "", f.strip(" ,;:"), flags=_re.I)
+    return f[:1].upper() + f[1:]
 
 
 def _frases_cortas(covers):
     """(título corto, resto) sacados de lo que se oye, sin dejar artículos o preposiciones colgando."""
     def limpia(t, ancho):
         t = t.strip(" ,.;:¿?¡!\"“”")
+        t = _re.sub(r"^(pero|y|sin embargo)[ ,]+", "", t, flags=_re.I)
         corto = __import__("textwrap").shorten(t, ancho, placeholder="…")
         base = _re.sub(r"(\s+(en|de|del|a|al|con|por|para|y|que|el|la|los|las|un|una|su|sus))+(?=…|$)", "", corto, flags=_re.I)
         return base[:1].upper() + base[1:]
+    covers = _sin_cola(covers)
     partes = [p for p in _re.split(r"[.:;,?!]+", covers) if len(p.split()) >= 3] or [covers]
     cabe = [p for p in partes if len(p.strip()) <= 34]
     titulo = max(cabe, key=len) if cabe else partes[0]
-    resto = covers.replace(titulo, " ").strip(" ,.;:")
+    inicio = [covers[:m.start()] for m in _re.finditer(r"[,;:]", covers) if 10 <= m.start() <= 34]
+    if not cabe and inicio:          # ningún trozo cabe: el arranque de la oración hasta una coma
+        titulo = inicio[-1]
+    resto = _re.sub(r"\s+", " ", covers.replace(titulo, " ")).strip(" ,.;:")
+    resto = _re.sub(r"([.:;,?!])(?:\s*[,.;:])+", r"\1", resto)          # sin ". ," donde estaba el título
+    resto = _re.sub(r"([.?!] )(\w)", lambda m: m[1] + m[2].upper(), resto)
+    resto = _re.sub(r"[,;]?\s*\b(?:y|pero)\b\s*(?=[,.;]|$)", "", resto, flags=_re.I).strip(" ,.;:")   # "pero" huérfano
+    if len(resto) > 90:
+        resto = _idea_completa(resto, 90)
+    if not resto and len(titulo) > 34:   # una sola oración larga: que el título y la bajada no se repitan
+        corte = max(titulo.rfind(c, 12, 39) for c in (" que ", " en ", " junto ", " para "))
+        if corte < 0:
+            corte = titulo.rfind(" ", 12, 35)
+        if corte > 0:
+            titulo, resto = titulo[:corte].strip(), titulo[corte + 1:].strip()
     return limpia(titulo, 34), limpia(_re.sub(r"\s+", " ", resto) or titulo, 90)
 
 
@@ -834,12 +1091,20 @@ def _tsx_con_foto(seg, carpeta, duration_f):
     """Vitral #17, Origami #20 y Cine negro #35: todos llevan la foto del personaje."""
     from PIL import Image
     aid = seg["atlas_id"]
-    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
-    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
-             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = _aptas(carpeta, [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")])
     foto = next((f for f in todas if f.name == seg.get("foto")), todas[seg["segment_id"] % len(todas)])
-    Image.open(foto).convert("RGB").save(public / "retrato.jpg", quality=92)
-    nombre = carpeta.name.replace("_v2", "").replace("_integrado", "").replace("_", " ").title()
+    img = Image.open(foto).convert("RGB")
+    if aid == "#27":     # el grabado posteriza hacia el negro: se aclara antes (niveles + gamma)
+        from PIL import ImageOps, ImageStat
+        import math
+        img = ImageOps.autocontrast(img, cutoff=1)
+        media = ImageStat.Stat(img.convert("L")).mean[0] / 255
+        g = min(1.0, max(0.4, math.log(0.62) / math.log(min(max(media, 0.05), 0.95))))   # media de gris -> 0,62
+        img = img.point(lambda v: round(255 * (v / 255) ** g))
+    img.save(public / "retrato.jpg", quality=92)
+    nombre = _nombre_personaje(carpeta)
     covers = seg.get("covers_text", "")
     titulo, resto = _frases_cortas(covers)
     if aid == "#17":
@@ -864,8 +1129,12 @@ def _tsx_con_foto(seg, carpeta, duration_f):
         if aid == "#01":
             tpl, comp, props = "ciencia_01.tsx", "Ciencia01", dict(titulo=titulo, clave=clave, dato=frase)
         elif aid == "#03":
+            import zlib      # los círculos no caen en el mismo sitio en otro video ni en el siguiente plano
             tpl, comp, props = "brillo_03.tsx", "Brillo03", dict(titulo=titulo, clave=clave, final=nombre.split()[-1],
+                                                                 forma=(zlib.crc32(carpeta.name.encode()) + seg.get("segment_id", 0)) % 8,
                                                                  tags=[w.upper()[:12] for w in list(dict.fromkeys(largas))[:3]])
+            if _re.search(CTA, covers, _re.I):     # llamado a la acción: las acciones, no palabras sueltas
+                props.update(titulo="Dale like y suscríbete", clave="suscríbete", tags=["DALE LIKE", "SUSCRÍBETE", "CAMPANITA"])
         else:
             tpl, comp, props = "pizarron_13.tsx", "Pizarron13", dict(titulo=titulo, ejemplo=frase, formula=nombre)
     elif aid in ("#05", "#27", "#28"):
@@ -916,14 +1185,95 @@ def _tsx_con_foto(seg, carpeta, duration_f):
     props["foto"] = "retrato.jpg"
     props.update(seg.get({"#36": "termica", "#37": "synth", "#40": "terminal", "#42": "arcade", "#31": "psico", "#32": "carta", "#33": "agujero", "#05": "lowpoly", "#27": "lino", "#28": "bauhaus", "#01": "ciencia", "#03": "brillo", "#13": "pizarron", "#17": "vitral", "#20": "origami", "#29": "ukiyo", "#30": "deco", "#34": "neon",
                           "#35": "noir"}[aid], {}))
-    return ((TEMPLATES_DIR / tpl).read_text() + f"\n\nconst PROPS = " + json.dumps(props, ensure_ascii=False) + ";\n"
+    return (_plantilla(tpl) + f"\n\nconst PROPS = " + json.dumps(props, ensure_ascii=False) + ";\n"
+            f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
+            f"export const MetroComp: React.FC = () => <{comp} {{...PROPS}} />;\n")
+
+
+def _video_plano(seg, carpeta, segundos):
+    """Fondo en video: clips de YT que no estén en el relleno, unidos hasta cubrir el plano."""
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    meta_p = carpeta / "metadata.json"
+    meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.exists() else {}
+    registro = carpeta / "05-montaje" / "clips_en_planos.json"   # armar_relleno.py no los repite
+    usados = json.loads(registro.read_text()) if registro.exists() else {}
+    fuera = set(meta.get("clips_order", [])) | set(meta.get("deleted_yt_clips", {})) | set(meta.get("rejected_yt_clips", {}))
+    fuera |= {n for k, v in usados.items() if k != str(seg["segment_id"]) for n in v}
+    clips = [f for f in sorted((carpeta / "clips").glob("*.mp4")) if not f.name.startswith("foto_") and f.name not in fuera]
+    if not clips:
+        return _foto(seg, carpeta)
+    elegidos, total, i = [], 0.0, seg["segment_id"] % len(clips)
+    while total < segundos + 0.5 and len(elegidos) < len(clips):
+        c = clips[(i + len(elegidos)) % len(clips)]
+        total += float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                                "-of", "csv=p=0", str(c)]))
+        elegidos.append(c)
+    lista = public / "lista.txt"
+    lista.write_text("".join(f"file '{c.resolve()}'\n" for c in elegidos))
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(lista), "-an",
+                    "-vf", "hflip,scale=1320:742:force_original_aspect_ratio=increase,crop=1280:720,eq=saturation=1.06:brightness=0.02,fps=30",
+                    "-c:v", "libx264", "-crf", "20", str(public / "fondo.mp4")], check=True)
+    usados[str(seg["segment_id"])] = [c.name for c in elegidos]
+    registro.parent.mkdir(exist_ok=True)
+    registro.write_text(json.dumps(usados, indent=1))
+    return "fondo.mp4"
+
+
+def forma_cifra(carpeta, seg):
+    """Forma de la cifra gigante: se turnan en orden, sin repetir la anterior. Billetes y cheque solo con dinero."""
+    from agregar_planos import unidad
+    tl = carpeta / "05-montaje" / "timeline.json"
+    todos = json.loads(tl.read_text())["visual_timeline"] if tl.exists() else []
+    cifras = sorted((x for x in todos if x.get("atlas_id") == "V02"), key=lambda x: x["start_seconds"])
+    if seg["segment_id"] not in [x["segment_id"] for x in cifras]:
+        cifras = [seg]
+    k, antes = zlib.crc32(carpeta.name.encode()), None
+    for x in cifras:
+        formas = (0, 1, 2, 3, 4, 5) if unidad(x.get("covers_text", "")) else (0, 1, 2, 4)
+        forma = formas[k % len(formas)]
+        if forma == antes:
+            k += 1
+            forma = formas[k % len(formas)]
+        if x["segment_id"] == seg["segment_id"]:
+            return forma
+        antes, k = forma, k + 1
+
+
+def _tsx_vidrush(seg, carpeta, duration_f):
+    from PIL import Image
+    from agregar_planos import ANIO, CIFRA, gigante, unidad
+    covers = seg.get("covers_text", "")
+    aid = seg["atlas_id"]
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    nombre = _nombre_personaje(carpeta)
+    partes = nombre.upper().split()
+    anio = _re.search(ANIO, covers)
+    video = _video_plano(seg, carpeta, duration_f / 30)
+    if aid == "V02":
+        comp, props = "Anio", dict(anio=seg.get("frase") or gigante(covers), unidad=unidad(covers), forma=forma_cifra(carpeta, seg))
+    elif aid == "V03":
+        cifra = _re.search(CIFRA, covers, _re.I)
+        texto = seg.get("frase") or (cifra.group(0) if cifra else _frases_cortas(covers)[0])
+        comp, props = "Etiqueta", dict(texto=texto.strip(" .,;").upper(), color=("#8b3df0", "#2563eb", "#e8590c")[seg["segment_id"] % 3])
+    else:
+        fotos = _fotos(carpeta)
+        for k, destino in enumerate(("a.jpg", "b.jpg")):
+            im = Image.open(fotos[(seg["segment_id"] + k) % len(fotos)]).convert("RGB")
+            im.save(public / destino, quality=92)
+        idea = seg.get("frase") or _frases_cortas(covers)[0]
+        idea = __import__("textwrap").shorten(idea, 24, placeholder="").upper()
+        comp, props = "Collage", dict(
+            izq=dict(foto="a.jpg", arriba=partes[0], grande=partes[-1], abajo=anio.group(0) if anio else ""),
+            der=dict(foto="b.jpg", arriba=partes[-1], grande=partes[0], abajo=idea))
+    props["video"] = video
+    return (_plantilla("vidrush.tsx") + "\n\nconst PROPS = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             f"export const MetroComp: React.FC = () => <{comp} {{...PROPS}} />;\n")
 
 
 def _tsx_sumie(seg, carpeta, duration_f):
     covers = seg.get("covers_text", "").strip(" ,.;")
-    nombre = carpeta.name.replace("_v2", "").replace("_", " ").title()
+    nombre = _nombre_personaje(carpeta)
     antes, sep, despues = covers.partition(":")
     anuncio = _re.search(r"(el|la) [\w]+ que nadie \w+", antes, _re.I)
     titulo = anuncio.group(0) if anuncio else nombre
@@ -932,15 +1282,23 @@ def _tsx_sumie(seg, carpeta, duration_f):
     props = dict(titulo=titulo, frase=frase[0].upper() + frase[1:],
                  sello="".join(p[0] for p in nombre.split()[:3]), foto="retrato.jpg")
     from PIL import Image
-    public = carpeta / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
-    todas = [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
-             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")]
+    public = carpeta / "_trabajo" / f"seg{seg['segment_id']:02d}" / "remotion" / "public"
+    todas = _aptas(carpeta, [f for sub in ("fotos_protagonista", "imagenes") for f in sorted((carpeta / sub).glob("*"))
+             if f.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp", ".avif")])
     Image.open(todas[seg["segment_id"] % len(todas)]).convert("RGB").save(public / "retrato.jpg", quality=92)
     props.update(seg.get("sumie", {}))
-    tpl = (TEMPLATES_DIR / "sumie_18.tsx").read_text()
+    tpl = _plantilla("sumie_18.tsx")
     return (tpl + "\n\nconst PROPS: Sumie18Props = " + json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
             "export const MetroComp: React.FC = () => <Sumie18 {...PROPS} />;\n")
+
+
+def sin_oir(titular, texto):
+    """Palabras del titular que no se oyen dentro del segmento (se adelantarían o serían inventadas)."""
+    import unicodedata
+    plano = lambda t: [w for w in _re.findall(r"[a-z]{4,}", unicodedata.normalize("NFD", t.lower()).encode("ascii", "ignore").decode())]
+    oidas = {w[:5] for w in plano(texto)}
+    return [w for w in plano(titular) if w[:5] not in oidas]
 
 
 def render_segment(seg, carpeta, key):
@@ -949,13 +1307,37 @@ def render_segment(seg, carpeta, key):
     duration  = seg.get("duration", 6.0)
     img_dir   = carpeta / "03-imagenes"
     out_mp4   = img_dir / f"plano_animado_{seg_id:02d}.mp4"
-    seg_dir   = carpeta / f"seg{seg_id:02d}" / "remotion"
+    seg_dir   = carpeta / "_trabajo" / f"seg{seg_id:02d}" / "remotion"
 
     if out_mp4.exists():
-        return True, seg_id, "cached"
+        # el caché solo vale si el clip dura lo que el hueco: si el plano se alargó en el timeline, se vuelve a renderizar
+        try:
+            _d = float(subprocess.check_output(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                                                "-of", "csv=p=0", str(out_mp4)]))
+        except Exception:
+            _d = None
+        if _d is None or _d >= float(duration) - 0.15:
+            return True, seg_id, "cached"
+        print(f"  ↻ SEG {seg_id}: el clip dura {_d:.1f}s y el hueco {float(duration):.1f}s → se renderiza de nuevo", flush=True)
+
+    if atlas_id == "V07":   # recorrido continuo: plantilla y datos propios (tramo_continuo.py)
+        import tramo_continuo
+        ok, error = tramo_continuo.render(seg, carpeta, out_mp4)
+        return (True, seg_id, "recorrido continuo") if ok else (False, seg_id, f"render_error {error}")
 
     seg_dir.mkdir(parents=True, exist_ok=True)
     (seg_dir / "public").mkdir(exist_ok=True)
+
+    import plano_piezas, temas_video        # foto + frase: diseño propio de este video
+    if temas_video.aplica(seg, carpeta, plano_piezas.PIELES):
+        foto, _ = _pick_foto(seg, carpeta, seg_dir / "public")
+        if foto:
+            piel, reparto = temas_video.piel_y_reparto(seg, carpeta)
+            ok, info = plano_piezas.render(seg, carpeta, out_mp4, seg_dir / "public" / foto,
+                                           temas_video.titular(seg, carpeta, sin_oir) or _frases_cortas(seg.get("covers_text", ""))[0], piel=piel, reparto=reparto)
+            if ok:
+                return True, seg_id, info
+            print(f"  [SEG {seg_id:02d}] ⚠ diseño propio falló, va la plantilla de siempre: {info}")
 
     # 1. Generar imagen de fondo si aplica
     bg_filename = None
@@ -992,13 +1374,28 @@ def render_segment(seg, carpeta, key):
         titular = seg.get("periodico", {}).get("titular", "").strip()
         if not titular or len(titular) > 32:
             return False, seg_id, f"FALTA TITULAR (máx. 32 caracteres) para: {seg.get('covers_text','')}"
+        adelantadas = sin_oir(titular, seg.get("covers_text", ""))
+        if adelantadas:
+            return False, seg_id, f"TITULAR con palabras que no se oyen en el segmento ({', '.join(adelantadas)}): {seg.get('covers_text','')}"
 
     # Sin plantilla propia no se renderiza: nada de caer en tipografía cinética
-    if seg.get("plano_tipo") != "pregunta" and atlas_id not in ("#36", "#37", "#40", "#42", "#01", "#03", "#05", "#27", "#28", "#31", "#32", "#33", "#36", "#37", "#40", "#42", "#07", "#08", "#09", "#10", "#13", "#14", "#15", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35"):
+    if seg.get("plano_tipo") != "pregunta" and atlas_id not in ("V01", "V02", "V03", "V04", "V05", "V06", "#36", "#37", "#40", "#42", "#01", "#03", "#05", "#27", "#28", "#31", "#32", "#33", "#36", "#37", "#40", "#42", "#07", "#08", "#09", "#10", "#11", "#12", "#13", "#14", "#15", "#16", "#17", "#18", "#19", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35"):
         return False, seg_id, f"FALTA PLANTILLA {atlas_id} ({seg.get('atlas_style')})"
 
+    if not _fotos(carpeta):
+        return False, seg_id, f"FALTAN FOTOS: poné fotos del personaje en {carpeta}/fotos_protagonista/"
+
     # 2. Generar TSX
+    _TURNO.k = _turno(seg, carpeta)
     tsx = build_tsx(seg, bg_filename, foto_filename, carpeta)
+    from variar import capa, en_espejo, entrada, plano_fuerte, variar, version        # cada video, sus colores y su textura
+    giro, camara = version(seg.get("variante") or carpeta.name)
+    import random as _az   # colores y textura fijos por video; la cámara y la entrada se sortean en cada plano
+    from variar import CAMARAS, ENTRADAS
+    tsx = variar(tsx, giro, _az.randrange(len(CAMARAS)), gris=seg.get("atlas_id") == "#26", lado=_az.randrange(len(ENTRADAS)), fuerte=plano_fuerte(carpeta, seg_id),
+                 revelado=(_TURNO.k + int(_SEMILLA, 16)) % 5 if atlas_id in ("#26", "#10") else None,
+                 textura=capa(seg.get("variante") or carpeta.name),
+                 espejo=en_espejo(seg.get("variante") or carpeta.name, seg_id, atlas_id))
     (seg_dir / "Composition.tsx").write_text(tsx)
 
     # 3. index.tsx
@@ -1020,13 +1417,20 @@ registerRoot(RemotionRoot);
             import shutil as _sh
             _sh.copy2(str(base_pkg), str(seg_dir / "package.json"))
 
-    # 4. Render
-    result = subprocess.run(
-        ["npx", "remotion", "render", "index.tsx", "Composition",
-         str(out_mp4), "--overwrite"],
-        cwd=str(seg_dir),
-        capture_output=True, text=True, timeout=300
-    )
+    # 4. Render (un plano lento se reintenta con más tiempo; nunca tumba a los demás)
+    for limite in (600, 1200):
+        try:
+            result = subprocess.run(
+                ["npx", "remotion", "render", "index.tsx", "Composition",
+                 str(out_mp4), "--overwrite", "--scale=0.6666666666666666", "--bundle-cache=false", "--timeout=120000"],
+                cwd=str(seg_dir),
+                capture_output=True, text=True, timeout=limite
+            )
+            break
+        except subprocess.TimeoutExpired:
+            print(f"  [SEG {seg_id:02d}] ⏱ pasó de {limite // 60} min")
+    else:
+        return False, seg_id, "render_timeout"
     if result.returncode != 0:
         print(f"  [SEG {seg_id:02d}] ✗ render error:\n{result.stderr[-400:]}")
         return False, seg_id, "render_error"
@@ -1081,7 +1485,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("carpeta", help="Carpeta del personaje (ej. riqueza/omar_vizquel)")
     parser.add_argument("--seg",     type=int, default=None, help="Solo el segmento N")
-    parser.add_argument("--workers", type=int, default=2,    help="Renders en paralelo (default:2)")
+    parser.add_argument("--workers", type=int, default=3,    help="Renders en paralelo (default:3)")
     args = parser.parse_args()
 
     carpeta = Path("/Users/anyelocuesta/Downloads/Canales") / args.carpeta
@@ -1096,7 +1500,7 @@ def main():
     key = key_path.read_text().strip()
     tl  = json.load(open(tl_path))
 
-    segs = [s for s in tl["visual_timeline"] if s.get("type") == "plano_animado"]
+    segs = [s for s in tl["visual_timeline"] if s.get("type") == "plano_animado" and "ficha" not in s]  # las fichas: fichas_datos.py
     if args.seg:
         segs = [s for s in segs if s["segment_id"] == args.seg]
 
@@ -1106,9 +1510,9 @@ def main():
     print(f"{'='*60}\n")
 
     if any(s.get("atlas_id") in ("#36", "#37", "#40", "#42", "#01", "#03", "#05", "#27", "#28", "#31", "#32", "#33", "#13", "#16", "#17", "#18", "#20", "#21", "#22", "#23", "#26", "#29", "#30", "#34", "#35") for s in segs) and not asegurar_fotos(carpeta):
-        sys.exit(f"⛔ SIN FOTOS: no hay en la carpeta ni se encontraron en Brave. Poné fotos en {carpeta}/fotos_protagonista/")
+        print(f"⚠ SIN FOTOS del personaje (ni en la carpeta, ni en Downloads/Varios/personajes, ni en Brave): los planos que las usan fallan, los demás se hacen igual. Pon fotos en {carpeta}/fotos_protagonista/")
 
-    ok_count = 0
+    ok_count, fallidos = 0, []
     with ThreadPoolExecutor(max_workers=args.workers) as ex:
         futures = {ex.submit(render_segment, s, carpeta, key): s for s in segs}
         for fut in as_completed(futures):
@@ -1116,6 +1520,12 @@ def main():
             status = "✓" if ok else "✗"
             print(f"  {status} SEG {seg_id:02d}  {info}")
             if ok: ok_count += 1
+            else: fallidos.append(futures[fut])
+
+    for s in fallidos:          # segunda pasada, de uno en uno (Mac cargado o dormido)
+        ok, seg_id, info = render_segment(s, carpeta, key)
+        print(f"  {'✓' if ok else '✗'} SEG {seg_id:02d} (reintento) {info}")
+        if ok: ok_count += 1
 
     print(f"\n{'='*60}")
     print(f"  Listos: {ok_count}/{len(segs)}")

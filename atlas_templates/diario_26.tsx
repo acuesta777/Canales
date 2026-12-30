@@ -45,6 +45,7 @@ export type Periodico26Props = {
 
 export const Periodico26: React.FC<Periodico26Props> = (P) => {
   const frame = useCurrentFrame();
+  const D = (P as {diseno?: number}).diseno ?? 0;   // dónde va cada cosa
   const { fps } = useVideoConfig();
 
   // Página entra girando y creciendo desde el centro con spring
@@ -200,7 +201,7 @@ export const Periodico26: React.FC<Periodico26Props> = (P) => {
           <div style={{ position: "absolute", top: 362, left: 20, right: 20, bottom: 20, display: "flex", gap: 18, opacity: colsVisible }}>
 
             {/* Col 1 — rects de texto simulado */}
-            <div style={{ flex: 1, borderRight: "1px solid rgba(42,26,0,0.3)", paddingRight: 14 }}>
+            <div style={{ flex: 1, borderRight: "1px solid rgba(42,26,0,0.3)", paddingRight: 14, order: [1, 2, 1, 1, 3][D], display: D === 3 ? "none" : "block" }}>
               <div style={{ fontFamily: "Georgia, serif", fontSize: 14, color: "#2a1a00", lineHeight: 1.55, textAlign: "justify" }}>
                 {P.col1}
               </div>
@@ -217,7 +218,7 @@ export const Periodico26: React.FC<Periodico26Props> = (P) => {
             </div>
 
             {/* Col 2 — foto en semitono + Ken Burns */}
-            <div style={{ flex: 1.5, borderRight: "1px solid rgba(42,26,0,0.3)", paddingRight: 14 }}>
+            <div style={{ flex: [1.5, 1.6, 1.6, 2.1, 2.3][D], borderRight: "1px solid rgba(42,26,0,0.3)", paddingRight: 14, order: [2, 1, 3, 2, 1][D] }}>
               <div style={{ width: "100%", height: 330, overflow: "hidden", position: "relative", background: "#888" }}>
                 <Img src={staticFile(P.foto)} style={{
                   position: "absolute", left: 0, top: 0, width: "100%", height: "100%",
@@ -245,7 +246,7 @@ export const Periodico26: React.FC<Periodico26Props> = (P) => {
             </div>
 
             {/* Col 3 */}
-            <div style={{ flex: 1 }}>
+            <div style={{ flex: 1, order: [3, 3, 2, 1, 2][D], display: D === 4 ? "none" : "block" }}>
               <div style={{ fontFamily: "Georgia, serif", fontSize: 14, color: "#2a1a00", lineHeight: 1.55, textAlign: "justify" }}>
                 {P.col3}
               </div>
@@ -257,7 +258,7 @@ export const Periodico26: React.FC<Periodico26Props> = (P) => {
 
           {/* ── SELLO "EDICIÓN ESPECIAL" — remate frame ~100 ── */}
           {/* Polvillo */}
-          {frame > 108 && [
+          {D === 0 && frame > 108 && [
             { x: 1180, y: 598 }, { x: 1230, y: 578 }, { x: 1150, y: 658 },
             { x: 1270, y: 618 }, { x: 1200, y: 678 }, { x: 1120, y: 608 },
           ].map((p, i) => (
@@ -273,7 +274,7 @@ export const Periodico26: React.FC<Periodico26Props> = (P) => {
 
           {/* Sello rojo en multiply, textura de tinta, golpea desde escala 2.6 con sacudida */}
           <div style={{
-            position: "absolute", right: 95, top: 560,
+            position: "absolute", ...[{right: 95, top: 560}, {right: 110, top: 660}, {left: 110, top: 640}, {left: 120, top: 560}, {right: 120, top: 540}][D],
             transform: `scale(${selloSpring}) rotate(-10deg) translateX(${selloShake}px)`,
             transformOrigin: "center center",
             opacity: selloOpacity,

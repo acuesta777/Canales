@@ -98,11 +98,16 @@ def main():
     srt_cfg = cfg.get("srt", {})
     CUT_SECONDS = srt_cfg.get("cut_seconds", CUT_SECONDS_DEFAULT)
     MIN_MP3_DURATION = srt_cfg.get("min_mp3_duration", MIN_MP3_DURATION_DEFAULT)
+    _meta = char_folder / "metadata.json"
+    if _meta.exists() and json.loads(_meta.read_text(encoding="utf-8")).get("prueba_corta"):
+        MIN_MP3_DURATION = 60
+    if (char_folder / "_modo_prueba_5min.json").exists():      # modo «audio de 5 minutos» de la app: el mínimo de 10 min no aplica
+        MIN_MP3_DURATION = 60
     if args.canal:
         print(f"Canal: {args.canal} | corte={CUT_SECONDS}s | min_dur={MIN_MP3_DURATION}s")
 
     # Encontrar el MP3
-    mp3s = sorted([f for f in char_folder.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name])
+    mp3s = sorted([f for f in char_folder.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")])
     if not mp3s:
         print(f"ERROR: No encontré ningún .mp3 en {char_folder}")
         sys.exit(1)
@@ -208,6 +213,13 @@ def main():
         print(f"✓ Cobertura SRT OK ({srt_end/60:.1f} min ≥ {min_expected/60:.1f} min mínimo)")
 
     print(f"✓ SRT guardado: {out_srt} ({lines} líneas, primeros {CUT_SECONDS//60} min)")
+    try:  # duración del audio al historial
+        import estructuras
+        if not estructuras.anotar_duracion(char_folder, mp3_duration):
+            print("⚠ duración no guardada: este video no tiene estructura registrada (estructuras.py --guardar)")
+    except (Exception, SystemExit) as e:
+        print(f"⚠ duración no guardada en el historial: {str(e)[:100]}")
+
     # Limpiar temporal
     mp3_cut.unlink(missing_ok=True)
     try:

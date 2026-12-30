@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "vaporwave".
+
+Look:
+- Cielo en degradé celeste → lila → rosa pastel; sol grande con degradé amarillo → rosa y franjas horizontales recortadas con una mask SVG que bajan lentamente.
+- Piso violeta oscuro con grilla en perspectiva (líneas a un punto de fuga + horizontales que avanzan hacia cámara) con glow (feGaussianBlur + feMerge).
+- Busto clásico estilizado hecho con paths SVG (rulos en círculos, ojos cerrados, toga con pliegues), degradé de mármol y luz de borde rosa/celeste. Columnas jónicas, palmeras en silueta que se mecen, montañas low-poly.
+- Dos ventanas de sistema operativo flotando (barra de título en degradé, botones biselados): barra de carga y ecualizador.
+- Delfín de polígonos que salta en arco, katakana vertical decorativo a los costados.
+- VHS: scanlines, banda de tracking con feTurbulence, cortes de glitch (copias de la escena recortadas con clip-path, desplazadas y con hue-rotate), OSD "PLAY" + contador + fecha.
+
+Tipografía: Rubik Mono One ancha (scaleX 1.2, mucho espaciado) con aberración cian/magenta; Monoton para el año; VT323 para el OSD; Righteous para la etiqueta.
+
+Movimiento:
+- Las letras del título caen una por una con spring(); el sol sube y el busto emerge desde abajo.
+- Remate (frame 96): todo se congela en pausa (el tiempo de la escena deja de avanzar), flash, OSD "PAUSA" titilando y entra con spring "SALE 95%" cromado (degradé con background-clip text, sombras apiladas) con un brillo que lo barre y destellos en cruz.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

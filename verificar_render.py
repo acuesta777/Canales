@@ -87,7 +87,8 @@ def main():
     nombre    = carpeta.name
     video     = carpeta / f"{nombre}_final.mp4"
     audio     = next(iter(sorted([f for f in carpeta.glob("*.mp3")
-                                   if "_test" not in f.name and "_src" not in f.name])), None)
+                                   if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")],
+                                  key=lambda f: (f.stem != nombre, f.name))), None)      # primero el audio completo del video
     errores = 0
 
     print(f"\n{'='*55}")
@@ -149,7 +150,8 @@ def main():
         warn("No hay timeline.json — saltando verificación de Flow")
     else:
         tl = _json.loads(timeline_path.read_text())
-        segs = tl.get("visual_timeline", [])
+        # solo los segmentos de Flow (con prompt de imagen); los planos animados y las imágenes web no son Flow
+        segs = [s for s in tl.get("visual_timeline", []) if s.get("ia_prompt", "").strip() and s.get("type") not in ("plano_animado", "imagen_web")]
         if not segs:
             warn("timeline.json sin segmentos")
         else:

@@ -134,7 +134,8 @@ def _buscar_brave(query, count=10):
         for item in data.get("results",[]):
             props = item.get("properties",{}) or {}
             img_url = props.get("url") or item.get("url","")
-            if not img_url: continue
+            from agencias import url_de_agencia
+            if not img_url or url_de_agencia(img_url, item.get("url")): continue
             iw = props.get("width") or 0; ih = props.get("height") or 0
             if iw and ih and (iw < MIN_W or ih < MIN_H): continue
             thumb = (item.get("thumbnail",{}) or {}).get("src") or img_url
@@ -242,7 +243,7 @@ def _copiar_clips_a_icloud_bg(nombre, clips_dir):
         shutil.rmtree(carpeta_icloud)
         nueva = carpeta_icloud
     else:
-        nueva = ICLOUD_ARTISTAS / nombre.replace("_", " ").upper()
+        nueva = ICLOUD_ARTISTAS / __import__('nombres').sin_codigo(nombre).replace('_', ' ').upper()
 
     nueva.mkdir(parents=True, exist_ok=True)
     copiados = 0
@@ -1153,7 +1154,7 @@ def render_preview_api(personaje):
         # Crear metadata mínimo para que el dashboard funcione
         _m = {
             "personaje": carpeta.name,
-            "nicho": carpeta.parent.name,
+            "nicho": __import__('nombres').nicho(carpeta),
             "estado": "pendiente",
             "deleted_yt_clips": {},
             "rejected_yt_clips": {},

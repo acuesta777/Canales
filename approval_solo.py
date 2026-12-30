@@ -331,7 +331,8 @@ def main():
         print("  ⚠ Sin API key — juez omitido")
 
     # ── VALIDADOR PREVIO ────────────────────────────────────────────────────
-    flow_segs_all = [s for s in segments if s.get("source") == "flow"]
+    flow_segs_all  = [s for s in segments if s.get("source") == "flow"]
+    anim_segs_all  = [s for s in segments if s.get("type") == "plano_animado"]
     sin_prompt = [s["segment_id"] for s in flow_segs_all if not s.get("ia_prompt","").strip()]
     prompts_ok = [s for s in flow_segs_all if s.get("ia_prompt","").strip()]
 
@@ -341,15 +342,17 @@ def main():
     print(f"  Total segmentos : {len(segments)}")
     print(f"  IDs             : {[s['segment_id'] for s in segments]}")
     print(f"  Flow con prompt : {len(prompts_ok)}/{len(flow_segs_all)}")
+    print(f"  Plano animado   : {len(anim_segs_all)}")
     if sin_prompt:
         print(f"\n  ⛔ ERROR FATAL: {len(sin_prompt)} segmento(s) flow sin ia_prompt: {sin_prompt}")
         print(f"  approval_solo NO arranca — corregir el timeline.json y relanzar.")
         sys.exit(1)
-    # Regenerar video_prompts.txt con TODOS los prompts (por posición)
+    # Regenerar video_prompts.txt solo con prompts flow
     vp_file = carpeta / "05-montaje" / "video_prompts.txt"
-    lines = [s["ia_prompt"].strip() for s in segments if s.get("ia_prompt","").strip()]
+    lines = [s["ia_prompt"].strip() for s in segments
+             if s.get("type", "flow") == "flow" and s.get("ia_prompt","").strip()]
     vp_file.write_text("\n\n".join(lines), encoding="utf-8")
-    print(f"  video_prompts   : {len(lines)} prompts → {vp_file.name}")
+    print(f"  video_prompts   : {len(lines)} prompts flow → {vp_file.name}")
     print(f"  NOTA: generacion01=seg#{segments[0]['segment_id']}, gen{len(segments):02d}=seg#{segments[-1]['segment_id']}")
     print(f"  {'='*56}\n")
     # ── FIN VALIDADOR ───────────────────────────────────────────────────────
@@ -361,17 +364,14 @@ def main():
         port = data.get("approval_port") or 5099
     _kill_port(port)
 
-    # Solo mostrar segmentos flow que NO tienen clip descargado aún
-    img_dir = carpeta / "03-imagenes"
-    flow_only = [
-        s for s in segments
-        if s.get("source") == "flow"
-    ]
-    print(f"  📋 {len(flow_only)} segmentos flow (de {len(segments)} totales) en {video_name}")
+    # Mostrar TODOS los segmentos en el dashboard (flow + plano_animado)
+    flow_only = [s for s in segments if s.get("source") == "flow"]
+    n_anim = len(anim_segs_all)
+    print(f"  📋 {len(flow_only)} flow + {n_anim} 🎬 plano_animado (total {len(segments)}) — {video_name}")
     print(f"  🌐 http://localhost:{port}")
 
     approved, fuente, yt_segs = run_approval(
-        segments=flow_only,
+        segments=segments,  # todos, dashboard diferencia por type
         video_name=video_name,
         carpeta=carpeta,
         trigger_colors=TRIGGER_COLORS,

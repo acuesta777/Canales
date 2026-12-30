@@ -13,7 +13,7 @@ Uso:
     python3 validar_prompts_timeline.py riqueza/alberto_del_rio/
 """
 
-import sys, json, pathlib, urllib.request, urllib.error, re
+import sys, json, pathlib, urllib.request, urllib.error, re, time
 
 HOME        = pathlib.Path.home()
 KEY_FILE    = HOME / ".openrouter_key"
@@ -27,6 +27,7 @@ Tu tarea: revisar los ia_prompt del timeline visual y corregirlos para que:
 2. La época visual sea correcta (si el evento fue en 2009, la imagen debe verse de 2009, no vintage)
 3. Los objetos coincidan exactamente con lo que dice el guion (color, modelo, año, estilo)
 4. El estilo cinematográfico sea adecuado a la época de la escena
+5. **MÁS IMPORTANTE**: El prompt debe representar visualmente la EMOCIÓN y CONCEPTO que transmite el audio en ese momento — NO traducir literalmente las palabras del texto en objetos. Si el audio dice "estado de salud crítico", la imagen debe transmitir CRISIS, URGENCIA, PELIGRO — no un objeto del escenario mencionado de paso. Si el audio dice "colapsó en el camerino", la imagen no debe ser "un camerino vacío" sino algo que transmita el COLAPSO y la GRAVEDAD. Siempre pregúntate: "¿qué SIENTE el espectador al escuchar este audio?" y genera una imagen que refuerce ESA emoción.
 
 REGLAS DE ÉPOCA VISUAL:
 - Antes de 1940: "black and white film grain, high contrast"
@@ -55,7 +56,7 @@ def load_key():
         raise FileNotFoundError(f"No se encontró {KEY_FILE}")
     return KEY_FILE.read_text().strip()
 
-def call_llm(key: str, messages: list) -> str:
+def call_llm(key: str, messages: list, max_retries: int = 3) -> str:
     body = json.dumps({
         "model": OR_MODEL,
         "messages": messages,
@@ -67,8 +68,26 @@ def call_llm(key: str, messages: list) -> str:
         "Content-Type": "application/json",
         "HTTP-Referer": "https://canales.local",
     })
-    with urllib.request.urlopen(req, timeout=120) as r:
-        return json.loads(r.read())["choices"][0]["message"]["content"]
+    for intento in range(1, max_retries + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return json.loads(r.read())["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as e:
+            if e.code == 429:
+                wait = 20 * intento
+                print(f"  ⚠️  429 Rate limit — intento {intento}/{max_retries}, esperando {wait}s...")
+                time.sleep(wait)
+            else:
+                raise
+    print("\n" + "="*60)
+    print("⛔ VALIDADOR DETENIDO — API devolvió 429 en todos los intentos.")
+    print("   Los prompts NO fueron validados. Revísalos manualmente antes")
+    print("   de lanzar el harvester:")
+    print("   → Abre 05-montaje/timeline.json y verifica cada ia_prompt")
+    print("   → Presta especial atención al SEG 1 (hook) y cualquier prompt")
+    print("     que mencione lugares geográficos, marcas o personas literalmente")
+    print("="*60)
+    sys.exit(1)
 
 def extract_json(text: str) -> dict:
     text = text.strip()
@@ -138,7 +157,7 @@ def main():
         "trigger_type": s.get("trigger_type", ""),
     } for s in segments], ensure_ascii=False, indent=2)
 
-    user_msg = f"""PERSONAJE: {personaje.replace('_', ' ').title()}
+    user_msg = f"""PERSONAJE: {__import__('nombres').sin_codigo(personaje).replace('_', ' ').title()}
 
 === GUION (primeros 8000 caracteres) ===
 {guion_text}

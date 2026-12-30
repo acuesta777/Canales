@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo grabado japonés ukiyo-e.
+
+Look:
+- Planos de color planos con degradés bokashi: franja índigo arriba del cielo que se funde en crema y durazno; mar azul de Prusia más claro en el horizonte.
+- Montaña cónica con contorno de tinta, nieve de borde dentado, surcos en la ladera y un tinte rojizo (multiply) que crece con el amanecer.
+- Nubes en bandas horizontales redondeadas, superpuestas en tres franjas, que se desplazan a distintas velocidades.
+- Olas propias en primer plano: lomo azul con vetas claras y una cresta de espuma con garras (paths repetidos que se mueven con seno), más rocío de puntos.
+- Rama de pino en primer plano, veta de plancha de madera (feTurbulence estirado en multiply) y papel washi con fibras claras.
+- Cartela amarilla con el título y sello hanko rojo con un carácter abstracto y textura de tinta.
+
+Tipografía: Josefin Sans 600 espaciada en mayúsculas y Josefin Sans itálica 300 para la segunda línea.
+
+Movimiento:
+- La cartela cae con spring, el sello golpea con rebote; push-in lento.
+- El sol bermellón sube desde detrás de la montaña con su reflejo en el agua y rayos suaves.
+- Remate (frames 92-150): el sol termina de salir y una bandada de grullas en V cruza el cielo batiendo las alas.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

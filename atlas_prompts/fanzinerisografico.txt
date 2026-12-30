@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "fanzine risográfico".
+
+Look:
+- Papel reciclado crema (#f2ecdd) con manchas de tono, fibras y motas hechas con feTurbulence.
+- Solo dos tintas planas: rosa fluo #ff48b0 y azul #0078bf. Cada tinta es una capa SVG completa con mix-blend-mode: multiply, así donde se pisan aparece el violeta de la sobreimpresión.
+- Filtro de tinta por capa: feDisplacementMap con ruido de baja frecuencia para bordes irregulares + máscara de ruido fino para poros blancos y cobertura despareja.
+- Tramas halftone: patrones SVG de puntos rotados (15° y 75°) y una trama de tamaño variable calculada punto por punto (radio según la distancia al centro).
+- Knockout: la claqueta recorta con mask a la cámara de atrás, como un separado de color real. Marcas de registro en las esquinas.
+- Ilustración en dos pasadas: cámara de cine con rollos calados que giran, claqueta, tira de película que corre.
+
+Tipografía: Anton gigante para la palabra principal (sombra en trama azul + relleno rosa) y BebasNeue para el resto, en mayúsculas.
+
+Movimiento:
+- Las dos pasadas entran con spring con 4 frames de diferencia; el registro está siempre levemente corrido y oscila.
+- La cámara entra girando con spring; la tira de película avanza sin parar.
+- Remate (frames 60-110): la claqueta entra, se abre y golpea; el registro se sacude, aparecen rayos en trama y un sello "¡ACCIÓN!" se estampa con escala 2.4 → 1; después la barra de fecha entra desde la izquierda. Push-in suave.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

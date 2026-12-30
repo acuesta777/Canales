@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "linograbado".
+
+Look:
+- Dos tintas: negro y un rojo bermellón, sobre papel crema con fibras.
+- Las texturas son marcas de gubia: lentes afiladas en las puntas generadas a lo largo de curvas (filas de olas, arcos que siguen la forma, bandas de nubes) y restos de linóleo sueltos en el fondo.
+- Filtro de tinta: feTurbulence + feDisplacementMap para bordes ásperos y una máscara de ruido para que la tinta no cubra del todo.
+- Mesa de taller oscura; el taco de linóleo con la imagen espejada (texto al revés incluido).
+
+Tipografía: Anton espaciada para el título impreso; Caveat a lápiz para la tirada (3/20) y la fecha; Bebas Neue en la etiqueta.
+
+Movimiento:
+- Una cinta de papel con el título entra con spring al principio.
+- Un rodillo negro y después uno rojo pasan de izquierda a derecha y entintan el taco (máscara con borde irregular que sigue al rodillo).
+- La hoja baja con spring y se ve el dorso con la tinta traslucida.
+- Remate (frames 80-116): la hoja se levanta y gira 180° en 3D (perspective, preserve-3d, backface-visibility) con un brillo que barre el papel y revela la estampa completa al derecho.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

@@ -186,7 +186,7 @@ def _fallback_clips_faltantes(carpeta, img_dir, seg_by_id):
         return
     tl_all = json.load(open(tl_path))
     all_flow_segs = [s for s in tl_all.get('visual_timeline', [])
-                     if s.get('source', 'flow') in ('flow', 'brave', 'ia')]
+                     if s.get('source', 'flow') in ('flow', 'brave', 'ia') and s.get('type') not in ('plano_animado', 'imagen_web', 'imagen_real_x')]
     faltantes = []
     for seg_obj in all_flow_segs:
         sid = seg_obj.get('segment_id', 0)
@@ -572,7 +572,7 @@ def rerun_rechazados(carpeta, cfg, cfg_harvester, source_order, clip_secs, img_w
         tdata = json.loads(timeline_f.read_text(encoding="utf-8"))
         for seg in tdata.get("visual_timeline", []):
             idx = seg.get("segment_id", 0)
-            clip_name = f"img_{idx:04d}.mp4"
+            clip_name = f"flow_{idx:04d}_zp.mp4"
             segments_by_name[clip_name] = seg
 
     rechazados = [k for k, v in meta["footage"].items() if v.get("estado") == "rechazado"]
@@ -685,7 +685,7 @@ def rerun_rechazados(carpeta, cfg, cfg_harvester, source_order, clip_secs, img_w
                     if use_ref_photo and brave_key:
                         if "ref" not in _ref_cache:
                             nombre = carpeta.name
-                            nombre_display = nombre.replace("_", " ").title()
+                            nombre_display = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
                             _ref_cache["ref"] = buscar_foto_referencia(nombre_display, brave_key, carpeta)
                         _ref_url = _ref_cache.get("ref")
                     img_url = generar_imagen_ia(prompt, muapi_key, img_w, img_h, ref_image_url=_ref_url)
@@ -789,9 +789,9 @@ def rerun_rechazados(carpeta, cfg, cfg_harvester, source_order, clip_secs, img_w
 
         guardar_metadata(carpeta, meta)
 
-    nicho = carpeta.parent.name
+    nicho = __import__('nombres').nicho(carpeta)
     nombre = carpeta.name
-    print(f"\n  Dashboard: http://localhost:5001/aprobar/{nicho}/{nombre}/\n", flush=True)
+    print(f"\n  Dashboard: http://localhost:5001/aprobar/{carpeta.resolve().parent.name}/{nombre}/\n", flush=True)
 
 
 # ── Flow / ZIP mode ─────────────────────────────────────────────────────────
@@ -814,7 +814,8 @@ def harvest_via_flow(carpeta, segments, cfg_harvester, desde=0, hasta=None, forc
         return
 
     segs = [s for s in segments if s.get('segment_id', 0) >= desde
-            and s.get('source') not in ('yt_clip', 'hyperframe')]
+            and s.get('source') not in ('yt_clip', 'hyperframe')
+            and s.get('type') not in ('plano_animado', 'imagen_web', 'imagen_real_x')]  # esas ya tienen su imagen
     if hasta is not None:
         segs = [s for s in segs if s.get('segment_id', 0) <= hasta]
 
@@ -888,16 +889,38 @@ def harvest_via_flow(carpeta, segments, cfg_harvester, desde=0, hasta=None, forc
         print('', flush=True)
 
         # ── Construir mapa de asignación: seg_id → nombre en ZIP ─────────────
-        # Siempre por posición: imagen 1 → segmento 1, imagen 2 → segmento 2, etc.
-        # (el número en el nombre del ZIP refleja el orden de generación en Flow,
-        #  no el segment_id del timeline, que puede tener huecos)
-        names_sorted = sorted(names, key=lambda n: int(re.search(r'\[?(\d+)\]?', pathlib.Path(n).name).group(1)) if re.search(r'\[?(\d+)\]?', pathlib.Path(n).name) else 9999)
+        # ESTRATEGIA:
+        #   1) Si TODAS las imágenes tienen número al inicio → match por número (comportamiento original)
+        #   2) Si NINGUNA o ALGUNAS tienen número → match por nombre descriptivo vs ia_prompt (greedy único)
+        #      Nunca asignación posicional ciega: produce imágenes que no coinciden con el audio.
+
+        def _kw(text):
+            """Extrae palabras clave de un nombre de archivo o prompt (minúsculas, ≥3 chars)."""
+            import re as _re2
+            text = text.lower()
+            # quitar extensión, hashes hex al final (8 chars), separadores
+            text = _re2.sub(r'[_\-\.]', ' ', text)
+            text = _re2.sub(r'\b[0-9a-f]{6,}\b', '', text)  # hashes
+            return set(w for w in text.split() if len(w) >= 3)
+
         asignacion = {}
-        for j, seg in enumerate(segs):
-            sid = seg.get('segment_id', 0)
-            if j < len(names_sorted):
-                asignacion[sid] = names_sorted[j]
-            # else: None → se manejará como faltante en el loop
+
+        if not imgs_sin_numero:
+            # ── Caso A: todas tienen número → match por número (original) ──────
+            names_sorted = sorted(names, key=lambda n: int(re.search(r'\[?(\d+)\]?', pathlib.Path(n).name).group(1)) if re.search(r'\[?(\d+)\]?', pathlib.Path(n).name) else 9999)
+            for j, seg in enumerate(segs):
+                sid = seg.get('segment_id', 0)
+                if j < len(names_sorted):
+                    asignacion[sid] = names_sorted[j]
+            print(f'  ✓ Match por número: {len(asignacion)} asignaciones', flush=True)
+        else:
+            # ── Caso B: sin número → match por nombre descriptivo vs ia_prompt ─
+            # Greedy: mayor score primero; cada imagen se usa una sola vez.
+            print(f'  🔍 Match por nombre y contenido de cada imagen…', flush=True)
+            from emparejar_imagenes import emparejar
+            asignacion = emparejar(z, names, segs)
+            for sid, n in sorted(asignacion.items()):
+                print(f'    SEG {sid:02d} → {pathlib.Path(n).name[:55]}', flush=True)
 
         # ⛔ REGLA DURA: borrar clips flow anteriores antes de procesar el ZIP
         # Excepción: respetar clips source=hyperframe (generados por harvester_actors_hyperframe.py)
@@ -1454,7 +1477,7 @@ def main():
     if "--canal" in sys.argv:
         canal = sys.argv[sys.argv.index("--canal") + 1]
     else:
-        canal = carpeta.parent.name
+        canal = __import__('nombres').nicho(carpeta)
         print(f"  {AMARILLO}⚠{RESET} --canal no especificado, infiriendo: {canal}", flush=True)
 
     rerun = "--rerun" in sys.argv
@@ -1570,7 +1593,7 @@ def main():
         if hasta is not None and idx > hasta:
             break
 
-        clip_name = f"img_{idx:04d}.mp4"
+        clip_name = f"flow_{idx:04d}_zp.mp4"
         img_name  = f"img_{idx:04d}.png"
         clip_path = img_dir / clip_name
         img_path  = img_dir / img_name
@@ -1625,7 +1648,7 @@ def main():
                     _ref_url = None
                     if use_ref_photo and brave_key:
                         if "ref" not in _ref_image_cache:
-                            nombre_display = nombre.replace("_", " ").title()
+                            nombre_display = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
                             _ref_image_cache["ref"] = buscar_foto_referencia(nombre_display, brave_key, carpeta)
                         _ref_url = _ref_image_cache.get("ref")
                     img_url = generar_imagen_ia(prompt, muapi_key, img_w, img_h, ref_image_url=_ref_url)
@@ -1825,10 +1848,13 @@ def main():
 
         guardar_metadata(carpeta, meta)
 
+    dashboard_url = f"http://localhost:5001/aprobar/{carpeta.parent.name}/{carpeta.name}/"
     print(f"\n{'='*60}", flush=True)
     print(f"  Generadas: {generadas}  |  Errores: {errores}", flush=True)
-    print(f"  Aprobá en: http://localhost:5001/aprobar/{carpeta.parent.name}/{carpeta.name}/", flush=True)
+    print(f"  Aprobá en: {dashboard_url}", flush=True)
     print(f"{'='*60}\n", flush=True)
+    import subprocess
+    subprocess.Popen(["open", "-a", "Brave Browser", dashboard_url])
 
 if __name__ == "__main__":
     main()

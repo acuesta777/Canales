@@ -1,0 +1,16 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo plano técnico (blueprint).
+
+Look:
+- Fondo azul heliográfico con degradé radial, manchas de papel (ruido de muy baja frecuencia en soft-light) y dos grillas en pattern: fina cada 20 px y gruesa cada 100 px.
+- Líneas blancas con un leve glow (feGaussianBlur fusionado con el original), líneas de construcción más tenues, ejes en línea de trazo y punto, cimientos en línea oculta punteada.
+- Elementos de lámina: cotas con líneas de extensión, flechas y números que cuentan hasta su valor; círculo de detalle con línea de referencia; escala gráfica; rótulo técnico en la esquina inferior derecha (tabla con nombre, lámina, escala, revisión).
+- Vectores de fuerza en rojo (tensión) y amarillo (compresión) con leyenda.
+
+Tipografía: Space Mono 700 en mayúsculas para el título; IBM Plex Mono para cotas, rótulo y la bajada que se tipea letra por letra con cursor.
+
+Movimiento:
+- Todo se dibuja con pathLength=1 + strokeDashoffset en orden: guías, terreno, estructura, cables, péndolas (desde el centro hacia afuera).
+- El título entra con spring lateral y se subraya con doble línea.
+- Remate entre los frames 76-120: aparecen las flechas de esfuerzo con spring y una carga en contorno cruza; el tablero y el cable se deforman con una campana gaussiana bajo la carga y las péndolas cercanas se tensan (rojas y más gruesas). Push-in y paneo sutiles.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

@@ -28,7 +28,7 @@ BASE = Path(__file__).parent
 # Timeouts por paso (segundos)
 TIMEOUTS = {
     "clips":    900,
-    "tts":      300,
+    "tts":      2400,
     "srt":      360,
     "timeline": 300,
     "imagenes": 1800,   # puede tardar mucho si hay fallback chain completo

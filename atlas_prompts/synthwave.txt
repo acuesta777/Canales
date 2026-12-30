@@ -1,0 +1,21 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo synthwave / outrun de los 80.
+
+Look:
+- Cielo con degradé #0d0230 → #5b1478 → #ff5f6d y estrellas que titilan.
+- Sol grande con degradé amarillo → naranja → rosa, cortado por franjas horizontales (máscara SVG) que se desplazan hacia abajo.
+- Dos cordones de montañas con borde magenta.
+- Piso con grilla magenta en perspectiva: las líneas horizontales avanzan hacia la cámara en bucle (posición con potencia 2.2) y las verticales fugan al centro, con glow (feGaussianBlur + feMerge).
+- Palmeras en silueta que se mecen.
+- Encima: scanlines VHS, una banda clara que baja y grano.
+
+Tipografía:
+- Título gigante en Archivo Black, inclinado (skewX −8°) y cromado: degradé de cielo arriba y rosa abajo con corte en la mitad, borde blanco y sombra violeta.
+- Subtítulo en Monoton con glow cian y una línea chica en Inter espaciada.
+
+Movimiento:
+- El sol sube con spring.
+- El título entra escalando con spring y aberración cromática (copias cian y rosa desplazadas) en los primeros 10 frames.
+- Un destello blanco recorre las letras (degradé con background-clip: text).
+- Un glitch corto cerca del final.
+
+Solo remotion + @remotion/google-fonts. Un componente, listo para renderizar.

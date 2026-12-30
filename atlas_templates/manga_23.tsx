@@ -76,7 +76,7 @@ export const Manga23: React.FC<Manga23Props> = (P) => {
             );
           })}
           {/* globo de diálogo ovalado */}
-          <div style={{position: "absolute", left: 90, top: 210, transform: `scale(${salta(Math.round(D * 0.2))})`, background: "#fff", border: `6px solid ${TINTA}`, borderRadius: "50%", padding: "30px 46px", fontFamily: hand, fontSize: 46, color: TINTA, maxWidth: 420, textAlign: "center", lineHeight: 1.05}}>{P.dialogo}</div>
+          {P.dialogo ? (<div style={{position: "absolute", left: 90, top: 210, transform: `scale(${salta(Math.round(D * 0.2))})`, background: "#fff", border: `6px solid ${TINTA}`, borderRadius: "50%", padding: "30px 46px", fontFamily: hand, fontSize: 46, color: TINTA, maxWidth: 420, textAlign: "center", lineHeight: 1.05}}>{P.dialogo}</div>) : null}
           {/* cartela */}
           <div style={{position: "absolute", left: 110, bottom: 90, maxWidth: 940, opacity: interpolate(frame, [Math.round(D * 0.34), Math.round(D * 0.34) + 8], [0, 1], clamp), background: PAPEL, border: `5px solid ${TINTA}`, padding: "14px 26px", fontFamily: anton, fontSize: 44, color: TINTA, textTransform: "uppercase"}}>{P.cartela}</div>
         </AbsoluteFill>
@@ -86,7 +86,7 @@ export const Manga23: React.FC<Manga23Props> = (P) => {
           <Img src={foto(3)} style={{width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 18%", filter: "grayscale(1) contrast(1.5)", transform: `scale(${interpolate(frame, [remate, D], [1.12, 1.22], clamp)})`}} />
           <Trama op={0.45} />
           <Lineas cx={960} cy={500} color={TINTA} />
-          <div style={{position: "absolute", left: 0, right: 0, bottom: 190, textAlign: "center", fontFamily: bungee, fontSize: Math.min(230, Math.floor(1600 / (P.grito.length * 0.8))), color: "#fff", WebkitTextStroke: "26px #111", paintOrder: "stroke fill", transform: `scale(${2.2 - 1.2 * grito}) rotate(-6deg)`}}>{P.grito}</div>
+          {P.grito ? (<div style={{position: "absolute", left: 0, right: 0, bottom: 250, textAlign: "center", fontFamily: bungee, fontSize: Math.min(230, Math.floor(1600 / (P.grito.length * 0.8))), color: "#fff", WebkitTextStroke: "26px #111", paintOrder: "stroke fill", transform: `scale(${2.2 - 1.2 * grito}) rotate(-6deg)`}}>{P.grito}</div>) : null}
           <div style={{position: "absolute", left: 160, right: 160, bottom: 60, opacity: interpolate(frame, [remate + 14, remate + 22], [0, 1], clamp), background: PAPEL, border: `6px solid ${TINTA}`, padding: "18px 30px", textAlign: "center", fontFamily: anton, fontSize: 52, color: TINTA, textTransform: "uppercase"}}>{P.cartela}</div>
         </AbsoluteFill>
       )}

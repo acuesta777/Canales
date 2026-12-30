@@ -1,0 +1,16 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo arte generativo de campo de flujo.
+
+Look:
+- Fondo crema #F1E8D8 con degradé radial suave, grano en multiply y viñeta cálida.
+- 2.300 partículas cuya simulación se precalcula una sola vez y es determinista (solo rnd y el número de frame): el ángulo sale de un value noise propio (fbm) que cambia lento con el tiempo.
+- Estelas: los últimos 42 frames de cada partícula se dibujan en bloques de 6 frames como un único path por bloque, con opacidad que decae con la edad. 70 % en tinta #1E1A17 y 30 % en terracota #C4552E; cabezas como puntitos.
+- La palabra se arma con un esqueleto de trazos propio (rectas y arcos). Los objetivos se muestrean a lo largo de esos trazos, con grosor, y el mismo esqueleto dibuja la versión nítida.
+
+Tipografía: Archivo Black para el título; Space Grotesk para rótulos, el medidor de "alineación" y la bajada.
+
+Movimiento:
+- Caos al principio. Desde el frame 40 el campo se alinea (mezcla vectorial hacia un flujo horizontal ondulado).
+- En el frame 52 cada objetivo recluta a la partícula libre más cercana, que gira de a poco hacia él. Hacia el frame 95 las partículas ya dibujan ORDEN y las libres lo esquivan.
+- Remate (frames 100-125): la palabra nítida se engrosa en terracota con una sombra suave, mientras las líneas siguen fluyendo alrededor. Cámara con un zoom out y un giro mínimos.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

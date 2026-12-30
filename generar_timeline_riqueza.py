@@ -76,7 +76,9 @@ STORY TRIGGERS (any clear mention in narration):
 
 🔴 MANDATORY OPENING PLACE RULE: If the VERY FIRST ENTRY of the FIRST BATCH contains a city or location name (e.g. "Ciudad de México", "Guadalajara", "Los Ángeles", "Monterrey", any state or country) — you MUST generate a PLACE insert at start_seconds=0 showing that exact city. NEVER skip the opening city. This applies even if the city appears in a date line like "Ciudad de México, 14 de enero de...". The city is ALWAYS the first trigger when it appears at t=0.
 
-🔴 MANDATORY HOOK RULE: The FIRST BATCH almost always opens with a fortune question like "¿Cuánto valía realmente X?" or "se estima que su patrimonio superaba los Y millones". This IS a MONEY trigger — always insert a visual here (stacks of bills, property deeds, luxury items). A hook that mentions millions, patrimonio, fortuna, millón, dólares, propiedades, bienes MUST generate at least one MONEY insert in the first 30 seconds. NEVER skip the hook.
+🔴 MANDATORY HOOK RULE: The FIRST BATCH almost always opens with a fortune question like "¿Cuánto valía realmente X?" or "se estima que su patrimonio superaba los Y millones". This IS a MONEY trigger — always insert a visual here. A hook that mentions millions, patrimonio, fortuna, millón, dólares, propiedades, bienes MUST generate at least one MONEY insert in the first 30 seconds. NEVER skip the hook.
+
+🔴 MANDATORY OPENING AMOUNT RULE: If the VERY FIRST ENTRY of the FIRST BATCH contains a specific monetary amount (e.g. "500 millones de dólares", "12,666 millones", "330 millones", "$10 millones", any figure with millones/mil/billones/dólares/pesos) — you MUST generate a MONEY insert at start_seconds=0 with a TYPOGRAPHIC prompt: a large bold number rendered in gold or neon against a dark cinematic background. The ia_prompt MUST include the exact figure from the narration displayed as large bold text. Example: covers_text "500 millones de dólares, 38 casas y tanto oro" → ia_prompt "Cinematic close-up of large bold gold text reading '$500 MILLONES' floating in dark cinematic void, luxury typography, dramatic lighting, shallow depth of field, 16:9, no faces". This applies ONLY to the first entry of the FIRST BATCH. For all subsequent MONEY triggers use the standard visual (bills, documents, etc.).
 
 
 🔴 MANDATORY HOOK LOOP RULE: The hook also lists loop questions like "¿Qué propiedades tenía?", "¿Qué autos manejó?", "¿Qué joyas tenía?". These ARE real triggers even when phrased as questions — the audience sees them on screen. Each one maps to a trigger: "propiedades/mansión/rancho/casa" → PROPERTY, "autos/coche/auto" → POSSESSIONS, "joyas/relojes/ropa de lujo" → POSSESSIONS. Insert at least one PROPERTY or POSSESSIONS visual in the first 60 seconds if ANY of these words appear in the hook, question form or not.
@@ -94,6 +96,7 @@ VISUAL RULES:
 - ia_prompt: detailed cinematic English prompt starting with "Cinematic hyperrealistic photo of"
   Era: before 1960 → "black and white, film grain, silver gelatin photography, period-accurate, 16:9" | 1960–1989 → "vintage warm color, faded film look, period-accurate, 16:9" | 1990–2009 → "modern color, slightly warm, 16:9" | 2010+ → "full color vivid, crisp, hyperrealistic, 16:9"
 - Always end with: "cinematic lighting, no text, no letters, no faces visible, 16:9"
+- 🔴 NO PEOPLE EVER in ia_prompt: no silhouettes, no mourners, no doctors, no hands, no crowds, no figures. ONLY THINGS: objects, places, empty rooms, documents, vehicles (a closed coffin, an empty hospital corridor, a wrecked car, a worn kitchen table). People are shown with real photos, never with Flow.
 - Insert duration: 3–8 seconds MAX. No overlaps.
 
 OUTPUT: Valid JSON only.
@@ -259,7 +262,7 @@ def auto_fix_prompts(segments, api_key, srt_entries=None):
         "If the prompt drifts to the general theme or trigger template → fixed=true, rewrite to match covers_text.\n\n"
         "Always start rewritten prompts with 'Cinematic hyperrealistic photo of'. "
         "For all trigger types: end with 'cinematic lighting, no text, no letters, no faces visible, 16:9'. "
-        "Return ONLY valid JSON array: [{\"seg_id\": N, \"ia_prompt\": \"...\", \"fixed\": true/false}]"
+        "Return ONLY valid JSON array: [{\"seg_id\": N, \"ia_prompt\": \"...\", \"scene_description_es\": \"Descripción breve en español de lo que muestra ia_prompt (no el audio)\", \"fixed\": true/false}]"
     )
 
     BATCH_SIZE = 6
@@ -309,6 +312,9 @@ def auto_fix_prompts(segments, api_key, srt_entries=None):
                 fix = fix_map.get(s["segment_id"])
                 if fix and fix.get("fixed"):
                     s["ia_prompt"] = fix["ia_prompt"]
+                    # Mantener scene_description_es sincronizado con ia_prompt corregido
+                    if fix.get("scene_description_es"):
+                        s["scene_description_es"] = fix["scene_description_es"]
                     total_fixed += 1
                     print(f"    🔧 SEG {s['segment_id']:02d} corregido: {s.get('covers_text','')[:60]}")
         except Exception as e:
@@ -561,7 +567,7 @@ def main():
     else:
         print(f"ERROR: Sin API key en {KEY_FILE}"); sys.exit(1)
 
-    video_name = nombre.replace('_', ' ').title()
+    video_name = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
 
     print(f"\n{'═'*62}")
     print(f"  TIMELINE PLANNER — {video_name.upper()}")
@@ -634,15 +640,15 @@ def main():
         _s["duration"]      = min(_s["end_seconds"] - _s["start_seconds"], 8)
         _s["end_seconds"]   = _s["start_seconds"] + _s["duration"]
 
-    # Segundo pase post-redondeo: garantizar gap mínimo 5s entre segmentos
-    MIN_GAP = 5
+    # Segundo pase post-redondeo: resolver overlaps recortando el ANTERIOR
+    # (no empujar el siguiente, que rompería la sincronía audio-imagen)
     for _i in range(1, len(_segs_sorted)):
         _prev = _segs_sorted[_i - 1]
         _cur  = _segs_sorted[_i]
-        _gap  = _cur["start_seconds"] - _prev["end_seconds"]
-        if _gap < MIN_GAP:
-            _cur["start_seconds"] = _prev["end_seconds"] + MIN_GAP
-            _cur["end_seconds"]   = _cur["start_seconds"] + _cur["duration"]
+        if _prev["end_seconds"] > _cur["start_seconds"]:
+            # Recortar el segmento anterior para que termine justo antes del siguiente
+            _prev["end_seconds"] = max(_prev["start_seconds"] + 1, _cur["start_seconds"] - 1)
+            _prev["duration"]    = _prev["end_seconds"] - _prev["start_seconds"]
         # Eliminar si la corrección dejó el segmento fuera del audio (>600s)
     _segs_sorted = [_s for _s in _segs_sorted if _s["start_seconds"] < 600 and _s["duration"] >= 3]
     all_segments = _segs_sorted
@@ -754,6 +760,255 @@ def main():
     if dropped:
         print(f"  ⚠ {dropped} segmento(s) eliminados por trigger inválido")
 
+    # ─── DETECCIÓN plano_animado: place en primeros 30s → mapa animado ──────
+    PLACE_CITIES = [
+        "caracas", "venezuela", "maracaibo", "valencia",
+        "méxico", "mexico", "ciudad de méxico", "monterrey", "guadalajara",
+        "bogotá", "bogota", "medellín", "medellin", "cali",
+        "buenos aires", "argentina", "lima", "perú", "peru",
+        "miami", "new york", "manhattan", "washington", "florida",
+        "madrid", "barcelona", "andorra", "panamá", "panama",
+        "habana", "havana", "cuba", "santiago", "chile",
+    ]
+    for seg in all_segments:
+        if seg.get("trigger_type", "").lower() != "place":
+            continue
+        if seg.get("start_seconds", 999) >= 30:
+            continue
+        covers = seg.get("covers_text", "").lower()
+        city_hit = next((c for c in PLACE_CITIES if c in covers), None)
+        if not city_hit:
+            continue
+        seg["type"] = "plano_animado"
+        seg["animation_style"] = "location"
+        seg["location_name"] = city_hit.upper()
+        dur = seg.get("duration", seg["end_seconds"] - seg["start_seconds"])
+        seg["animation_beats"] = [{"label": city_hit.upper(), "t_in": 1.0}]
+        print(f"  🗺  location: SEG {seg['segment_id']} → {city_hit.upper()} ({seg['start_seconds']:.1f}s)")
+        break  # solo el primero
+
+    # ─── DETECCIÓN plano_animado ──────────────────────────────────────────────
+    # Segmentos document/money que enumeran ítems → clip animado con Remotion
+    PLANO_ANIMADO_TRIGGERS = {"document", "money"}
+    PLANO_ANIMADO_KEYWORDS = {
+        "nombres", "fechas", "montos", "cuentas", "contratos",
+        "bienes", "propiedades", "cifras", "datos", "registros",
+        "documentos", "archivos", "expedientes", "pagos", "deudas",
+        "acciones", "empresas", "sociedades", "transferencias",
+    }
+    pa_count = 0
+    for seg in all_segments:
+        ttype = seg.get("trigger_type", "").lower()
+        if ttype not in PLANO_ANIMADO_TRIGGERS:
+            continue
+        covers = seg.get("covers_text", "").lower()
+        kw_hits = sum(1 for kw in PLANO_ANIMADO_KEYWORDS if kw in covers)
+        items   = [x.strip() for x in covers.split(",") if x.strip()]
+        if kw_hits < 2 and len(items) < 3:
+            continue
+        seg["type"] = "plano_animado"
+        # Ajustar start_seconds + extraer animation_beats
+        s_start = seg["start_seconds"]
+        s_end   = seg["end_seconds"]
+        beats_in_seg = [e for e in entries if s_start <= e["start"] < s_end]
+
+        # Ajustar start para eliminar espacio vacío al inicio
+        if beats_in_seg:
+            first_beat_abs = beats_in_seg[0]["start"]
+            first_beat_rel = first_beat_abs - s_start
+            if first_beat_rel > 1.5:
+                shift = first_beat_rel - 1.0
+                new_start = max(0.0, round(s_start - shift, 2))
+                seg["start_seconds"] = new_start
+                seg["duration"]      = round(s_end - new_start, 2)
+                s_start = seg["start_seconds"]  # actualizar para cálculo de beats
+
+        # Generar animation_beats — extraer keywords del covers_text
+        # Preferir keywords reconocibles antes que frases largas
+        _BEAT_KEYWORDS = [
+            "NOMBRES", "FECHAS", "MONTOS", "CUENTAS", "CONTRATOS",
+            "BIENES", "PROPIEDADES", "CIFRAS", "DATOS", "REGISTROS",
+            "DOCUMENTOS", "ARCHIVOS", "EXPEDIENTES", "PAGOS", "DEUDAS",
+            "ACCIONES", "EMPRESAS", "SOCIEDADES", "TRANSFERENCIAS",
+        ]
+        labels = [kw for kw in _BEAT_KEYWORDS if kw.lower() in covers]
+        if not labels:
+            # Fallback: tomar hasta 3 palabras mayúsculas del covers
+            labels = [w.upper() for w in covers.split() if len(w) > 4][:3]
+        if not labels:
+            labels = ["DATO 1", "DATO 2", "DATO 3"]
+        dur = seg.get("duration", s_end - s_start)
+        # Distribuir con 1s de lead + espaciado uniforme
+        gap = max(2.0, (dur - 1.5) / len(labels))
+        animation_beats = []
+        for idx2, label in enumerate(labels):
+            t_in = round(1.0 + idx2 * gap, 2)
+            if t_in >= dur - 0.5:
+                break
+            animation_beats.append({"label": label, "t_in": t_in})
+        # Anclar al primer beat del SRT si hay entradas disponibles
+        if beats_in_seg and animation_beats:
+            first_srt_rel = round(beats_in_seg[0]["start"] - s_start, 2)
+            if 0.3 <= first_srt_rel <= dur - 1.0:
+                offset = first_srt_rel - animation_beats[0]["t_in"]
+                animation_beats = [
+                    {"label": b["label"], "t_in": round(b["t_in"] + offset, 2)}
+                    for b in animation_beats
+                    if 0.3 <= b["t_in"] + offset <= dur - 0.5
+                ]
+        seg["animation_beats"] = animation_beats
+        pa_count += 1
+    if pa_count:
+        print(f"  🎬 plano_animado: {pa_count} segmento(s) detectados")
+    else:
+        print(f"  ℹ plano_animado: 0 segmentos (ningún document/money enumera ítems)")
+
+    # ─── DETECCIÓN plano_animado tipo STAT (cifra) ───────────────────────────
+    import re as _re
+    CIFRA_RE = _re.compile(
+        r'(\d+[\.,]?\d*)\s*(millones?|mil|billones?|billion|dólares?|dolares?|euros?|pesos?)',
+        _re.IGNORECASE | _re.UNICODE
+    )
+    stat_count = 0
+    for seg in all_segments:
+        if seg.get("type") == "plano_animado":
+            continue
+        ttype = seg.get("trigger_type", "").lower()
+        if ttype not in {"money", "document"}:
+            continue
+        covers = seg.get("covers_text", "")
+        m = CIFRA_RE.search(covers)
+        if not m:
+            continue
+        cifra = m.group(1).replace(",", ".").replace(".", ",")
+        unidad = m.group(2).lower()
+        # Formatear para display: "25 millones de dólares" → "$25M"
+        if "millon" in unidad or "million" in unidad:
+            display = f"${cifra}M"
+        elif "billon" in unidad or "billion" in unidad:
+            display = f"${cifra}B"
+        elif "mil " in unidad:
+            display = f"${cifra}K"
+        else:
+            display = f"${cifra}"
+        seg["type"] = "plano_animado"
+        seg["plano_tipo"] = "stat"
+        seg["stat_display"] = display
+        seg["animation_style"] = "stat"
+        stat_count += 1
+        print(f"  💰 stat: SEG {seg['segment_id']} → {display} ({seg['start_seconds']:.1f}s–{seg['end_seconds']:.1f}s)")
+    if not stat_count:
+        print(f"  ℹ stat: 0 segmentos con cifra detectada")
+
+    # ─── DETECCIÓN plano_animado tipo LISTA (propiedades consecutivas) ───────
+    lista_count = 0
+    segs_sorted = sorted(all_segments, key=lambda s: s["start_seconds"])
+    i = 0
+    while i < len(segs_sorted):
+        seg = segs_sorted[i]
+        if seg.get("type") == "plano_animado":
+            i += 1
+            continue
+        if seg.get("trigger_type", "").lower() != "property":
+            i += 1
+            continue
+        # Buscar grupo de property consecutivos dentro de 90 segundos
+        grupo = [seg]
+        j = i + 1
+        while j < len(segs_sorted):
+            next_seg = segs_sorted[j]
+            if next_seg.get("type") == "plano_animado":
+                j += 1
+                continue
+            if next_seg.get("trigger_type", "").lower() != "property":
+                break
+            if next_seg["start_seconds"] - grupo[-1]["end_seconds"] > 15:
+                break
+            grupo.append(next_seg)
+            j += 1
+        if len(grupo) >= 2:
+            # Extraer nombre de lugar de cada covers_text
+            LUGAR_RE = _re.compile(
+                r'\b(?:en|de|desde)\s+([A-ZÁÉÍÓÚÑÜ][a-zA-ZáéíóúñüÁÉÍÓÚÑÜ\s]+?)(?:,|\.|con|que|cuando|donde)',
+                _re.UNICODE
+            )
+            items = []
+            for g in grupo:
+                ml = LUGAR_RE.search(g.get("covers_text", ""))
+                if ml:
+                    items.append(ml.group(1).strip().title())
+            if not items:
+                items = [f"Propiedad {k+1}" for k in range(len(grupo))]
+            # Marcar el primer segmento del grupo como lista
+            primer = grupo[0]
+            primer["type"] = "plano_animado"
+            primer["plano_tipo"] = "lista"
+            primer["animation_style"] = "lista"
+            primer["lista_items"] = items
+            primer["end_seconds"] = grupo[-1]["end_seconds"]
+            primer["duration"] = primer["end_seconds"] - primer["start_seconds"]
+            # Marcar el resto del grupo como absorbidos
+            for g in grupo[1:]:
+                g["_absorbido_por_lista"] = primer["segment_id"]
+            lista_count += 1
+            items_str = " · ".join(items[:4])
+            print(f"  🏠 lista: SEG {primer['segment_id']} → {len(items)} props: {items_str} ({primer['start_seconds']:.1f}s–{primer['end_seconds']:.1f}s)")
+        i = j if len(grupo) >= 2 else i + 1
+
+    if not lista_count:
+        print(f"  ℹ lista: 0 grupos de propiedades consecutivas")
+
+    # ─── DETECCIÓN plano_animado tipo TRASLADO (ciudad A → ciudad B) ─────────
+    TRASLADO_VERBOS = _re.compile(
+        r'\b(se fue|emigró|se mudó|viajó|llegó|partió|se trasladó|fue a vivir|'
+        r'nació en|abandonó|dejó|salió de|cruzó)\b',
+        _re.IGNORECASE | _re.UNICODE
+    )
+    CIUDAD_RE = _re.compile(
+        r'\b([A-ZÁÉÍÓÚÑÜ][a-zA-ZáéíóúñüÁÉÍÓÚÑÜ]{3,}(?:\s[A-ZÁÉÍÓÚÑÜ][a-zA-ZáéíóúñüÁÉÍÓÚÑÜ]+)?)\b',
+        _re.UNICODE
+    )
+    CIUDADES_CONOCIDAS = {
+        "caracas","maracaibo","valencia","barquisimeto","miami","new york","nueva york",
+        "los angeles","chicago","houston","seattle","washington","denver","boston",
+        "bogotá","bogota","medellín","medellin","cali","lima","santiago","buenos aires",
+        "ciudad de méxico","mexico","guadalajara","monterrey","madrid","barcelona",
+        "panamá","panama","habana","havana","miami beach","new jersey","san francisco",
+    }
+    traslado_count = 0
+    for seg in all_segments:
+        if seg.get("type") == "plano_animado":
+            continue
+        if seg.get("trigger_type", "").lower() not in {"place", "poverty", "cinema"}:
+            continue
+        covers = seg.get("covers_text", "").lower()
+        if not TRASLADO_VERBOS.search(covers):
+            continue
+        ciudades_en = [c for c in CIUDADES_CONOCIDAS if c in covers]
+        if len(ciudades_en) < 2:
+            # Buscar al menos 2 ciudades en segmentos cercanos
+            idx = segs_sorted.index(seg) if seg in segs_sorted else -1
+            if idx > 0:
+                prev_covers = segs_sorted[idx-1].get("covers_text","").lower()
+                ciudades_prev = [c for c in CIUDADES_CONOCIDAS if c in prev_covers]
+                ciudades_en = list(set(ciudades_prev + ciudades_en))
+        if len(ciudades_en) < 2:
+            continue
+        origen = ciudades_en[0].title()
+        destino = ciudades_en[1].title()
+        seg["type"] = "plano_animado"
+        seg["plano_tipo"] = "traslado"
+        seg["animation_style"] = "traslado"
+        seg["traslado_origen"] = origen
+        seg["traslado_destino"] = destino
+        traslado_count += 1
+        print(f"  🗺  traslado: SEG {seg['segment_id']} → {origen} → {destino} ({seg['start_seconds']:.1f}s–{seg['end_seconds']:.1f}s)")
+        if traslado_count >= 3:
+            break  # máx 3 traslados por video
+
+    if not traslado_count:
+        print(f"  ℹ traslado: 0 movimientos entre ciudades detectados")
+    # ─────────────────────────────────────────────────────────────────────────
 
     # ── GARANTÍA: primer segmento siempre arranca en 0 ──────────────────────
     # sanitize_timeline() ya aplica esta regla, pero el filtro VALID_TRIGGERS
@@ -812,10 +1067,13 @@ def main():
         print(f"  Tip: revisar el log de auto_fix_prompts y agregar prompt manualmente en el JSON")
         sys.exit(1)
 
-    out_file.write_text(
-        json.dumps({"visual_timeline": all_segments}, ensure_ascii=False, indent=2),
-        encoding="utf-8"
-    )
+    # Cierre común a todos los arcos: planos animados, fichas, imágenes y relleno
+    from cerrar_timeline import cerrar
+    try:    # el arco del video (ficha del proyecto), no un 1 fijo
+        _arco = str(json.loads((pathlib.Path(carpeta) / "metadata.json").read_text(encoding="utf-8")).get("arco") or "1").split(" ")[0]
+    except Exception:
+        _arco = "1"
+    all_segments = cerrar(carpeta, all_segments, arco=_arco)
 
     print(f"\n  ✓ timeline.json → {out_file}")
     print(f"  Total segmentos: {len(all_segments)}")

@@ -27,7 +27,7 @@ QUEUE = [
 ]
 
 TIMEOUTS = {
-    "tts":      300,
+    "tts":      2400,
     "srt":      360,
     "timeline": 300,
     "imagenes": 1800,

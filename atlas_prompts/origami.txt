@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo origami.
+
+Look:
+- Cielo celeste a crema con textura de fibra de papel (feTurbulence estirado en multiply).
+- Todo es papel plegado: nubes con media cara en sombra (pliegue vertical), colinas facetadas en tres capas con dos tonos por pico, sol partido en dos tonos. Sombras suaves con feDropShadow.
+- Pliegue real: la hoja es un conjunto de polígonos; cada vértice que gira alrededor de una línea de pliegue se proyecta a distancia d·cos(θ) de la línea. Si cos(θ) < 0 la cara muestra el dorso (otro tono) y se oscurece mientras está levantada; el orden de capas cambia a mitad del pliegue.
+- Avión en 3/4 de tres triángulos con tonos distintos (ala de arriba clara, ala de abajo media, quilla oscura).
+- Líneas de viento punteadas (dasharray “2 16”) que cruzan.
+
+Tipografía: Jost 700 en tiras de papel que se despliegan con perspective + rotateY; etiquetas de pasos con rombo numerado.
+
+Movimiento:
+- Paso 1 y 2: las puntas se pliegan al centro; paso 3: la hoja se cierra a la mitad y en el punto más angosto aparece el avión que se abre con spring.
+- Nubes y colinas con paralaje en capas.
+- Remate entre los frames 80-120: el avión hace un loop (el rumbo sale de la derivada de la trayectoria), deja una estela punteada y aparece letra por letra una palabra sobre un textPath que sigue la estela.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

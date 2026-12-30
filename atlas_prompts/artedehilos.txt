@@ -1,0 +1,15 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "arte de hilos" (string art).
+
+Look:
+- Tabla de madera clara con degradé y veta generada con feTurbulence estirada (baseFrequency "0.0018 0.055") pasada a alfa con feColorMatrix; borde biselado y sombra grande sobre una pared oscura.
+- Clavos: círculos con radialGradient metálico, punto de brillo y sombra desplazada. Dispuestos en un círculo grande, en forma de corazón (curva paramétrica 16 sin³t / 13 cos t − 5 cos 2t…), en un ángulo y en un círculo chico.
+- Hilos rectos de clavo a clavo: anillo negro (i → i+20) que deja un hueco circular, abanico terracota desde la punta del corazón, abanico crema desde la hendidura, envolvente en el ángulo y estrella en el círculo chico. Cada hilo con su sombra (copia desplazada con blur) y leve variación de opacidad.
+
+Tipografía: Archivo Black grande ("Todo está" en crema, la palabra final en terracota) con sombra dura; Space Grotesk para la volanta y la placa de galería.
+
+Movimiento:
+- Los clavos aparecen con spring() en secuencia; cada hilo crece de un clavo al otro (interpolate del extremo) escalonado, con una cuentita en la punta de los que se están tendiendo.
+- Cámara arranca muy cerca (scale 1,95) siguiendo el trabajo.
+- Remate (frame 96-138): un hilo grueso terracota recorre el contorno y cierra el corazón, se enciende un calor detrás, entra "conectado." con spring y la cámara se aleja mostrando la tabla completa con su placa de galería.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

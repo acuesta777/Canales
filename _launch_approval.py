@@ -9,7 +9,7 @@ tl_path = Path(carpeta) / "05-montaje" / "timeline.json"
 tl = json.load(open(tl_path))
 segs = tl["visual_timeline"]
 
-video_name = Path(carpeta).name.replace("_", " ").title()
+video_name = __import__('nombres').sin_codigo(Path(carpeta).name).replace('_', ' ').title()
 print(f"Cargando {len(segs)} segmentos de {carpeta}...")
 
 approved, fuente = run_approval(

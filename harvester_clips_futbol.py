@@ -833,7 +833,7 @@ def main():
         carpeta_video.mkdir(parents=True)
         print(f"  Creada carpeta: {carpeta_video}")
 
-    personaje = carpeta_video.name.replace("_", " ").title()
+    personaje = __import__('nombres').sin_codigo(carpeta_video.name).replace('_', ' ').title()
     print(f"\n{'='*60}")
     print(f"  harvester_clips_futbol.py — {personaje}")
     print(f"{'='*60}\n")

@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo diario antiguo.
+
+Look:
+- Mesa de madera oscura (feTurbulence estirado) con luz cálida central.
+- Página de papel amarillento con manchas (feTurbulence de baja frecuencia), fibras, bordes tostados, pliegue horizontal y aureola de café.
+- Cabecera con nombre inventado, recuadros de clima y precio, filetes dobles y fecha.
+- Columnas de texto simulado con rects grises (sangrías y fin de párrafo), un aviso comercial con marco doble.
+- Foto en semitono de verdad: la ilustración en grises más un pattern de celdas con radialGradient al 50 %, y un filtro que umbraliza (feComponentTransfer discrete) y convierte el blanco en transparente: los puntos crecen donde la imagen es oscura.
+- Tinta corrida: feDisplacementMap + blur leve + poros del papel con feComposite.
+
+Tipografía: Playfair Display 900 para cabecera y titular, comprimido con textLength + lengthAdjust para que parezca serif condensada; bajada en itálica; Oswald para datos.
+
+Movimiento:
+- La página entra girando y creciendo desde el centro con spring, con dos copias fantasma como desenfoque de movimiento.
+- El titular rebota al aterrizar; push-in lento y Ken Burns dentro de la foto; polvo en el haz de luz.
+- Remate (frame ~100): sello “EDICIÓN ESPECIAL” rojo en multiply, con textura de tinta, que golpea desde escala 2.6 con sacudida y polvillo.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

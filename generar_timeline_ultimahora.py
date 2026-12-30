@@ -96,6 +96,16 @@ VISUAL RULES:
 - Always end with: "cinematic lighting, no text, no letters, no faces visible, 16:9"
 - Insert duration: 3–8 seconds MAX. No overlaps.
 
+⛔ ABSOLUTE NO-FACE RULE — NEVER describe a person's face, eyes, smile, expression, or any body part above the shoulders.
+FORBIDDEN phrases (never use): "face", "eyes", "smile", "expression", "portrait", "close-up of a person", "man's face", "woman's face", "elderly woman with kind eyes", "timid smile", "tears on", "looking at the camera", "headshot", "facial", "rostro", "cara".
+If the narrative mentions a person — represent them through their OBJECTS, not their body:
+  → A nervous man → his worn hat on a chair, his crumpled jacket on a hook
+  → An elegant woman → her gloves on a table, her heels by the door, an empty armchair with a shawl
+  → A grieving widow → an empty wedding ring box on a nightstand, a wilted bouquet on a table
+  → A child → a small backpack hung on a low hook, a pair of small shoes by the door
+  → A judge/accused → an empty defendant's chair, a gavel on a bench, court documents
+ALWAYS represent people through their environment, clothing, or personal objects — NEVER through their body or face.
+
 OUTPUT: Valid JSON only.
 {
   "visual_timeline": [
@@ -223,7 +233,12 @@ def auto_fix_prompts(segments, api_key, srt_entries=None):
         "- covers_text 'dinero enterrado en el jardín' but prompt shows cash on a table → rewrite to show buried bundles in earth\n"
         "- covers_text 'pasillo de linóleo frío' but prompt shows luxury lobby → rewrite to show cold hospital corridor at 3am\n"
         "- covers_text mentions a specific city but prompt shows generic street → rewrite to show that city\n\n"
-        "If prompt matches covers_text literally → fixed=false, return unchanged.\n"
+        "⛔ ABSOLUTE NO-FACE RULE — also mark fixed=true and rewrite any prompt that contains: "
+        "face, eyes, smile, expression, portrait, close-up of a person, man's face, woman's face, "
+        "elderly woman with kind eyes, timid smile, tears on, looking at the camera, headshot, facial, rostro, cara. "
+        "Replace person descriptions with their OBJECTS: worn hat on a chair, gloves on a table, empty armchair with a shawl, "
+        "small shoes by a door, defendant's empty chair, court gavel, crumpled jacket on a hook.\n\n"
+        "If prompt matches covers_text literally AND has no face/person description → fixed=false, return unchanged.\n"
         "Always start rewritten prompts with 'Cinematic hyperrealistic photo of'. "
         "End with 'cinematic lighting, no text, no letters, no faces visible, 16:9'. "
         "Return ONLY valid JSON array: [{\"seg_id\": N, \"ia_prompt\": \"...\", \"scene_description_es\": \"Descripción breve en español\", \"fixed\": true/false}]"
@@ -289,6 +304,61 @@ def auto_fix_prompts(segments, api_key, srt_entries=None):
         print(f"  🔧 auto_fix_prompts: {total_fixed} prompt(s) corregido(s)")
     else:
         print(f"  ✓ auto_fix_prompts: todos los prompts coinciden con el audio")
+    return segments
+
+
+_FACE_PATTERNS = re.compile(
+    r"\b(face|eyes|smile|smiling|expression|portrait|close-up of a (man|woman|person|elderly)|"
+    r"man\'s face|woman\'s face|person\'s face|elderly (woman|man) with|"
+    r"timid smile|tears on (his|her)|looking at the camera|headshot|facial|rostro|cara)\b",
+    re.IGNORECASE,
+)
+
+_FACE_REPLACEMENTS = {
+    # person → their objects
+    "elderly woman": "empty armchair with a shawl draped over it",
+    "elderly man": "worn fedora hat resting on an empty chair",
+    "man with": "crumpled jacket hanging on a hook",
+    "woman with": "pair of elegant gloves laid on a velvet surface",
+    "man's face": "worn hat on a wooden chair in a dim room",
+    "woman's face": "empty armchair beside a window with sheer curtains",
+    "person's face": "personal belongings left on a table in a quiet room",
+}
+
+
+def sanitize_no_faces(segments):
+    """Programmatic last-pass: detect face/person keywords and rewrite with safe object-based alternatives."""
+    fixed = 0
+    for seg in segments:
+        prompt = seg.get("ia_prompt", "")
+        if not _FACE_PATTERNS.search(prompt):
+            continue
+        # Build a replacement prompt based on the trigger type
+        trigger = seg.get("trigger_type", "interior")
+        covers = seg.get("covers_text", "")
+        # Safe fallback by trigger
+        fallbacks = {
+            "mourning":   "empty hospital waiting room corridor at 3am, single plastic chair facing a dark window, cold fluorescent light",
+            "funeral":    "single white candle burning on a wooden table next to a wilted flower, dim room with heavy curtains",
+            "witness":    "empty interrogation room with a metal chair under a single fluorescent light, voice recorder on the table",
+            "accused":    "empty defendant's wooden chair in a silent courtroom, prosecution documents stacked on a desk",
+            "press":      "glowing newsroom screens at night showing blurred headlines, stack of newspapers on a wet sidewalk",
+            "interior":   "empty quiet room at night with a single lamp casting long shadows, personal objects on a small table",
+            "place":      "cinematic street-level shot of a city neighborhood at dusk, warm streetlights, no people",
+            "past_scene": "vintage photograph lying on a weathered wooden surface, edges worn, soft warm light",
+        }
+        base = fallbacks.get(trigger, "empty room with dramatic shadows and a single personal object on a table, cinematic atmosphere")
+        new_prompt = (
+            f"Cinematic hyperrealistic photo of {base}, "
+            "full color vivid, crisp, hyperrealistic, 16:9, cinematic lighting, no text, no letters, no faces visible, 16:9"
+        )
+        seg["ia_prompt"] = new_prompt
+        fixed += 1
+        print(f"  🚫 sanitize_no_faces: SEG {seg['segment_id']:02d} — cara detectada → reemplazado con objeto")
+    if fixed:
+        print(f"  🚫 sanitize_no_faces: {fixed} prompt(s) con cara eliminados")
+    else:
+        print(f"  ✓ sanitize_no_faces: ningún prompt con cara detectada")
     return segments
 
 
@@ -619,12 +689,19 @@ def main():
     else:
         print(f"ERROR: Sin API key en {KEY_FILE}"); sys.exit(1)
 
-    video_name = nombre.replace('_', ' ').title()
+    video_name = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
 
     print(f"\n{'═'*62}")
     print(f"  TIMELINE PLANNER — {video_name.upper()}")
     print(f"  Canal: Última Hora (investigación/noticia)")
     print(f"{'═'*62}")
+
+    # PASO 4b va ANTES del .srt: así la intro ya está dentro de los tiempos y no se desfasa nada
+    import opciones_video
+    if opciones_video.puesta(carpeta, "intro") and not (carpeta / f"_{nombre}_sin_intro.mp3").exists():
+        print(f"⛔ Falta la intro del arco 8 (PASO 4b): generar_intro_clip.py, renombrar el _final.mp3 a {nombre}.mp3 "
+              f"dejando el original como _{nombre}_sin_intro.mp3, y volver a sacar el .srt")
+        sys.exit(1)
 
     entries = parse_srt(srt_file)
     if not entries:
@@ -725,6 +802,7 @@ def main():
 
     print("\n  Verificando coherencia prompt ↔ audio (segundo pase LLM)...")
     all_segments = auto_fix_prompts(all_segments, api_key, srt_entries=entries)
+    all_segments = sanitize_no_faces(all_segments)
 
     VALID_TRIGGERS = {
         "raid", "arrest", "pursuit",
@@ -757,10 +835,9 @@ def main():
         print(f"  timeline.json NO fue escrito")
         sys.exit(1)
 
-    out_file.write_text(
-        json.dumps({"visual_timeline": all_segments}, ensure_ascii=False, indent=2),
-        encoding="utf-8"
-    )
+    # Cierre común (antes del desfase de la intro: todo sale en tiempos del .srt y se corre junto)
+    from cerrar_timeline import cerrar
+    all_segments = cerrar(carpeta, all_segments, arco=8)
 
     print(f"\n  ✓ timeline.json → {out_file}")
     print(f"  Total segmentos: {len(all_segments)}")
@@ -774,6 +851,7 @@ def main():
         print(f"    🤖 {src:<20} {count:3d} segmentos ({count/len(all_segments)*100:.0f}%)")
 
     print(f"\n  ⚠ Revisar prompts vs audio antes de abrir la UI de aprobación.")
+
     print(f"  Puerto asignado: {_approval_port}")
     print(f"  Cuando estén limpios, lanzar:")
     print(f"  python3 harvester_timeline.py {sys.argv[1]} --canal riqueza --port {_approval_port}")

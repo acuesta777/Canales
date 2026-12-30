@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "terminal de fósforo".
+
+Look:
+- Gabinete de monitor oscuro con bisel redondeado; la pantalla es un div con filter: url(#barril).
+- Curvatura barril real: feDisplacementMap con un mapa calculado en código (feImage con un SVG en data URI: franjas con degradés, R para x y G para y, desplazamiento = posición × k × r²), color-interpolation-filters sRGB y un blur chico al mapa.
+- Fósforo #3dff74 sobre #021006, glow con text-shadow en tres capas y feGaussianBlur + feMerge en el SVG.
+- Scanlines con repeating-linear-gradient, banda que rueda, ruido con feTurbulence que cambia de seed por frame, parpadeo leve del tubo, viñeta de vidrio y reflejo.
+- Persistencia: el globo wireframe se dibuja tres veces (frame actual y dos anteriores) con opacidad decreciente.
+
+Tipografía: VT323 en todo; cabecera de estado en video inverso.
+
+Movimiento:
+- Encendido del tubo: línea blanca que se abre en escala vertical.
+- El título se tipea carácter por carácter con cursor de bloque, entra con spring y después sube a la cabecera.
+- Líneas de consola tipeadas a ~2 caracteres por frame, barra de progreso ASCII [####....] con porcentaje, columna hex que corre, globo wireframe 3D (paralelos y meridianos proyectados, cara trasera más tenue) girando con un marcador que late.
+- Remate (frames 96-120): flash verde, "ACCESO CONCEDIDO" en video inverso con spring y parpadeo cada 3 frames, la consola se apaga y se tipea un saludo. Push-in hacia la pantalla.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

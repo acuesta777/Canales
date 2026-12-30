@@ -302,3 +302,68 @@ Cada vez que el guion menciona por primera vez el nombre de un actor principal, 
 - `"[N] cosas de [TÍTULO] que te van a cambiar cómo la ves"`
 
 Máximo 80 caracteres. Sin spoiler del dato más fuerte en el título.
+
+---
+
+## ⛔ ANTI-DESMONETIZACIÓN — Arco 4
+
+### 1. Apertura de Bloque 1 rotativa — 3 variantes (rastrear en historial)
+
+```bash
+python3 /Users/anyelocuesta/Downloads/Canales/historial.py siguiente --canal <nicho> --campo hook_arco4
+```
+
+- **I** — La fecha + decisión que cambió todo: *"[Fecha concreta]. Alguien en [lugar] tomó una decisión que [producción] no debería haber sobrevivido. Lo que pasó después cambió la industria."* (decisión de producción como anzuelo)
+- **J** — La revelación del actor menos esperado: *"El nombre que nadie esperaba encontrar en los créditos de [producción] es el que más cambió lo que estás a punto de escuchar."* (sorpresa de casting)
+- **K** — El dato de audiencia o dinero que el espectador no conoce: *"[Producción] generó $X millones. Pero de esa cifra, el reparto original recibió menos del X%. Lo que pasó con el dinero es la historia que nadie contó."* (economía de producción)
+
+Registrar como `"hook_arco4"` en `_historial.json`.
+
+---
+
+### 2. Títulos rotativos Arco 4
+
+```bash
+python3 /Users/anyelocuesta/Downloads/Canales/historial.py siguiente --canal <nicho> --campo titulo_arco4
+```
+
+- **T4-A:** *"[N] secretos de [TÍTULO] que NADIE te contó"* (listicle clásico)
+- **T4-B:** *"La VERDAD detrás de [TÍTULO]: lo que pasó realmente"* (revelación directa)
+- **T4-C:** *"[TÍTULO]: lo que el reparto NUNCA quiso que supieras"* (perspectiva del elenco)
+
+---
+
+### 3. [EDITORIAL] — mínimo 2, posiciones obligatorias
+
+El Arco 4 es un listicle de actores — sin perspectiva propia es una Wikipedia narrada. Los editoriales protegen del "generic recap format":
+
+- [EDITORIAL] 1 → **Bloque 3, primer actor** (el más conocido): perspectiva sobre por qué ese actor específico define la producción más que el guion o la dirección.
+- [EDITORIAL] 2 → **Bloque 4** (datos de producción): lectura editorial sobre qué revela ese dato de producción sobre la industria, no solo sobre la serie.
+
+```bash
+grep -c "\[EDITORIAL\]" series/<produccion>/<produccion>.txt
+```
+Mínimo 2.
+
+---
+
+### 4. Variantes de apertura por actor (Bloque 3) — 3 tipos rotativos
+
+Dentro del Bloque 3, cada actor puede abrirse de forma distinta para evitar el patrón repetido:
+
+- **Apertura AC-1 — La decisión de casting:** *"[Actor] no era la primera opción. El papel fue rechazado por [nombre/contexto] antes de llegar a él/ella."*
+- **Apertura AC-2 — El dato de vida real:** *"Cuando filmaron [escena específica], [Actor] tenía [contexto personal concreto — deuda, divorcio, enfermedad, primer trabajo] que nadie en el set sabía."*
+- **Apertura AC-3 — El contraste entre personaje y actor:** *"El personaje de [nombre del personaje] era [adjetivo]. [Actor], en ese momento de su vida, era exactamente lo contrario."*
+
+Rotar entre actores del mismo video — no usar la misma apertura dos actores seguidos.
+
+---
+
+### 5. Minimal transformation — 3 datos nuevos obligatorios
+
+El Arco 4 se apoya fuertemente en el video de referencia. El guion debe aportar:
+- Dato de producción con cifra, fecha o nombre concreto no cubierto en el video de referencia
+- Dato de vida personal del actor más sorprendente en el contexto de la filmación
+- Dato del cabo suelto plantado en Bloque 2 — cobrado en Bloque 4 con información nueva
+
+Registrar como `[TRANSFORMACION: dato — fuente]` en el guion.

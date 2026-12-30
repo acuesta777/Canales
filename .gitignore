@@ -42,3 +42,4 @@ __pycache__/
 # Archivos temporales
 .DS_Store
 /tmp/
+leer_texto

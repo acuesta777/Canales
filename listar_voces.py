@@ -58,9 +58,9 @@ def listar(provider, extra_params=None, page=1, page_size=50):
 
     for v in voces:
         vid  = v.get("voice_id", "")
-        name = v.get("name", "")[:24]
-        gen  = v.get("gender", "")[:7]
-        lang = v.get("language", "")[:12]
+        name = (v.get("name") or "")[:24]
+        gen  = (v.get("gender") or "")[:7]
+        lang = (v.get("language") or "")[:12]
         print(f"  {vid:<45} {name:<25} {gen:<8} {lang}")
 
     print(f"{'='*70}")

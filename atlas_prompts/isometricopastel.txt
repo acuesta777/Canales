@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo isométrico pastel. Todo dibujado en SVG.
+
+Look:
+- Proyección isométrica a 30° con una función pt(X,Y,Z) → x = ox + (X−Y)·0,866 ; y = oy + (X+Y)·0,5 − Z.
+- Cada bloque es una caja de 3 polígonos (arriba claro, cara izquierda media, cara derecha oscura) del mismo pastel: menta, rosa, lila, manteca, celeste. Borde superior blanco fino.
+- Detalles pegados a las caras con matrix() (ventanas, carteles, ruedas que giran), cilindros con elipse + degradé, árboles chupetín.
+- Sombras suaves en el piso: polígonos desplazados con feGaussianBlur.
+- Vapor: círculos blancos que suben, crecen y se desvanecen. Fondo crema-rosado con grilla de puntos, viñeta suave y grano.
+
+Tipografía: Fredoka 600/700 redondeada en cacao, la palabra clave en rosa; kicker en Nunito 900 espaciado. Etiquetas tipo píldora numeradas (1, 2, 3).
+
+Movimiento:
+- La plataforma sube con spring y cada bloque cae desde arriba con Easing.bounce, uno tras otro.
+- Leve dolly de cámara (scale 0,97 → 1,07 + paneo).
+- Algo que fluye en bucle (cinta, piezas que viajan) y una máquina sincronizada con el paso.
+- Remate (frames 65-120): las piezas vuelan en arco a su lugar, la tapa cae con rebote, destellos y un cartel con spring.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

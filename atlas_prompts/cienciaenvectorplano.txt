@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "ciencia en vector plano".
+
+Look:
+- Fondo de espacio con degradé azul noche → violeta y dos nebulosas difusas (círculos con blur grande).
+- Campo de estrellas en 3 capas con parallax y titileo; 3 o 4 destellos en cruz.
+- Ilustración principal en SVG plano, sin contornos: degradés de 3 o 4 tonos, sombra suave en media luna (radialGradient) y borde iluminado.
+- Grano de película muy sutil (feTurbulence) y viñeta.
+
+Tipografía: Inter 900, blanca, título arriba a la izquierda que entra palabra por palabra con spring(); la palabra clave en amarillo cálido.
+
+Movimiento:
+- Cámara: scale 1 → 1.09 y deslizamiento lateral lento (interpolate con Easing.inOut).
+- El objeto principal entra con spring desde abajo y escala 0.55 → 1.
+- Partículas que orbitan alrededor del objeto (las de atrás pasan detrás).
+- A los 2,6 s aparece un callout: punto + línea que se dibuja (strokeDashoffset) + texto corto con un dato.
+
+Usá solo remotion (useCurrentFrame, interpolate, spring, Easing) y @remotion/google-fonts. Un solo componente, listo para npx remotion render.

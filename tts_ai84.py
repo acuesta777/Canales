@@ -210,6 +210,10 @@ def main():
         print(f"✗ Carpeta no encontrada: {folder}")
         sys.exit(1)
 
+    if not test_mode:
+        import checklist_monetizacion
+        checklist_monetizacion.exigir_voz(folder)
+
     personaje = folder.name
 
     if test_mode:

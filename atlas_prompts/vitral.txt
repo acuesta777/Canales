@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo vitral gótico.
+
+Look:
+- Interior oscuro: muro de sillares (pattern SVG) y piso en perspectiva con juntas que fugan, ambos con textura de piedra (feTurbulence + feDiffuseLighting multiplicado).
+- Ventanal en arco apuntado (dos arcos de radio igual al ancho) con dos lancetas y un rosetón: celdas como paths (sectores, círculos, triángulos) en azul, rojo, oro, verde y violeta, plomo negro grueso y tracería de piedra con bisel claro.
+- Vidrio con textura: ruido de baja frecuencia multiplicado (espesor irregular) + burbujas finas; bloom con feGaussianBlur en mix-blend screen.
+- Rayos volumétricos: franjas del ventanal unidas a su proyección en el piso, rellenas del color del vidrio, muy desenfocadas y en screen; polvo en suspensión que titila.
+- La proyección en el piso es el mismo ventanal con una matriz afín (cizalla según la posición del sol) y blur.
+
+Tipografía: DM Serif Display para el título con degradé dorado (background-clip text) y Playfair Display versalitas espaciadas / itálica para la bajada.
+
+Movimiento:
+- El título sube con spring y desenfoque que se aclara.
+- Los paneles se encienden de a uno (rosetón del centro hacia afuera, lancetas de abajo arriba) con un flash breve.
+- Remate entre los frames 70-120: un sol pasa detrás del vidrio, los haces se intensifican y los colores se deslizan por el piso. Push-in lento con leve tilt.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

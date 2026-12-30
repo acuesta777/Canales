@@ -16,12 +16,13 @@ Uso:
     python3 dashboard_dinastia.py riqueza/hijos_vicente_fernandez/ [--port 5001]
 """
 
-import json, pathlib, subprocess, threading, re, time, math, random
+import json, pathlib, subprocess, threading, re, time, math, random, shutil
 from flask import Flask, jsonify, request, send_file
 
 HOME    = pathlib.Path.home()
 FFMPEG  = "/opt/homebrew/bin/ffmpeg"
 FFPROBE = "/opt/homebrew/bin/ffprobe"
+ICLOUD_ARTISTAS = HOME / "Library/Mobile Documents/com~apple~CloudDocs/Artistas"
 
 import argparse
 _ap = argparse.ArgumentParser()
@@ -39,6 +40,85 @@ MP3      = next(CARPETA.glob("*.mp3"), None)
 
 app   = Flask(__name__)
 _LOCK = threading.Lock()
+
+# ── iCloud helpers ────────────────────────────────────────────────────────────
+def _norm(s):
+    import unicodedata
+    s = unicodedata.normalize("NFD", s.lower())
+    return re.sub(r"[^a-z0-9]+", "", s)
+
+def _buscar_icloud(slug):
+    """Busca carpeta en iCloud/Artistas por slug normalizado."""
+    if not ICLOUD_ARTISTAS.exists():
+        return None
+    n = _norm(slug)                      # ej. "alejandronfernandez"
+    palabras = slug.lower().replace("_", " ").split()  # ["alejandro", "fernandez"]
+    dirs = [d for d in ICLOUD_ARTISTAS.iterdir() if d.is_dir()]
+    # 1. exacto
+    for d in dirs:
+        if _norm(d.name) == n:
+            return d
+    # 2. todas las palabras del slug presentes en el nombre del dir
+    for d in dirs:
+        dn = _norm(d.name)
+        if all(_norm(p) in dn for p in palabras):
+            return d
+    # 3. primera + segunda palabra (nombre + apellido)
+    if len(palabras) >= 2:
+        for d in dirs:
+            dn = _norm(d.name)
+            if _norm(palabras[0]) in dn and _norm(palabras[1]) in dn:
+                return d
+    return None
+
+def _cargar_desde_icloud(slug):
+    """Copia clips de iCloud al pool local del slug, con shuffle. Retorna (n_copiados, carpeta_icloud)."""
+    carpeta_icloud = _buscar_icloud(slug)
+    if not carpeta_icloud:
+        return 0, None
+    clips_ic = sorted(carpeta_icloud.glob("*.mp4"))
+    if not clips_ic:
+        return 0, carpeta_icloud
+    dest = CARPETA / "clips" / slug if slug != "HOOK" else CARPETA / "clips"
+    dest.mkdir(parents=True, exist_ok=True)
+    ya_hay = set(f.name for f in dest.glob("*.mp4"))
+    nuevos = [c for c in clips_ic if c.name not in ya_hay]
+    for c in nuevos:
+        shutil.copy2(c, dest / c.name)
+    # shuffle total — rename via __tmp_ to avoid collisions with existing clip_ names
+    todos = sorted(dest.glob("*.mp4"))
+    random.shuffle(todos)
+    tmps = []
+    for i, c in enumerate(todos):
+        tmp = dest / f"__tmp_{i:06d}.mp4"
+        shutil.move(str(c), str(tmp)); tmps.append(tmp)
+    for i, t in enumerate(tmps):
+        t.rename(dest / f"clip_{i:06d}.mp4")
+    return len(nuevos), carpeta_icloud
+
+def _init_icloud_all():
+    """Al arrancar: para cada slug de bloque, carga clips de iCloud si hay.
+    Usa slugs derivados de los archivos de bloque (ej: ANTONIO, FLOR, ANGELA),
+    NO los nombres de artista de miembros.txt."""
+    if not BLOQUES.exists():
+        return
+    import re as _re
+    bloque_files = sorted(f for f in BLOQUES.glob("[0-9]*.txt") if f.name != "miembros.txt")
+    slugs = [_re.sub(r"^\d+_", "", f.stem) for f in bloque_files]
+    print(f"[iCloud] Buscando clips en iCloud/Artistas...", flush=True)
+    for slug in slugs:
+        if slug in ("HOOK", "CIERRE"):
+            continue  # pool principal, no necesitan iCloud propio
+        dest = CARPETA / "clips" / slug
+        ya = len(list(dest.glob("*.mp4"))) if dest.exists() else 0
+        if ya >= 40:
+            print(f"[iCloud] {slug}: ya tiene {ya} clips locales — sin carga iCloud", flush=True)
+            continue
+        n, ic = _cargar_desde_icloud(slug)
+        if ic:
+            print(f"[iCloud] {slug}: {n} clips nuevos copiados desde {ic.name} (total local: {ya+n})", flush=True)
+        else:
+            print(f"[iCloud] {slug}: no encontrado en iCloud/Artistas", flush=True)
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 def get_duration(p):
@@ -298,6 +378,21 @@ def thumb_yt(slug, fname):
     if p.exists(): return send_file(str(p), mimetype="image/jpeg")
     return "", 404
 
+@app.route("/thumb/foto/<slug>")
+def thumb_foto(slug):
+    p = CARPETA / "fotos_protagonista" / slug / "foto_animada.mp4"
+    if not p.exists(): return "", 404
+    t = CARPETA / "fotos_protagonista" / slug / "foto_animada_thumb.jpg"
+    make_thumb(p, t)
+    if t.exists(): return send_file(str(t), mimetype="image/jpeg")
+    return "", 404
+
+@app.route("/video/foto/<slug>")
+def video_foto(slug):
+    p = CARPETA / "fotos_protagonista" / slug / "foto_animada.mp4"
+    if p.exists(): return send_file(str(p), conditional=True)
+    return "", 404
+
 @app.route("/video/yt/<slug>/<path:fname>")
 def video_yt(slug, fname):
     p = (CARPETA / "clips" / fname) if slug == "HOOK" else (CARPETA / "clips" / slug / fname)
@@ -332,12 +427,22 @@ def api_state():
 @app.route("/api/seccion/<slug>")
 def api_seccion(slug):
     secs = get_secciones()
-    sec  = next((s for s in secs if s["slug"] == slug), None)
-    if not sec: return jsonify({"error": "not found"}), 404
+    idx  = next((i for i, s in enumerate(secs) if s["slug"] == slug), None)
+    if idx is None: return jsonify({"error": "not found"}), 404
+    sec  = secs[idx]
+    # end_s de la sección anterior para calcular dónde aparece la foto en el video
+    prev_end_s = secs[idx - 1]["end_s"] if idx > 0 else 0
+    # También: el último flow de las secciones anteriores puede sobrepasar prev_end_s
     all_flow = get_all_flow()
+    prev_flow_max_end = max(
+        (f["end"] for f in all_flow if f["end"] <= sec["start_s"] + 10 and f["start"] < sec["start_s"]),
+        default=prev_end_s
+    )
+    effective_start = max(sec["start_s"], prev_flow_max_end)
     flow  = [f for f in all_flow if sec["start_s"] <= f["start"] < sec["end_s"]]
     clips, needed = get_clips_for_section(slug, flow, sec["start_s"], sec["end_s"])
     return jsonify({"flow": flow, "clips": clips, "seccion": sec,
+                    "prev_end_s": prev_end_s, "effective_start": effective_start,
                     "clips_needed": needed, "pool_total": len(_all_pool_files(slug))})
 
 @app.route("/api/flow/delete/<key>", methods=["POST"])
@@ -468,6 +573,8 @@ audio{width:100%;height:36px;border-radius:4px;accent-color:#ff6b35}
 .card-num{min-width:18px;height:18px;background:#333;border-radius:4px;font-size:.62rem;font-weight:700;color:#aaa;display:flex;align-items:center;justify-content:center;padding:0 3px}
 .badge-flow{font-size:.6rem;font-weight:700;padding:1px 6px;border-radius:8px;background:#7c3aed33;color:#a78bfa;text-transform:uppercase}
 .badge-yt{font-size:.6rem;font-weight:700;padding:1px 6px;border-radius:8px;background:#ff6b3533;color:#ff6b35;text-transform:uppercase}
+.badge-foto{font-size:.6rem;font-weight:700;padding:1px 6px;border-radius:8px;background:#00bcd433;color:#00bcd4;text-transform:uppercase}
+.foto-card{border:1px solid #00bcd444;background:#001a1f}
 .card-time{font-size:.67rem;color:#555;padding:0 8px 2px}
 .card-desc{padding:2px 8px 5px;font-size:.72rem;color:#ccc;line-height:1.3;max-height:40px;overflow:hidden}
 .card-trigger{margin:0 8px 5px;display:inline-block;padding:2px 6px;border-radius:8px;font-size:.6rem;font-weight:700;text-transform:uppercase;background:#7c3aed22;color:#a78bfa}
@@ -487,6 +594,10 @@ audio{width:100%;height:36px;border-radius:4px;accent-color:#ff6b35}
   <div class="hdr-top">
     <h1 id="hdr-title">Dashboard Dinastía</h1>
     <span class="sub" id="hdr-sub">cargando…</span>
+    <button id="btn-aprobar-todos" onclick="aprobarTodos()"
+      style="margin-left:auto;padding:8px 18px;background:#22c55e;color:#000;font-weight:700;font-size:.85rem;border:none;border-radius:6px;cursor:pointer">
+      ✅ Aprobar todos
+    </button>
   </div>
   <audio id="audio-player" controls src="/audio"></audio>
 </header>
@@ -595,14 +706,45 @@ function renderSection(slug, d){
     : `<span class="warn">Sin clips — añade URL arriba (necesita ~${needed} clips)</span>
        <span class="pool-info">Pool: ${pool}</span>`;
   grid.innerHTML = '';
+
+  // secStart/secEnd para el interleave de flow; effectiveStart para la foto card
+  const secStart      = d.seccion?.start_s    || 0;
+  const secEnd        = d.seccion?.end_s      || 9999;
+  const effectiveStart = d.effective_start ?? secStart;
+
+  // Card CIAN de foto animada — SIEMPRE primero en tabs de personaje, aunque no haya clips
+  const isMemberTab = slug !== 'HOOK' && slug !== 'CIERRE';
+  if(isMemberTab){
+    const fotoCard = document.createElement('div');
+    fotoCard.className = 'card foto-card';
+    const videoUrl = `/video/foto/${slug}`;
+    const thumbUrl = `/thumb/foto/${slug}`;
+    fotoCard.innerHTML = `
+      <div class="card-top">
+        <span class="card-num">📸</span>
+        <span class="badge-foto">📸 FOTO</span>
+      </div>
+      <div class="card-time">${fmtT(secStart)} → ${fmtT(secStart+5)}</div>
+      <div style="position:relative">
+        <video src="${videoUrl}" muted loop preload="auto"
+           style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;cursor:pointer;background:#111"
+           onclick="openModal('${videoUrl}')"
+           onloadedmetadata="this.currentTime=1"
+           onmouseenter="this.currentTime=0;this.play()" onmouseleave="this.pause();this.currentTime=1"></video>
+        <div style="position:absolute;bottom:0;left:0;right:0;padding:6px 8px;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;pointer-events:none">${slug.replace(/_/g,' ')}</div>
+      </div>`;
+    grid.appendChild(fotoCard);
+  }
+
   if(!flow.length && !clips.length){
-    grid.innerHTML = '<div class="empty-msg">Sección vacía — añade clips arriba</div>';
+    if(!isMemberTab)
+      grid.innerHTML = '<div class="empty-msg">Sección vacía — añade clips arriba</div>';
+    else
+      grid.insertAdjacentHTML('beforeend','<div class="empty-msg" style="margin-top:8px">Sin clips — añade URL arriba</div>');
     return;
   }
   // ── Interleave: distribuir clips YT en los gaps entre imágenes Flow ──
   const sortedFlow = [...flow].sort((a,b)=>a.start-b.start);
-  const secStart = d.seccion?.start_s || 0;
-  const secEnd   = d.seccion?.end_s   || 9999;
 
   // Calcular gaps entre Flow images
   const gaps = [];
@@ -709,9 +851,8 @@ async function rejectClip(slug, fname, btn){
     }
     btn.disabled=false; btn.textContent='🔄 Reemplazar';
   } else {
-    const card = btn.closest('.card');
-    if(card) card.remove();
-    btn.disabled=false;
+    btn.disabled=false; btn.textContent='🔄 Reemplazar';
+    alert('Pool agotado para esta sección. Descarga más clips con la URL de YouTube.');
   }
 }
 
@@ -781,6 +922,21 @@ function closeModal(){
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeModal(); });
 
 init();
+
+async function aprobarTodos(){
+  const btn = document.getElementById('btn-aprobar-todos');
+  btn.disabled = true; btn.textContent = '⏳ Aprobando…';
+  try {
+    const r = await fetch('/api/aprobar', {method:'POST'});
+    const d = await r.json();
+    if(d.ok){
+      btn.textContent = `✅ Aprobado (${d.total} clips)`;
+      btn.style.background = '#16a34a';
+    } else {
+      btn.textContent = '❌ Error'; btn.disabled = false;
+    }
+  } catch(e){ btn.textContent = '❌ Error'; btn.disabled = false; }
+}
 </script>
 </body>
 </html>
@@ -791,7 +947,99 @@ init();
 def index(**kw):
     return HTML
 
+@app.route("/api/aprobar", methods=["POST"])
+def api_aprobar():
+    """Guarda aprobados.json en el ORDEN INTERCALADO exacto del dashboard."""
+    secs = get_secciones()
+    all_flow = get_all_flow()
+    meta = load_meta()
+    aprobados = []
+
+    for s in secs:
+        slug     = s["slug"]
+        sec_start = s["start_s"]
+        sec_end   = s["end_s"]
+
+        # Flow de esta sección ordenado por tiempo
+        flow_sec = sorted([f for f in all_flow if sec_start <= f["start"] < sec_end],
+                          key=lambda x: x["start"])
+
+        # YT clips de esta sección
+        pool      = _pool_dir(slug)
+        deleted   = set(meta.get("deleted_yt_clips",  {}).get(slug, {}).keys())
+        rejected  = set(meta.get("rejected_yt_clips", {}).get(slug, {}).keys())
+        excluidos = deleted | rejected
+        sa = meta.get("section_assignments", {}).get(slug, [])
+        if sa:
+            yt_clips = [pool / n for n in sa if (pool / n).exists() and n not in excluidos]
+        else:
+            yt_clips = sorted([c for c in pool.glob("*.mp4") if c.name not in excluidos])
+
+        n_yt = len(yt_clips)
+
+        # ── Interleave igual al JS de renderSection() ──────────────────────────
+        # Calcular gaps entre Flow images
+        gaps = []
+        prev_end = sec_start
+        for f in flow_sec:
+            if f["start"] > prev_end + 0.3:
+                gaps.append({"flow": f, "duration": f["start"] - prev_end})
+            prev_end = f["end"]
+        if prev_end < sec_end - 0.3:
+            gaps.append({"flow": None, "duration": sec_end - prev_end})
+
+        total_gap = sum(g["duration"] for g in gaps) or 1
+        ci = 0
+        ordered = []
+        for g in gaps:
+            n = max(0, round(n_yt * g["duration"] / total_gap))
+            for _ in range(n):
+                if ci < n_yt:
+                    ordered.append(("yt", yt_clips[ci])); ci += 1
+            if g["flow"]:
+                ordered.append(("flow", g["flow"]))
+        while ci < n_yt:
+            ordered.append(("yt", yt_clips[ci])); ci += 1
+        # Flow sin gap previo al inicio
+        flow_in_ordered = {id(g["flow"]) for g in gaps if g["flow"]}
+        for f in flow_sec:
+            if id(f) not in flow_in_ordered:
+                ordered.insert(0, ("flow", f))
+
+        # ── Foto animada como primer clip del personaje ───────────────────────
+        is_member = slug not in ("HOOK", "CIERRE")
+        if is_member:
+            foto_path = CARPETA / "fotos_protagonista" / slug / "foto_animada.mp4"
+            if foto_path.exists():
+                # Usar sec_start real del audio — el render clipa los flow que lo sobrepasen
+                aprobados.append({"type": "foto", "file": str(foto_path),
+                                  "slug": slug, "start": sec_start, "end": sec_start + 5})
+
+        # ── Serializar ────────────────────────────────────────────────────────
+        for typ, item in ordered:
+            if typ == "flow":
+                fid = item["id"]
+                candidates = list(IMG_DIR.glob(f"{fid}_zp.mp4")) + list(IMG_DIR.glob(f"{fid}.mp4"))
+                clip_path = candidates[0] if candidates else None
+                if clip_path and clip_path.exists():
+                    aprobados.append({"type": "flow", "id": fid,
+                                      "file": str(clip_path), "slug": slug,
+                                      "start": item["start"], "end": item["end"],
+                                      "sec_end": sec_end})
+            else:
+                aprobados.append({"type": "yt", "file": str(item),
+                                  "slug": slug, "filename": item.name})
+
+    out = CARPETA / "05-montaje" / "aprobados.json"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(json.dumps(aprobados, indent=2, ensure_ascii=False))
+    return jsonify({"ok": True, "total": len(aprobados), "file": str(out)})
+
 if __name__ == "__main__":
+    # Cargar clips de iCloud para cada personaje antes de arrancar
+    print("\n[iCloud] Buscando clips en iCloud/Artistas...")
+    _init_icloud_all()
+
     secs = get_secciones()
     all_flow = get_all_flow()
     print(f"\n{'='*62}")

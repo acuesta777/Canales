@@ -1,0 +1,18 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo página de manga.
+
+Look:
+- Papel blanco cálido y tinta negra; viñetas con bordes gruesos y cortes diagonales (clipPath), que se arman una por una.
+- Screentone: puntos en grilla cuyo radio depende de la posición (degradé de trama) y patterns SVG de puntos a 45°.
+- Líneas cinéticas radiales: cuñas negras finas que apuntan a un centro, con radio interno aleatorio que cambia cada 2 frames.
+- Personajes propios dibujados en SVG: un protagonista de pelo en punta con ojos enormes (pupilas que se achican del susto, gota de sudor, líneas de shock) y un rival en silueta negra con contorno blanco, bufanda al viento y ojos que brillan.
+- Globos de diálogo (ovalados y de grito con picos), onomatopeyas con contorno doble y relleno de trama.
+- Leve feDisplacementMap para que el trazo parezca tinta.
+
+Tipografía: Anton para cartelas, Bungee para onomatopeyas (“¡ZAS!”, “TAP TAP”), Patrick Hand para los diálogos.
+
+Movimiento:
+- Cada viñeta entra con spring (escala 1.12 → 1); el título del capítulo cae con rebote.
+- Zoom dramático a la viñeta del rival con Easing.in(Easing.poly(4)).
+- Remate (frame ~92): un cuadro en negativo (mix-blend difference), sacudida y splash a toda página con primer plano del rival, “¡ZAS!” gigante y cartela final.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

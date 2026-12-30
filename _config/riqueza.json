@@ -33,7 +33,7 @@
     ],
     "fallback_personas": "brave",
     "clip_secs": 6,
-    "img_w": 1376,
+    "img_w": 1408,
     "img_h": 768,
     "prompt_suffix": "cinematic luxury lifestyle, warm golden hour lighting, rich wealthy aesthetic, photorealistic, 16:9",
     "ken_burns_flip": false,
@@ -69,7 +69,8 @@
     ]
   },
   "voz": {
-    "voice_id": "fishaudio_24b0be469dae4902bb8f7736813a55f3"
+    "voice_id": "elevenlabs_NNyuU2PGU4uwmrHysPYW",
+    "voice_id_backup_fishaudio": "fishaudio_24b0be469dae4902bb8f7736813a55f3"
   },
   "srt": {
     "cut_seconds": 1800,

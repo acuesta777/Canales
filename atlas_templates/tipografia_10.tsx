@@ -1,5 +1,5 @@
 import React from "react";
-import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing} from "remotion";
+import {AbsoluteFill, useCurrentFrame, useVideoConfig, interpolate, spring, Easing, Img, staticFile} from "remotion";
 import {loadFont as loadAnton} from "@remotion/google-fonts/Anton";
 import {loadFont as loadArchivo} from "@remotion/google-fonts/ArchivoBlack";
 import {loadFont as loadMono} from "@remotion/google-fonts/SpaceMono";
@@ -10,8 +10,8 @@ const mono = loadMono("normal", {weights: ["400"], subsets: ["latin"]}).fontFami
 
 export type Tipografia10Props = {
   titulo: string;      // rótulo del marco
-  numero: string;
   claves: string[];    // palabras que golpean, máx. 4
+  foto?: string;       // foto del personaje
   lineas: string[];    // la frase completa partida en renglones, máx. 4
 };
 
@@ -48,7 +48,7 @@ export const Tipografia10: React.FC<Tipografia10Props> = (P) => {
   const ultima = claves[claves.length - 1] ?? "";
   const reduce = interpolate(frame, [finLista + 10, finLista + 28], [1, 0], {...clamp, easing: Easing.inOut(Easing.cubic)});
   const lineas = P.lineas.slice(0, 4);
-  const tam = Math.min(...lineas.map((l) => cabe(l, 150, 1550)));
+  const tam = Math.min(...lineas.map((l) => cabe(l, 150, P.foto ? 1100 : 1550)));
   const altoLinea = tam * 1.22;
   const y0 = 540 - (lineas.length * altoLinea) / 2;
 
@@ -56,12 +56,12 @@ export const Tipografia10: React.FC<Tipografia10Props> = (P) => {
 
   return (
     <AbsoluteFill style={{background: bg, color: tinta, overflow: "hidden"}}>
-      <AbsoluteFill style={{transform: `translate(${sacude}px, ${sacude * 0.6}px)`}}>
+      <AbsoluteFill style={{right: P.foto ? 600 : 0, width: "auto", transform: `translate(${sacude}px, ${sacude * 0.6}px)`}}>
         {enClaves && (
           <>
             {/* copia en contorno gigante detrás */}
             <div style={{position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: anton, fontSize: cabe(claves[i], 800, 2400), textTransform: "uppercase", color: "transparent", WebkitTextStroke: `3px ${tinta}`, opacity: 0.14, whiteSpace: "nowrap"}}>{claves[i]}</div>
-            <div style={{position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: i % 2 ? archivo : anton, fontSize: cabe(claves[i], 380, i % 2 ? 1200 : 1600), textTransform: "uppercase", transform: `scale(${escala})`, filter: `blur(${blur}px)`, whiteSpace: "nowrap"}}>{claves[i]}</div>
+            <div style={{position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: i % 2 ? archivo : anton, fontSize: cabe(claves[i], 380, P.foto ? 1100 : i % 2 ? 1200 : 1600), textTransform: "uppercase", transform: `scale(${escala})`, filter: `blur(${blur}px)`, whiteSpace: "nowrap"}}>{claves[i]}</div>
           </>
         )}
 
@@ -71,7 +71,7 @@ export const Tipografia10: React.FC<Tipografia10Props> = (P) => {
           const sube = spring({frame: frame - ini, fps, config: {damping: 18, stiffness: 140}});
           const barra = interpolate(frame, [ini + 14, ini + 24], [0, 1], clamp);
           return (
-            <div key={k} style={{position: "absolute", left: 180, top: y0 + k * altoLinea, height: altoLinea, overflow: "hidden", opacity: frame < finLista ? 1 : 1 - interpolate(frame, [finLista, finLista + 8], [0, 0.85], clamp)}}>
+            <div key={k} style={{position: "absolute", left: P.foto ? 130 : 180, top: y0 + k * altoLinea, height: altoLinea, overflow: "hidden", opacity: frame < finLista ? 1 : 1 - interpolate(frame, [finLista, finLista + 8], [0, 0.85], clamp)}}>
               <div style={{fontFamily: anton, fontSize: tam, lineHeight: 1.1, textTransform: "uppercase", whiteSpace: "nowrap", transform: `translateY(${(1 - sube) * altoLinea}px)`}}>{l}</div>
               <div style={{position: "absolute", left: 0, bottom: 2, height: 10, width: "100%", background: acento, transformOrigin: "left", transform: `scaleX(${barra})`}} />
             </div>
@@ -80,16 +80,21 @@ export const Tipografia10: React.FC<Tipografia10Props> = (P) => {
 
         {frame >= finLista && (
           <>
-            <div style={{position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: anton, fontSize: cabe(ultima, 620, 1750), textTransform: "uppercase", color: acento, transform: `scale(${escala * reduce})`, filter: `blur(${blur}px)`, whiteSpace: "nowrap"}}>{ultima}</div>
+            <div style={{position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: anton, fontSize: cabe(ultima, 620, P.foto ? 1150 : 1750), textTransform: "uppercase", color: acento, transform: `scale(${escala * reduce})`, filter: `blur(${blur}px)`, whiteSpace: "nowrap"}}>{ultima}</div>
             {/* el punto queda como final de la frase */}
-            <div style={{position: "absolute", left: 180 + Math.min(1550, lineas[lineas.length - 1].length * tam * 0.47) + 24, top: y0 + lineas.length * altoLinea - altoLinea * 0.32, width: 34, height: 34, borderRadius: "50%", background: TERRA, transform: `scale(${1 - reduce})`}} />
+            <div style={{position: "absolute", left: (P.foto ? 130 : 180) + Math.min(1550, lineas[lineas.length - 1].length * tam * 0.47) + 24, top: y0 + lineas.length * altoLinea - altoLinea * 0.32, width: 34, height: 34, borderRadius: "50%", background: TERRA, transform: `scale(${1 - reduce})`}} />
           </>
         )}
       </AbsoluteFill>
 
+      {P.foto ? (
+        <div style={{position: "absolute", left: 1340, top: 230, padding: 14, background: "#fff", boxShadow: "0 18px 40px rgba(0,0,0,0.4)", transform: `rotate(2deg) scale(${spring({frame: frame - 8, fps, config: {damping: 14}})})`}}>
+          <Img src={staticFile(P.foto)} style={{display: "block", width: 470, height: 590, objectFit: "cover", objectPosition: "50% 20%"}} />
+        </div>
+      ) : null}
       {/* marco editorial fijo */}
       <div style={{position: "absolute", left: 70, top: 55, right: 70, display: "flex", justifyContent: "space-between", fontFamily: mono, fontSize: 24, letterSpacing: 3, textTransform: "uppercase"}}>
-        <span>{P.titulo}</span><span>N.º {P.numero}</span>
+        <span>{P.titulo}</span>
       </div>
       <div style={{position: "absolute", left: 70, bottom: 55, fontFamily: mono, fontSize: 24}}>00:{String(seg).padStart(2, "0")}:{String(ff).padStart(2, "0")}</div>
       <div style={{position: "absolute", left: 300, right: 70, bottom: 66, height: 4, background: `${tinta}33`}}>

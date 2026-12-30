@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo carta estelar antigua.
+
+Look:
+- Azul noche con degradé radial, viñeta fuerte y papel envejecido (ruido de baja frecuencia teñido en sepia, en soft-light).
+- Retícula dorada fina: círculos concéntricos (algunos punteados), meridianos cada 15°, anillo graduado con números y una eclíptica punteada; todo gira lento alrededor del polo junto con el campo de estrellas.
+- Constelaciones: estrellas con halo radial y destello en cruz, unidas por líneas doradas; nombres en serif versalita muy espaciada.
+- Rosa de los vientos ornamentada (puntas cardinales, intercardinales y secundarias en dos tonos, anillo de ticks, flor de lis en el norte) y un barco en silueta sobre un mar grabado con líneas onduladas.
+- Marco de carta antigua con doble filete y graduación alternada; cartela oscura detrás del título.
+
+Tipografía: Playfair Display (itálica + 700 con degradé dorado) para el título; Playfair versalitas espaciadas para nombres; Fraunces para los grados.
+
+Movimiento:
+- El título entra con spring y desenfoque; la rosa de los vientos gira y se asienta con un spring lento; el barco sube y se mece.
+- Las estrellas hacen pop y las líneas se dibujan de a una.
+- Remate entre los frames 74-120: una línea punteada sale de dos estrellas guía y llega a la estrella polar, que se enciende con halo y destellos; luego una línea baja hasta el barco y aparece “NORTE”.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

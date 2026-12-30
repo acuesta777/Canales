@@ -24,7 +24,29 @@ import pickle
 import datetime
 import pathlib
 import time
+import re
 
+
+def limpiar_descripcion(t: str) -> str:
+    """Quita Markdown (asteriscos, #, viñetas, backticks) para que no parezca texto de IA."""
+    t = re.sub(r"\*\*(.+?)\*\*", r"\1", t, flags=re.S)
+    t = re.sub(r"(?<!\w)\*(?!\s)(.+?)(?<!\s)\*(?!\w)", r"\1", t)
+    t = re.sub(r"^\s*#{1,6}\s*", "", t, flags=re.M)
+    t = re.sub(r"^\s*[-*•]\s+", "", t, flags=re.M)
+    t = t.replace("`", "")
+    t = re.sub(r"\n{3,}", "\n\n", t)
+    return t.strip()
+
+# Si este Python no tiene las librerías de Google (p. ej. tras una actualización), se relanza con uno que sí.
+try:
+    import googleapiclient, google_auth_oauthlib
+except ImportError:
+    import glob, subprocess
+    for py in sorted(glob.glob("/opt/homebrew/bin/python3.[0-9]*"), reverse=True):
+        if not py.endswith("config") and subprocess.run([py, "-c", "import googleapiclient, google_auth_oauthlib"], capture_output=True).returncode == 0:
+            os.execv(py, [py, *sys.argv])
+
+from creditos import con_creditos, creditos
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from google.auth.transport.requests import Request
@@ -240,11 +262,15 @@ def validate_titulo(titulo: str) -> str:
 
 
 def upload_video(service, mp4: pathlib.Path, pack: dict, privacidad: str) -> str:
+    carpeta_video = mp4.parent
+    _, sin_licencia = creditos(carpeta_video)
+    if sin_licencia:
+        print(f"  {Y}Aviso: {len(sin_licencia)} fotos sin licencia conocida (ver creditos.py){E}")
     titulo = validate_titulo(pack["titulo"])
     body = {
         "snippet": {
             "title":       titulo,
-            "description": pack.get("descripcion", ""),
+            "description": con_creditos(limpiar_descripcion(pack.get("descripcion", "")), carpeta_video),
             "tags":        pack.get("tags", []),
             "categoryId":  "22",
         },

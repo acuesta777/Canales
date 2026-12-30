@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo mapa de metro / plano de transporte.
+
+Look:
+- Papel crema (#f4f1ea) con grilla fina, zonas tarifarias como círculos concéntricos apenas más oscuros, parques rayados en verde pálido y un río celeste con su nombre en textPath.
+- Líneas de 22 px en colores planos (rojo, azul, verde, amarillo), solo tramos horizontales, verticales y a 45°, con un contorno del color del papel para que se crucen limpias.
+- Estaciones: círculo blanco con borde del color de la línea; combinaciones: círculo grande con borde negro. Números de línea en círculos de color.
+- Leyenda tipo plano ("Referencias") en tarjeta con borde negro. Viñeta de papel y grano multiply.
+
+Tipografía: Inter 800/900 para nombres y título, Work Sans 600 espaciada en mayúsculas para rótulos.
+
+Movimiento:
+- Las líneas se dibujan con strokeDasharray/strokeDashoffset.
+- Un tren (cápsula con ventanitas) recorre la línea principal y la va pintando; cada estación hace pop y su nombre entra con spring al pasar.
+- Trenes chicos circulan en las otras líneas; la cámara sigue apenas al tren.
+- Remate (frame 100): llega a la estación final de combinación, anillos de colores pulsan y el nombre entra con spring.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

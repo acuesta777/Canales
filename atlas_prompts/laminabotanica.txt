@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "lámina botánica".
+
+Look:
+- Papel crema envejecido: feTurbulence de baja frecuencia para el tono, fibras estiradas, manchas de humedad y puntitos de foxing con displacement, bordes tostados con radialGradient.
+- Marco con filete doble (uno grueso y uno fino) que se dibuja.
+- Ilustración a tinta: trazos con pathLength=1 y strokeDashoffset, temblor de pluma con feDisplacementMap suave, sombreado con hatching (patterns de líneas rotadas recortados con clipPath).
+- Acuarela debajo de la tinta: displacement + blur + granulado del pigmento + borde de secado (feMorphology erode y feComposite out), en multiply.
+- Figuras numeradas al costado y líneas guía tipo lupa hacia un detalle ampliado; escala gráfica.
+
+Tipografía: Playfair Display itálica para los nombres en latín y Fraunces para los rótulos en español; encabezado en versalitas espaciadas y número de lámina.
+
+Movimiento:
+- El título entra con spring; la planta se dibuja trazo a trazo y la acuarela florece después.
+- Push-in lento con deriva hacia el detalle.
+- Remate (frames 76-140): dentro del círculo ampliado las semillas aparecen una por una en filotaxis (ángulo áureo de 137,5°, radio c·√n) con contador, y después se marcan en rojo las espirales 21 y 34.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

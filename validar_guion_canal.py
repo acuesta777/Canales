@@ -33,7 +33,7 @@ def cargar_config(canal: str) -> dict:
     return json.loads(cfg_path.read_text(encoding="utf-8"))
 
 def inferir_canal(carpeta: pathlib.Path) -> str:
-    padre = carpeta.parent.name
+    padre = __import__('nombres').nicho(carpeta)
     if (CONFIG_DIR / f"{padre}.json").exists():
         return padre
     print(f"{ROJO}ERROR: No se pudo inferir canal desde '{padre}'. Usa --canal <nombre>{RESET}")

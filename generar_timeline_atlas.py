@@ -120,7 +120,8 @@ def parse_srt(path):
             "end": to_sec(time_line.group(2)),
             "text": content
         })
-    return entries
+    import tiempos_palabras
+    return tiempos_palabras.aplicar(entries, path)
 
 # ---------------------------------------------------------------------------
 # Detectar trigger en un texto
@@ -194,10 +195,13 @@ def validate_timeline(segments):
 # Construir texto cubierto en un rango de tiempo
 # ---------------------------------------------------------------------------
 def palabras(entries):
-    """(inicio, fin, palabra): el tiempo de cada palabra se estima dentro de su subtítulo."""
+    """(inicio, fin, palabra): tiempo real de Whisper (ver tiempos_palabras.py) o, si no hay, estimado dentro del subtítulo."""
     out = []
     for e in entries:
         ws = e["text"].split()
+        if len(e.get("tiempos", ())) == len(ws):
+            out.extend((a, b, w) for (a, b), w in zip(e["tiempos"], ws))
+            continue
         total = sum(len(w) + 1 for w in ws) or 1
         t, dur = e["start"], e["end"] - e["start"]
         for w in ws:

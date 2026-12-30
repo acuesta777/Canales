@@ -57,7 +57,7 @@ def main():
     # Verificar que todos los del dashboard aparezcan (sin importar reciclados)
     usados_set   = set(render_order)
     esperados_set = set(dashboard_order)
-    faltantes     = esperados_set - usados_set
+    faltantes     = set(dashboard_order[:len(first_pass)]) - usados_set   # lo que sobra después del final del video no es error
     extras        = usados_set - esperados_set
 
     print()

@@ -74,7 +74,7 @@ def main():
             advertencias.append(f"PVA — {nombre}: NO encontrado — verificar si aplica al personaje")
 
     # 4. Hook: no debe empezar con el nombre del personaje
-    personaje = carpeta.name.replace("_", " ").title()
+    personaje = __import__('nombres').sin_codigo(carpeta.name).replace('_', ' ').title()
     primeras_palabras = txt.strip()[:150]
     if re.match(rf'^{re.escape(personaje)}', primeras_palabras, re.IGNORECASE):
         errores.append(f"HOOK: comienza directamente con el nombre del personaje '{personaje}'")

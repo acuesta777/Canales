@@ -1,4 +1,6 @@
 # 📺 MANUAL DE GUIONES — CANAL DE YOUTUBE
+
+> Este manual tiene lo COMÚN a todos los arcos. La apertura cinematográfica, el arco maestro y sus variantes y el banco de revelaciones están en `~/.claude/skills/pipeline/arcos/manual_riqueza.md` (solo arcos 1, 2 y 10). Lo técnico, en `riqueza_tecnico.md`.
 ## Sistema completo para producir guiones virales de biografías y lujo
 
 ---
@@ -36,18 +38,80 @@ Antes de escribir una sola línea del guion, identificar si el sujeto es una per
 
 ---
 
-## 2b. FÓRMULA DE TÍTULOS (formato del canal)
+## 2b. BANCO DE FÓRMULAS DE TÍTULO — ROTATIVAS (anti-desmonetización)
 
-### Fórmula FIJA (no variar):
-- Personaje fallecido: **Así fue la lujosa vida de [Nombre] — [tríada extraída del guion]**
-- Personaje vivo:     **Así es la lujosa vida de [Nombre] — [tríada extraída del guion]**
+### OPCIÓN A — Canal referente (recomendada)
+Antes de elegir fórmula, correr el analizador de canal referente para detectar patrones virales actuales:
+```bash
+python3 /Users/anyelocuesta/Downloads/Canales/fetch_titulos_referente.py "<url_canal_referente>"
+```
+Con los patrones detectados, generar 10+ títulos originales para el personaje. El usuario elige uno.
+Registrar como `titulo_formula: "REF-[canal]"` en historial.
 
-### Reglas del título:
-- Longitud: máximo 100 caracteres (límite de YouTube) — usar todos los que se pueda.
-- La segunda parte (después del —) es **VARIABLE**: se extrae del guion — los 3 elementos más característicos del personaje (drama, logro, legado, etc.). NO es un texto fijo como "vida tranquila en su rancho".
-- Ejemplos de tríada: "el gol, la droga y la redención" / "el ring, la familia y el silencio" / "la fama, el exilio y el regreso"
-- Para generarla: leer el guion → identificar los 3 momentos más icónicos → redactar en 4–6 palabras.
-- No usar otras fórmulas. Esta es la única.
+### OPCIÓN B — Fórmulas fijas T1–T5
+
+### ⛔ REGLA DURA
+"Repeated titles" es el patrón más penalizado (30% de canales caídos). El problema no es el nombre del personaje — es que todos los títulos del canal tienen la misma estructura. YouTube detecta el patrón de título igual que detecta el patrón de audio.
+
+**Nunca usar la misma fórmula dos videos seguidos.** Consultar el historial antes de elegir:
+```bash
+python3 /Users/anyelocuesta/Downloads/Canales/historial.py siguiente --canal <nicho> --campo titulo
+```
+Registrar en `metadata.json` como `"titulo_formula": "T1"` (o T2–T5).
+
+---
+
+#### FÓRMULA T1 — "Así fue/es la vida" (la clásica del canal)
+> **Así fue/es la lujosa vida de [Nombre] — [tríada extraída del guion]**
+
+- Fallecido: *Así fue* / Vivo: *Así es*
+- La tríada son los 3 momentos más icónicos del guion en 4–6 palabras
+- Ejemplos: "el gol, la droga y la redención" / "la fama, el exilio y el regreso"
+- Límite: 100 caracteres
+
+---
+
+#### FÓRMULA T2 — "¿Cuánto valía?" (pregunta + dato sorprendente)
+> **¿Cuánto valía realmente [Nombre]? — [dato que contradice la imagen pública]**
+
+- Funciona mejor cuando hay una cifra de fortuna sorprendente o poco conocida
+- El dato después del — debe ser concreto, no vago ("la fortuna que nadie imaginó" ❌ / "los 40 millones que nadie contó" ✅)
+- Ejemplos: "¿Cuánto valía realmente Lola Beltrán? — los ranchos, los autos y la deuda que nadie vio"
+
+---
+
+#### FÓRMULA T3 — "Lo que nadie contó" (el secreto)
+> **[Nombre]: lo que nadie contó sobre [aspecto sorprendente de su vida]**
+
+- Funciona mejor cuando hay una revelación de vida personal, una pérdida económica oculta o una contradicción irresistible
+- El "aspecto sorprendente" debe poder verificarse — no inventar
+- Ejemplos: "Cantinflas: lo que nadie contó sobre la fortuna que sus hijos nunca recibieron"
+
+---
+
+#### FÓRMULA T4 — "De [origen] a [cima]" (el contraste)
+> **[Nombre]: de [origen humilde concreto] a [cima concreta] — [dato que lo hace único]**
+
+- Funciona mejor cuando los orígenes del personaje son muy contrastantes con su cima
+- Ambos extremos deben ser concretos — ciudad, oficio, cifra, fecha
+- Ejemplos: "Pedro Infante: de carpintero en Mazatlán a la mansión más cara del cine mexicano"
+
+---
+
+#### FÓRMULA T5 — "La verdad sobre" (la revelación directa)
+> **La verdad sobre [Nombre]: [revelación central del guion en 6–10 palabras]**
+
+- Funciona mejor cuando el video responde una pregunta que el público lleva años haciéndose
+- La revelación debe ser la CONTRADICCIÓN IRRESISTIBLE del Bloque 8
+- Ejemplos: "La verdad sobre Vicente Fernández: el rancho que nunca fue del todo suyo"
+
+---
+
+### Reglas generales del título (aplican a todas las fórmulas)
+- Límite: 100 caracteres (límite de YouTube) — medir con `echo -n "título" | wc -c`
+- El nombre del personaje siempre en su forma más conocida — no usar nombre completo si el artístico es más famoso
+- No usar mayúsculas en todo el título — solo la primera letra y nombres propios
+- No usar emojis ni símbolos especiales — YouTube los indexa mal en búsqueda hispana
 
 ---
 
@@ -67,97 +131,327 @@ NUNCA entregar un guion sin medirlo primero con wc -m.
 
 ## 4. EL HOOK (GANCHO DE APERTURA)
 
-### Estructura unificada del hook (3 partes obligatorias)
+### ⛔ REGLA DURA ANTI-DESMONETIZACIÓN — BANCO DE HOOKS ROTATIVOS
 
-El hook tiene siempre 3 partes en este orden. Total: ~2,500–3,000 caracteres.
+YouTube penaliza "repeated hooks and intros" (16% de canales caídos). El problema no es el contenido del hook — es que todos los videos del canal abren con el mismo patrón de apertura. La solución es rotar entre 5 tipos radicalmente distintos.
 
----
+**Antes de escribir el hook**, consultar `metadata.json` del último video del canal:
+```bash
+cat <nicho>/<ultimo_personaje>/metadata.json | grep hook_tipo
+```
+Elegir un tipo DIFERENTE al del video anterior. Registrar el elegido en `metadata.json` del video actual como `"hook_tipo": "X"` antes de continuar.
 
-### PARTE 1 — Apertura cinematográfica (~800–1,000 chars)
-
-Abrir con **lugar + fecha importante + escena sensorial**. El nombre del artista NO aparece todavía.
-
-La fecha debe ser real y significativa para el personaje: el día que firmó el contrato más grande, el día que llegó a la ciudad, el año en que lo perdió todo, el momento en que todo cambió.
-
-**Plantilla base:**
-> "[Ciudad o lugar concreto], [año o fecha específica]. [Escena sensorial de 2–3 frases — qué había, cómo se veía, qué estaba pasando en ese momento]. Nadie en ese lugar podía imaginar lo que vendría después."
-
-**Variante para personajes con rancho o propiedad icónica:**
-> "En [estado/región] hay un [rancho/casa/propiedad] que guarda uno de los secretos más [dolorosos/sorprendentes] del [cine/música] mexicano. Ahí, en [lugar específico], [el hombre/la mujer más adjetivo] mandó construir su hogar. [Logro 1]. [Logro 2]. [Logro 3]. Y sin embargo, lo que pasó después es algo que nadie pudo imaginar."
-
-**Reglas:**
-- El nombre del artista NO aparece en los primeros 30–40 segundos
-- La fecha debe ser real y concreta — no "en sus años de gloria" sino "en el verano de 1974"
-- La escena debe ser visual, no abstracta — que el espectador pueda verla
+**Nunca repetir el mismo tipo dos videos seguidos en el mismo canal.**
 
 ---
 
-### PARTE 2 — Revelación de fortuna + tease de descubrimientos (~1,000–1,200 chars)
+#### TIPO A — Escena de diálogo (dos personas hablan)
+El espectador entra en medio de una conversación real o reconstruida. El nombre del personaje NO aparece en las primeras 3 frases.
 
-Aquí aparece el nombre por primera vez, junto con la cifra de fortuna. Luego las 4 revelaciones numeradas.
+> "—¿Y si te digo que tenemos el dinero para comprarlo todo?
+> —¿Todo?
+> —Todo.
+> Esa conversación ocurrió en [ciudad], [año]. Ninguno de los dos hombres en esa habitación imaginaba lo que vendría después."
 
-**Estructura:**
-> "Hoy vamos a hablar de [Nombre]. [Una frase con la cifra estimada de fortuna — con "se estima", "según reportes", nunca inventada]. Y en este video vas a descubrir:
->
-> Primero — [Revelación de contraste o dato imposible — Categoría A o D del Banco]
-> Segundo — [Revelación de fuente oculta de dinero — Categoría B]
-> Tercero — [Revelación de pérdida o drama financiero — Categoría C]
-> Y la cuarta — la que más te va a sorprender — [Revelación de dinero + personas, la más incómoda — Categoría E]"
-
-**Reglas:**
-- Las 4 revelaciones se eligen del **Banco de Revelaciones (Sección 12)** — no se inventan libres
-- Cada revelación de una categoría distinta — nunca 2 de la misma
-- La cuarta siempre es la más incómoda o contrastante
-- Las revelaciones se PROMETEN aquí — se RESPONDEN en los bloques 6, 7 y 8 del guion
+**Cuándo usar:** cuando el personaje tiene un socio, una rivalidad, una negociación o una traición documentada. Funciona especialmente en Arco 6 y Arco 8, pero también en Arco 1 cuando hay conflicto económico.
 
 ---
 
-### PARTE 3 — Payoff diferido de cierre (~400–500 chars)
+#### TIPO B — Dato estadístico brutal (el número que desafía lo que el espectador cree)
+Abrir con una cifra tan concreta y sorprendente que el espectador no puede no procesar.
 
-Cerrar el hook con una promesa que justifica quedarse hasta el final.
+> "Ciento cuarenta y siete millones de pesos. Eso es lo que [Nombre] ganó en un solo año — el mismo año en que declaró ante el fisco que sus ingresos eran de ochenta mil."
 
-> "Quédate con nosotros hasta el final, porque la historia real de [Nombre] es mucho más [dramática / conmovedora / sorprendente] de lo que jamás imaginaste."
-
-Variar la frase de cierre en cada guion — nunca usar la misma dos veces seguidas.
-
----
-
-### Ejemplos de apertura cinematográfica (NO copiar — referencia de estilo)
-
-*"Guadalajara, primavera de 1958. Un niño de doce años vendía periódicos en la Calzada Independencia. Nadie en esa calle hubiera apostado un centavo por él. Nadie, excepto él mismo."*
-
-*"Ciudad de México, 14 de agosto de 1971. En un despacho del Paseo de la Reforma, se firmó un contrato que cambiaría la historia del entretenimiento latino. El hombre que firmó ese papel tenía cuarenta y dos años, una mansión en Lomas de Chapultepec y una deuda que nadie conocía."*
-
-*"En el norte de Tamaulipas hay un rancho que lleva años sin recibir visitas. Las puertas están selladas. Los jardines, secos. Y en el interior, según quienes lo conocieron, todavía están las cosas que él dejó el día que no regresó."*
+**Cuándo usar:** cuando hay una cifra de fortuna, deuda, ganancia o pérdida que contrasta fuertemente con la imagen pública del personaje. Funciona mejor cuando el contraste es numérico y verificable.
 
 ---
 
-## 5. ARCO NARRATIVO MAESTRO (11 bloques)
+#### TIPO C — Pregunta directa (el narrador habla de frente al espectador)
+Sin introducción, sin escena previa. El narrador interpela al espectador como si lo conociera.
 
-El orden de los bloques VARÍA ligeramente en cada guion para que YouTube no detecte estructura repetitiva.
+> "¿Sabías que [Nombre] nunca fue dueño de la casa en la que vivió veinte años? Mucha gente lo sabe. Muy poca sabe por qué."
 
-| # | Bloque | Caracteres aprox. |
-|---|---|---|
-| 0 | Hook — apertura cinematográfica + fortuna + 4 revelaciones | ~2,500–3,000 |
-| 1 | Respuesta inicial a la fortuna ("se estima que...") | ~800–1,000 |
-| 2 | Orígenes y trayectoria (de lo humilde al éxito) | ~3,000–4,000 |
-| 3 | La propiedad principal (rancho/mansión/villa) | ~2,500–3,000 |
-| 4 | Colección de autos / posesiones | ~1,500–2,000 |
-| 5 | Moda y lujo (joyas, ropa, estilo) | ~1,500–2,000 |
-| 6 | Patrimonio e ingresos — **responde revelación 2** | ~2,000–2,500 |
-| 7 | Vida personal y amores — **responde revelaciones 3 y 4** | ~3,000–4,000 |
-| 8 | Conflicto o revelación central — **responde revelación 1** (el clímax) | ~2,000–2,500 |
-| 9 | Familia y vida cotidiana hoy | ~1,500–2,000 |
-| 10 | Cierre emotivo + CTA | ~800–1,000 |
+**Cuándo usar:** cuando el personaje es muy conocido por el público objetivo y hay un dato sorpresivo que contradice lo que todos dan por hecho. Funciona mejor en personas icónicas del cine o la música donde el espectador cree que ya sabe todo.
 
-**Regla de payoffs:** las 4 revelaciones prometidas en el Hook se distribuyen en los bloques 6, 7 y 8 — nunca antes. El espectador debe esperar la respuesta.
+---
 
-### Variantes de orden (rotar en cada guion):
-- Variante A — "Refugio primero": Hook → Propiedad → Trayectoria → Fortuna → Familia → Cierre
-- Variante B — "Biografía primero": Hook → Orígenes → Propiedad → Autos → Fortuna → Familia → Cierre
-- Variante C — "Éxito primero": Hook → Trayectoria → Propiedad → Negocios → Familia → Cierre
-- Variante D — "Drama primero": Hook → Conflicto → Orígenes → Fortuna → Familia → Cierre
-- Variante E — "Emotiva": Hook → Familia → Orígenes → Propiedad → Fortuna → Cierre
+#### TIPO D — Contraste temporal (entonces y ahora, cortado)
+Dos imágenes en contraste directo, sin transición explicativa. El espectador une los puntos.
+
+> "[Ciudad], [año]. [Nombre] no tenía para el autobús.
+> [Ciudad], [año + 15]. Su rancho en [lugar] tenía piscina climatizada, dos helipuertos y un zoológico privado con [animal específico].
+> Lo que pasó entre esas dos fechas es lo que muy poca gente conoce en detalle."
+
+**Cuándo usar:** cuando hay un cambio de vida dramático y verificable — de la pobreza a la riqueza, de la fama al olvido, del éxito al escándalo. El contraste debe poder expresarse en dos imágenes concretas.
+
+---
+
+#### TIPO E — Anécdota inesperada (historia corta y específica que nadie conoce)
+Una historia pequeña, con nombre propio, lugar y detalle sensorial. No es un gran logro — es un momento que revela algo esencial del personaje.
+
+> "En [año], [Nombre] fue a recoger su [premio/pago/cosa concreta] a [lugar específico]. Cuando abrió el sobre, había [dato inesperado]. No dijo nada. Lo guardó en el bolsillo y se fue caminando."
+
+**Cuándo usar:** cuando hay un dato de investigación propio o poco conocido, especialmente algo que no aparece en el video de referencia. Es el hook más difícil de escribir pero el que más diferencia al canal porque nadie más lo tiene.
+
+---
+
+#### Registro obligatorio en metadata.json
+Después de elegir el tipo, agregar al `metadata.json` del video:
+```json
+"hook_tipo": "A",
+"hook_tipo_descripcion": "Escena de diálogo — conversación entre [Nombre] y su representante"
+```
+El dashboard lee este campo para mostrar historial de hooks por canal y detectar repeticiones.
+
+---
+
+---
+
+### ⛔ REGLA DURA — ANATOMÍA DEL GANCHO (6 trabajos en 30 segundos)
+
+**Fuente: "El Gancho — Fundamentos" (Growth & Discovery en YouTube)**
+
+Todo hook cumple 6 trabajos en este orden exacto. No son opcionales:
+
+| Tiempo | Trabajo | Qué hace |
+|--------|---------|----------|
+| 0–3 s | **CONFIRMAR** | Repetir UN elemento del título — no la frase completa. «Sí, es el video que pensabas.» |
+| 3–10 s | **ABRIR** | Instalar la tensión. Este es el corazón del gancho. Escena o dato concreto. |
+| 5–15 s | **PONER EN JUEGO** | Qué se gana o se pierde. Acá va el gatillo emocional (ver tabla abajo). |
+| 10–20 s | **PROMETER** | Qué se lleva concretamente el espectador si se queda. |
+| Antes de 30 s | **MOSTRAR POR QUÉ NOSOTROS** | No un currículum — una demostración: «tenemos el video, tenemos el audio, tenemos el testigo». |
+| A los 30 s | **ENTREGAR ALGO** | Si todavía no recibió nada concreto, la promesa empieza a oler mal. |
+
+**El error más común: hacer el trabajo 1 (confirmar) cinco veces seguidas.**
+
+---
+
+### Los 8 gatillos emocionales — elegir UNO por hook
+
+La curiosidad abre la puerta. La emoción hace que el espectador pase. El gatillo se coloca en el trabajo "PONER EN JUEGO" (5–15 s):
+
+| Gatillo | Qué dispara | Frase ejemplo |
+|---------|------------|---------------|
+| **Pérdida** | Lo que ya está perdiendo sin saberlo | «Cada vez que te cambian las góndolas, gastás 20% más sin darte cuenta.» |
+| **Injusticia** | Algo está mal y alguien se beneficia | «Es legal. Y por eso es peor.» |
+| **Asombro** | Algo que no debería ser posible | «Lo aplastás y vuelve solo a su forma.» |
+| **Error propio** | Lo hiciste mal y no lo sabías | «Lo hice durante seis años. Estaba equivocado.» |
+| **Pertenencia** | Esto es para los que son como el espectador | «Si tenés menos de mil suscriptores, este video no te sirve.» |
+| **Lo que no se dice** | Información de adentro | «Esto lo sabe todo el que trabajó ahí. Nadie lo dice afuera.» |
+| **Alivio** | No era tu culpa | «No es que seas desordenado. El sistema está diseñado así.» |
+| **Esperanza concreta** | Se arregla, y muestro cómo | «Se soluciona en veinte minutos y no hay que comprar nada.» |
+
+**El gatillo más fuerte: PÉRDIDA.** Perder duele más que ganar lo mismo. Reformular hacia pérdida siempre que sea honesto:
+- ❌ «Cómo ahorrar diez horas por semana» → ✅ «Estás perdiendo diez horas por semana y no te diste cuenta.»
+
+---
+
+### Las 3 formas de matar la curiosidad
+
+1. **Muy vago** — «No vas a creer lo que pasó» — no puede imaginar nada, es lo mismo que trivia.
+2. **Muy explícito** — «Te explico que te cambian las góndolas para que camines más» — ya está contestado. Se va.
+3. **Sin apuestas** — «¿Sabías que los supermercados cambian los productos de lugar?» — dato curioso, se comparte y se olvida. No hay nada del espectador en juego.
+
+**El test del gancho:** leerlo a alguien y preguntarle «¿qué creés que va a pasar?». Si no puede arriesgar nada → muy vago. Si acierta seguro → muy explícito.
+
+---
+
+### ⛔ PALABRAS PROHIBIDAS EN EL HOOK
+
+Eliminar siempre. Los hechos generan los adjetivos — nunca al revés:
+
+❌ `increíble · impactante · brutal · loquísimo · alucinante · tremendo · fascinante · sorprendente · épico · extraordinario`
+
+Reemplazar con: **un número · un objeto · una hora · algo que alguien dijo · algo que se puede ver**
+
+**DECLARAR** ❌ vs **MOSTRAR** ✅:
+- ❌ «Fue una situación increíble, realmente impactante. No lo podíamos creer.»
+- ✅ «Nadie habló durante veinte segundos. Después alguien se rió, pero mal.»
+
+---
+
+### La escalera de la especificidad — el gancho vive en el nivel 4 y 5
+
+Cada escalón agrega un dato. Los hooks malos se quedan en el 2:
+
+1. Vago — «Perdió plata.»
+2. + el cómo — «Perdió plata contratando mal.»
+3. + a quién — «Perdió plata contratando mal a un editor.»
+4. ✅ + cuánto y qué pasó — «Perdió catorce mil dólares contratando mal a un editor que entregó dos videos en tres meses.»
+5. ✅✅ + el detalle — «Perdió catorce mil dólares contratando mal a un editor que entregó dos videos en tres meses. El segundo llegó un martes a las 3:40 de la mañana, con el audio medio segundo adelantado.»
+
+---
+
+### Escena, no resumen — cómo abrir con historia
+
+Lo mínimo para que algo sea una historia: **alguien + quiere algo + algo se lo impide**.
+
+Sin obstáculo → es un hecho, no una historia. La audiencia no tiene nada que resolver.
+
+Fórmula de apertura con escena (4 datos, 20 segundos):
+1. **Lugar y año** — anclan la escena físicamente
+2. **Persona y acción** — alguien concreto haciendo algo concreto
+3. **Cortar la escena a propósito** — interrumpir antes de resolver la tensión
+4. **La explicación viene después** — primero la rareza, después el porqué
+
+Ejemplo (Johnny Harris):
+> «Miami, 1973. Un ejecutivo de un banco de las Bahamas está volando para ir a una cita. —Esperá — mejor dejo que lo cuente Adam, mi productor, que estuvo tres meses investigando esto.»
+
+---
+
+### Estructura de bucles — máximo dos deudas abiertas
+
+Abrir un bucle → cerrarlo → abrir el siguiente. Nunca más de dos deudas abiertas al mismo tiempo.
+
+- ✅ **Cadena**: abrir un bucle, cerrarlo, abrir el siguiente. Funciona.
+- ❌ **Racimo**: abrir cinco cosas al principio y no cerrar ninguna. Deja de ser intriga, pasa a ser desorden.
+
+Los bucles se cierran de forma audible: «Y volviendo a Miami, 1973…». El espectador tiene que darse cuenta de que le estás pagando.
+
+---
+
+### Pero / Por lo tanto — no «Y entonces»
+
+Entre dos momentos del guion, si se puede poner «y entonces», la historia está muerta. Cada momento tiene que ir unido al anterior por **«pero»** o **«por lo tanto»**:
+
+- ❌ «Probé la primera herramienta. Y entonces probé la segunda. Y entonces la tercera.»
+- ✅ «Probé la primera y funcionó. **Pero** al exportar me borró el archivo. **Por lo tanto** busqué otra. **Pero** las que no usan ese formato salen diez veces más caras.»
+
+Cada «pero» es un gancho en miniatura. Así el guion entero sigue generando tensión después del minuto uno.
+
+---
+
+### MOVIMIENTO 5 — SIN PEDIDO EN EL ARRANQUE (cambiado 2026-12-22, guía Sen6 de CTA)
+
+Después de las semillas se arranca la biografía directo. **Nada de "suscríbete, dale like, comparte y campanita":** se pide antes
+de dar, todo junto y sin razón. Los pedidos van así, uno por momento y con palabras distintas en cada video:
+
+1. **Tras la primera revelación cumplida:** una pregunta fácil de contestar ("¿Cuál le habrías quitado: la casa o los autos? Escribe una palabra").
+2. **En la segunda mitad, tras cumplir lo que promete el título:** la suscripción, sola y con un motivo concreto del canal.
+3. **Cierre:** sin despedida. Frase que confirma, lo que queda abierto, y UN video que lo resuelve (si ya existe en el canal; si no, una pregunta).
+
+Cada pedido va justo después de un giro, nunca en medio de un relato.
+
+⚡ **REGLA DE RETENCIÓN (datos reales del canal, se mantiene):** dentro de los primeros 60 segundos el espectador recibe UN dato
+concreto e impactante (cifra, fecha, hecho verificable), no preguntas retóricas solas. Ningún pedido antes de ese dato.
+
+---
+
+## 4a. PASO 2a — REGLA DE TRANSFORMACIÓN MÍNIMA (obligatorio antes de escribir)
+
+### El problema
+El pipeline arranca leyendo el transcript del video de referencia. Si el guion resultante usa los mismos datos en el mismo orden sin agregar fuentes externas, YouTube lo detecta como "minimal transformation" — el 18% de canales caídos en noviembre 2026.
+
+### La regla
+**Al menos 3 bloques del guion deben contener información que el video de referencia NO menciona.** No basta con reescribir con otras palabras — debe ser un dato diferente, una fuente diferente o un ángulo diferente.
+
+### Cómo verificarlo ANTES de escribir
+
+Leer el transcript del video de referencia y anotar en la cabecera del .txt:
+
+```
+[TRANSFORMACION]
+Bloque con dato nuevo 1: Bloque ___ — [qué agrega que no está en el referencia]
+Bloque con dato nuevo 2: Bloque ___ — [qué agrega]
+Bloque con dato nuevo 3: Bloque ___ — [qué agrega]
+Fuente de los datos nuevos: búsqueda web / Wikipedia / Google Trends / comentarios YT
+[/TRANSFORMACION]
+```
+
+Este bloque se elimina en el PASO 4 junto con [EDITORIAL] y [TRENDS].
+
+### Las 5 fuentes de contenido original válidas
+
+| Fuente | Cómo se usa |
+|---|---|
+| **Búsqueda web** | Datos de fortuna, propiedades, relaciones que no aparecen en el video de referencia |
+| **Wikipedia** | Fechas, lugares, nombre completo, discografía, filmografía — contrastar con el transcript |
+| **Google Trends / People Also Ask** | Preguntas del público que el video de referencia no responde (ya cubierto en PASO 2b) |
+| **Comentarios del video de referencia** | Datos que la audiencia menciona que el video no cubre — oro puro |
+| **Otros videos del mismo personaje** | Datos de un video diferente que el video de referencia no tocó |
+
+### Qué NO cuenta como transformación
+
+- Reescribir la misma frase con sinónimos
+- Cambiar el orden de los párrafos dentro del mismo bloque
+- Agregar adjetivos o descripciones poéticas a un dato ya presente
+- Extender con relleno una anécdota que ya estaba en el transcript
+
+### Checklist de verificación (antes de escribir una sola línea)
+
+```
+[ ] Leí el transcript completo del video de referencia
+[ ] Identifiqué los datos que SÍ están en el transcript
+[ ] Encontré al menos 3 datos que NO están en el transcript para agregar
+[ ] Anoté el [TRANSFORMACION] en la cabecera del .txt
+[ ] Al menos 1 de los 3 datos nuevos viene de búsqueda web (no de memoria)
+```
+
+⛔ Si no puedes encontrar 3 datos nuevos en 10 minutos de búsqueda → buscar en los comentarios del video de referencia o en un segundo video del mismo personaje. Nunca arrancar el guion sin los 3 datos nuevos identificados.
+
+---
+
+## 4b. PASO 2b — GOOGLE TRENDS (obligatorio antes de escribir el guion)
+
+Este paso va DESPUÉS de elegir el arco narrativo y ANTES de escribir una sola línea del guion. No bloquea el pipeline — si no encuentras preguntas útiles en 5 minutos, continúas igual.
+
+### Qué buscar
+
+Abrir en el browser: `https://trends.google.com/trends/explore?q=<nombre+del+personaje>&geo=US-TX,MX`
+
+Revisar dos secciones:
+1. **"Consultas relacionadas" → filtrar por "En aumento"** — preguntas que la gente busca ahora y que tienen poca competencia
+2. **"Temas relacionados" → filtrar por "En aumento"** — ángulos que están ganando tracción esta semana
+
+### Criterio de selección
+
+Elegir 1–2 preguntas que cumplan las tres condiciones:
+- El video de referencia **no las responde bien** (o no las menciona)
+- Tienen un dato concreto verificable como respuesta (no es especulación)
+- Son preguntas que el público objetivo (+50, México/EE.UU.) genuinamente no sabe responder
+
+⛔ Si la pregunta no tiene respuesta con dato concreto → descartarla. No usar preguntas que solo se pueden responder con "nadie lo sabe" o con rumores.
+
+### Dónde van en el guion
+
+Las preguntas seleccionadas se convierten en el contenido de los bloques `[EDITORIAL]`:
+
+| Pregunta de Trends | Posición en el guion |
+|---|---|
+| Primera pregunta (la más fuerte) | [EDITORIAL] posición 2 — Bloque 6 o 7 (mitad del video, el punto más frío de retención) |
+| Segunda pregunta (si existe) | [EDITORIAL] posición 3 — Bloque 8 (antes del cierre) |
+
+La lógica: el espectador que llegó buscando esa pregunta en Google llega al minuto 15 del video y la escucha respondida con datos reales → retención máxima en el momento más crítico.
+
+### Formato de registro
+
+Antes de escribir el guion, anotar en el .txt (fuera del guion, en la cabecera del archivo) las preguntas elegidas:
+
+```
+[TRENDS]
+Pregunta 1: ¿Por qué [Nombre] no dejó herencia?
+Respuesta con dato: [dato verificado]
+Posición: EDITORIAL-2 / Bloque 7
+
+Pregunta 2: ¿Con quién vivía [Nombre] al final de su vida?
+Respuesta con dato: [dato verificado]
+Posición: EDITORIAL-3 / Bloque 8
+[/TRENDS]
+```
+
+El limpiador de metadata del PASO 4 elimina estos bloques `[TRENDS]` junto con `[EDITORIAL]` y `[ARCO]` antes de enviar al TTS.
+
+### Qué pasa si Trends no muestra nada útil
+
+Dos alternativas en orden de prioridad:
+1. **Google "People Also Ask"** — buscar el nombre del personaje en Google y ver las preguntas del bloque "La gente también pregunta". Son las más buscadas realmente.
+2. **YouTube comments del video de referencia** — leer los 20 primeros comentarios. Las preguntas que hace la audiencia ahí son exactamente lo que Trends también va a mostrar, pero en tiempo real.
+
+Si ninguna alternativa da preguntas útiles en 5 minutos → continuar sin el paso 2b. No es obligatorio cuando no hay material.
+
+### Por qué esto protege contra desmonetización
+
+YouTube clasifica el contenido según si "satisface la intención de búsqueda". Un video que responde una pregunta real de Trends con datos concretos recibe la señal de "contenido original que aporta valor" — lo opuesto al "generic recap format" que está siendo penalizado. La pregunta de Trends no va solo en el título: va respondida con datos en el cuerpo del guion. Eso es lo que marca la diferencia.
 
 ---
 
@@ -265,15 +559,131 @@ Validada con datos reales: el guion de Miguel Aceves Mejía logró 13 minutos de
 
 ---
 
+### 🆕 TÉCNICAS VIRALES — VALIDADAS CON 1.4M VISTAS EN UNA SEMANA
+
+16. OBJETO-SÍMBOLO CON BOOKENDING:
+    Antes de escribir, elegir un objeto cotidiano con nombre propio que el personaje usaba en su vida real (un apodo para el dinero, un sombrero que regalaba, una frase que decía en casa). Nombrarlo en las primeras 3 líneas del guion de forma enigmática — sin explicar qué significa todavía. El último párrafo del cierre vuelve exactamente a ese objeto, con el significado completamente transformado por todo lo que el espectador ya sabe.
+
+    Cómo ejecutarlo:
+    - **Apertura:** el objeto aparece sin contexto ("Eso era lo que [Nombre] llamaba [X].") — el espectador no entiende aún.
+    - **Cuerpo:** el objeto se menciona 1-2 veces más como detalle biográfico real.
+    - **Cierre:** se vuelve a él con la misma imagen del principio, resignificada por el arco completo.
+
+    Ejemplo de referencia: "Los tamales" (Ramón Valdés llamaba así a los dólares de las giras). El video abre con esa frase, cierra con exactamente esa frase — pero al final el espectador ya sabe que esos tamales no alcanzaron para nada.
+
+    Resultado: el espectador que no llegó al final no entendió el video. Retención forzada.
+
+---
+
+17. LA PREGUNTA MAESTRA ÚNICA:
+    Antes de escribir el guion, formular UNA sola pregunta que lo estructure todo. No es una pregunta del hook — es la pregunta que justifica la existencia del video. Debe formularse en el primer minuto y no responderse hasta el Bloque 8 o el cierre.
+
+    Cómo elegirla: tiene que ser una pregunta que el espectador lleva años sin respuesta sin saberlo. No "¿cuánto ganaba?" sino "¿qué quedó de todo eso cuando murió?". No "¿cómo fue su vida?" sino "¿por qué lo abandonaron todos al final?".
+
+    Reglas:
+    - Una sola pregunta, no dos ni tres.
+    - Debe poder responderse con un dato concreto (no con "fue muy feliz").
+    - La respuesta debe sorprender o contradecir lo que el espectador esperaba.
+    - Se enuncia textualmente en el hook: *"Esa es la pregunta que este video va a responder."*
+    - No se responde parcialmente en el cuerpo — el espectador debe esperar hasta casi el final.
+
+    Diferencia con las preguntas del Movimiento 2: las preguntas del hook son múltiples anzuelos parciales. La pregunta maestra es el eje narrativo completo. Ambas coexisten — las preguntas del Movimiento 2 retienen en el medio, la pregunta maestra retiene hasta el final.
+
+---
+
+18. INVENTARIO PROMETIDO CON LISTA NOMBRADA:
+    En el primer tercio del guion (entre el Bloque 2 y 3), después de haber establecido el patrimonio del personaje, dar una lista de exactamente 3 ítems concretos con nombres propios y decirle al espectador que los guarde. Al Bloque 8 o en el cierre, revisarlos uno por uno.
+
+    Fórmula exacta:
+    > *"Guardá estas tres cosas: [ítem 1], [ítem 2] y [ítem 3]. Cuando lleguemos al final de su vida, vamos a volver a buscarlas."*
+
+    Reglas:
+    - Los 3 ítems deben ser objetos o elementos concretos del patrimonio, no conceptos ("la mansión de Coyoacán", "el auto que nadie vio manejar", "los dólares de las giras").
+    - Al cobrar la lista, nombrarlos en el mismo orden: "¿Se acuerdan de [ítem 1]? Acá está lo que pasó."
+    - Al menos uno de los tres debe tener una respuesta sorprendente o triste — que contradiga lo que el espectador esperaba.
+
+    Por qué funciona: el espectador siente que tiene una tarea activa (recordar 3 cosas), no solo esperar algo vago. Eso activa atención sostenida y no navegación pasiva.
+
+    Se combina perfectamente con el Objeto-símbolo (técnica 16): uno de los 3 ítems puede ser el objeto-símbolo que ya nombraste en la apertura.
+
+---
+
+19. MICROPREGUNTAS DE DEBATE MID-VIDEO:
+    Insertar 1-2 preguntas de decisión concreta en el cuerpo del guion, entre el Bloque 4 y el Bloque 7. No son el CTA del final — son preguntas que activan el debate en plena narración, cuando el espectador ya tiene contexto suficiente para opinar.
+
+    Cómo escribirlas:
+    - Siempre sobre una decisión concreta que el personaje tomó: irse, quedarse, perdonar, rechazar una oferta.
+    - Pedir la opinión con una pregunta de dos lados: *"¿Hizo bien [Nombre] en [decisión]? Dejalo en los comentarios."*
+    - Nunca sobre la carrera o la música — siempre sobre decisiones de vida (una ruptura, un retiro, una traición, rechazar dinero).
+    - Máximo 2 por guion — más interrumpe el flujo.
+
+    Dónde ubicarlas:
+    - Primera: en el Bloque 4-5, justo después del momento de mayor éxito del personaje.
+    - Segunda (opcional): en el Bloque 6-7, justo antes del conflicto o caída.
+
+    Ejemplo de referencia: "¿Ramón tenía razón en irse o debería haberse quedado? Dejalo en los comentarios." — aparece a mitad del video, no al final. Genera debate antes de que el espectador decida si termina de ver o no.
+
+    Resultado: comentarios llegan mientras el video todavía está en reproducción — señal muy fuerte para el algoritmo de YouTube.
+
+---
+
 ## 7. REGLAS DE ENTREGA DEL GUION
 
 | Regla | Descripción |
 |---|---|
 | Formato de entrega | Texto limpio dentro de un bloque de código. Solo se copia la narración. |
-| Sin etiquetas | Nada de [música], títulos de bloque, comentarios ni [VERIFICAR] dentro del texto. |
+| Sin etiquetas de metadata | Nada de [música], títulos de bloque, comentarios ni [VERIFICAR] dentro del texto. |
+| Etiquetas emocionales AI33 | SÍ se incluyen — son narración, no metadata. Ver sección 7b. |
 | Listo para TTS | Al copiar el bloque de código, se pega directo al sintetizador de voz. |
 | Separación de bloques | Solo saltos de línea / párrafos. Nada que haya que borrar. |
 | Fuera del bloque | Las opciones de título, las cifras a verificar y el conteo de caracteres van FUERA del bloque. |
+
+---
+
+## 7b. ETIQUETAS EMOCIONALES AI33 — REGLA OBLIGATORIA EN TODOS LOS ARCOS
+
+El motor TTS de AI33 acepta etiquetas emocionales que modifican el tono de la voz. **Deben insertarse en el guion al escribirlo**, no después.
+
+### Lista completa de etiquetas disponibles
+
+| Etiqueta | Emoción | Cuándo usarla en farándula |
+|---|---|---|
+| `[affection]` | Ternura, afecto | Infancia, familia, orígenes humildes, momentos tiernos |
+| `[amusement]` | Diversión, ironía | Contrastes inesperados, anécdotas graciosas |
+| `[anger]` | Enojo, indignación | Traiciones, estafas, injusticias, escándalos |
+| `[awe]` | Asombro | Cifras de riqueza, logros históricos, revelaciones impactantes |
+| `[confusion]` | Confusión | Contradicciones, algo que no tiene sentido |
+| `[contempt]` | Desprecio | Crítica de comportamiento repudiable |
+| `[curiosity]` | Curiosidad | Preguntas retóricas — ¿Por qué? ¿Cómo? ¿Qué pasó? |
+| `[desire]` | Ambición, anhelo | Cuando el personaje quería algo desesperadamente |
+| `[fear]` | Miedo, tensión | Momentos de crisis, amenazas, peligro |
+| `[joy]` | Alegría | Triunfos, logros, momentos felices |
+| `[pain]` | Dolor, tristeza | Pérdidas, enfermedades, muertes |
+| `[sadness]` | Melancolía | Declive, final de una era, nostalgia |
+
+### Reglas de uso
+
+1. **La etiqueta va al INICIO de la frase**, nunca en medio: `[awe] Ganó 50 millones en un año.` ✅  `Ganó [awe] 50 millones` ❌
+2. **Máximo 1 etiqueta cada 4-5 oraciones** — si se abusa pierde el efecto.
+3. **⛔ El tono dura hasta el FIN DEL PÁRRAFO (la línea), no solo la frase.** Por eso la etiqueta va en UNA frase corta (máx. 200 caracteres hasta el final de la línea) y lo que sigue va en OTRA línea. Si se pone al inicio de un párrafo largo, la voz sostiene ese tono todo el párrafo y al cambiar de línea "salta" de golpe (pasó en Cabrera v3, min 3:21). `validar_guion_tts.py` y `voz_opinion.py` se niegan a generar si alguna etiqueta cubre >200 caracteres.
+⛔ **REGLA DURA: `[disgust]`, `[embarrassment]`, `[surprise]` y `[anger]` NO se usan en ningún guion (suenan infantiles). Solo etiquetas de la tabla de arriba. `[pain]` únicamente sobre palabras que el personaje dice, entre comillas.**
+
+4. **Las etiquetas se rotan entre videos** — no siempre `[awe]` en el hook. Un video puede arrancar con `[curiosity]`, otro con `[joy]`, otro con `[awe]`.
+5. **Signos de interrogación** → siempre `[curiosity]` o `[confusion]` según tono.
+6. **Signos de exclamación** → `[awe]`, `[anger]` o `[joy]` según contexto.
+
+### Ejemplo de uso correcto en un bloque
+```
+[curiosity] ¿Cuánto llegó a valer realmente Roberto Durán en su mejor momento?
+La respuesta sorprende hasta a sus fanáticos más fieles.
+[awe] En los años ochenta, cuando el dinero fluía como el agua, Durán acumuló una fortuna estimada en 25 millones de dólares.
+Mansiones en Panamá, autos de lujo, y una vida que parecía sacada de una película.
+[pain] Pero lo que muy pocos saben es que gran parte de esa fortuna desapareció en silencio.
+```
+
+### ⛔ IMPORTANTE: las etiquetas emocionales NO se eliminan antes del TTS
+El limpiador del PASO 4 elimina `[EDITORIAL]`, `[ARCO]`, `[BLOQUE]` — metadatos técnicos.
+Las etiquetas emocionales `[awe]`, `[anger]`, etc. son parte de la narración y **deben llegar al TTS sin tocar**.
 
 ---
 
@@ -321,6 +731,56 @@ Las frases de transición deben salir del dato recién contado, no ser comodines
 - **Subir-la-apuesta** (entre bloques grandes): "[Dato A] fue solo el principio. Lo que vino después fue [dato B con cifra]."
 - **Cabo-suelto** (plantar en primeros minutos, cobrar más tarde): "Guardá esa fecha: [año]. Vamos a volver a ella."
 - **Opinión del narrador** (1–2 veces por guion): "Lo que más llama la atención de todo esto..." — específico, con motivo real.
+- **Voz con postura — OBLIGATORIA cada 2–3 bloques:** el narrador emite un juicio propio con frase de postura. No es opinión vacía — es la lectura del narrador sobre lo que acaba de contar, con el dato concreto detrás. Frases de postura válidas: *"Yo creo que ahí está la clave."* / *"Lo que más llama la atención de todo esto es..."* / *"Creo que ese día [Nombre] entendió algo que cambió todo."* / *"Y eso, me parece, es lo que separa esta historia de todas las demás."* — Mínimo 3 por guion, distribuidas en los bloques 3, 6 y 8. Esto diferencia el video de Wikipedia narrada y es lo que genera que el espectador sienta que hay un narrador real con criterio propio.
+
+### ⛔ REGLA DURA ANTI-DETECCIÓN-IA — COLOQUIALISMOS LATINOAMERICANOS
+
+YouTube detecta guiones "tipo LLM" por ausencia de modismos propios. **Obligatorio insertar expresiones coloquiales** del español latinoamericano en al menos 1 de cada 3 bloques.
+
+**Expresiones válidas para el nicho riqueza (Colombia/Panamá/Venezuela):**
+- En lugar de "se convirtió en" → "terminó siendo", "acabó siendo", "quedó como"
+- En lugar de "sin embargo" → "pero eso sí", "ahora bien", "lo que pasa es que"
+- En lugar de "es importante destacar" → "lo que llama la atención es", "y acá viene lo curioso"
+- En lugar de "en ese momento" → "en ese entonces", "pa' ese tiempo", "en aquellos años"
+- En lugar de "obtuvo grandes resultados" → "le fue de maravilla", "le salió redondo", "no le fue nada mal"
+- Comparaciones locales: "más conocido que el aguardiente", "llegó más lejos que un volador"
+- Muletillas de narrador real: "y mira que", "lo que nadie esperaba era", "y ahí fue cuando"
+
+**⛔ Palabras prohibidas por sonar LLM:** "cabe destacar", "es de resaltar", "en el contexto de", "de manera significativa", "a lo largo de su trayectoria", "el cual", "lo cual", "en dicho".
+
+### ⛔ REGLA DURA ANTI-DESMONETIZACIÓN — BLOQUES EDITORIALES [EDITORIAL]
+
+YouTube penaliza la "narración de baja originalidad" y la "voz IA sin aporte propio". La solución no es cambiar la voz — es hacer que el narrador tome posición en momentos concretos.
+
+**Obligatorio: mínimo 3 bloques [EDITORIAL] por guion**, ubicados en:
+- **Posición 1 — Bloque 2 o 3** (primeros 10 minutos): establece que hay un narrador con criterio, no solo un recitador de datos.
+- **Posición 2 — Bloque 6 o 7** (mitad del video): justo cuando el espectador decide si sigue o no.
+- **Posición 3 — Bloque 8** (antes del cierre): da el veredicto del narrador sobre toda la historia.
+
+**Qué es un bloque [EDITORIAL]:**
+El narrador abandona la descripción y emite un juicio propio, una lectura que solo puede venir de alguien que ha pensado en la historia — no de una enciclopedia.
+
+Fórmulas válidas:
+- *"Y aquí está lo que muy poca gente se detiene a pensar: [juicio concreto sobre la decisión o el dato recién contado]."*
+- *"Lo que más me llama la atención de todo esto no es [el hecho obvio] — es [la lectura no obvia]."*
+- *"Creo que ese momento dice más de [Nombre] que cualquier propiedad o contrato que firmó."*
+- *"Hay algo en esta historia que el dinero no explica. Y es [observación humana concreta]."*
+- *"Si uno lo piensa fríamente, [dato] no es un logro — es una advertencia."*
+
+**Reglas del bloque [EDITORIAL]:**
+- Marcar con `[EDITORIAL]` en el .txt para que sea rastreable antes del TTS (el limpiador de metadata del PASO 4 elimina estos tags junto con `[ARCO]`, `[BLOQUE]`, etc. — verificar que el regex incluya `\[EDITORIAL\]`)
+- Mínimo 3 oraciones por bloque — no puede ser una sola frase
+- Debe referirse al dato inmediatamente anterior — nunca una opinión genérica flotante
+- No puede contradecir hechos verificables del personaje
+- No puede ser moraleja forzada ("y esto nos enseña que...") — eso está en la lista de frases prohibidas
+
+**Verificación antes de TTS:**
+```bash
+grep -c "\[EDITORIAL\]" <nicho>/<personaje>/<personaje>.txt
+# Debe devolver 3 o más. Si devuelve menos → no lanzar TTS.
+```
+
+---
 
 ⛔ TRANSICIONES PROHIBIDAS — delatan IA y están gastadas:
 ~~"Y aquí es donde su historia da un giro que nadie esperaba"~~
@@ -364,93 +824,20 @@ Las frases de transición deben salir del dato recién contado, no ser comodines
 
 ---
 
-## 12. BANCO DE REVELACIONES — BEAT 2 DEL HOOK
+## 11b. TRIGGERS DE TIMELINE — SEGÚN TIPO DE PERSONAJE
 
-Usar 4 de estas fórmulas después de la apertura cinematográfica. Rellenar con datos reales del personaje. Nunca usar las 4 de la misma categoría — mezclar siempre.
+Los triggers del timeline se eligen según el perfil del personaje. No mezclar categorías.
 
-Formato de entrega en el guion:
-> "En este video vas a descubrir:
-> Primero... [revelación 1]
-> Segundo... [revelación 2]
-> Tercero... [revelación 3]
-> Y la cuarta — la que más te va a sorprender — [revelación 4]"
+### Personajes narco / cartel:
+`hospital`, `icu`, `ambulance`, `arrest`, `cartel`, `prison`, `extradition`, `gunshot`, `funeral`, `raid`
 
-La cuarta siempre es la más incómoda o contrastante.
+### Celebridades / deportistas / empresarios (USA y México):
+`divorce`, `bankruptcy`, `scandal`, `accident`, `lawsuit`, `comeback`, `retirement`, `addiction`, `betrayal`, `fire_sale`, `sold`, `foreclosure`, `ban`, `suspension`, `death_family`, `rehab`, `exile`
 
----
+### Artistas de época de oro (cine/TV/música):
+`death`, `illness`, `farewell_tour`, `sold_out`, `award`, `farewell`, `exile_dictatorship`, `return`, `last_recording`
 
-### CATEGORÍA A — Contraste extremo (de nada a todo, o de todo a nada)
-
-- Cómo pasó de tener [cifra humillante — "menos de mil pesos", "una cuenta en ceros"] a firmar el contrato más grande de su carrera por [cifra impresionante]
-- Por qué perdió [X millones] en un solo golpe — y cómo los recuperó triplicados en menos de [N años]
-- El año en que [Nombre] ganaba más en una semana que su padre en toda su vida — y lo que hizo con ese dinero
-- Cómo llegó a [ciudad] con [dato humillante: "sin un centavo", "con una maleta y veinte dólares"] y diez años después era dueño/a de [bien de lujo]
-- Por qué en su peor momento económico firmó el contrato que lo/la hizo millonario/a — y nadie lo vio venir
-
----
-
-### CATEGORÍA B — El dinero que nadie sabía que existía
-
-- La fuente de ingresos que nunca apareció en ninguna entrevista — y que representaba más del [X%] de su fortuna real
-- El negocio que montó en silencio mientras todos creían que solo vivía de [su arte / su carrera / su fama]
-- Cuánto valía realmente su colección de [bien secreto: arte, propiedades, joyas] — una cifra que su propio contador desconocía
-- El acuerdo que firmó en [año] y que hoy, ajustado por inflación, equivale a [cifra actualizada impresionante]
-- Por qué su declaración de impuestos de [año] mostraba [cifra modesta] — y lo que esa cifra ocultaba
-
----
-
-### CATEGORÍA C — El dinero que casi lo destruye
-
-- Cuánto le costó exactamente [el divorcio / la demanda / la adicción / el juicio] — la cifra real que nunca se publicó
-- Por qué [nombre del ex / del socio / del productor] se quedó con [porcentaje o bien específico] de su patrimonio — y qué hizo [Nombre] después
-- El error financiero de [año] que lo/la dejó sin [bien concreto] — y cómo pasó de eso a [recuperación específica]
-- La demanda que [persona / empresa] le puso por [X millones] — y cómo [Nombre] la convirtió en su mejor negocio
-- Cuánto perdió cuando [evento: quiebre del sello, fin del contrato, divorcio] — y el tiempo exacto que tardó en recuperarlo
-
----
-
-### CATEGORÍA D — El dato imposible
-
-- Cómo logró [logro económico concreto] con menos de [edad] años — cuando nadie en la industria apostaba un peso por él/ella
-- Por qué el banco / la disquera / el estudio que lo/la rechazó en [año] terminó pidiéndole dinero años después
-- Cuánto ganaba por [unidad: noche, semana, función, película] en su mejor momento — y con qué lo comparaba él/ella mismo/a
-- La propiedad que compró por [precio de entonces] y que hoy vale [múltiplo] veces más — y que nunca vendió
-- Por qué rechazó [oferta de X millones] en [año] — y si esa decisión fue la mejor o la peor de su vida financiera
-
----
-
-### CATEGORÍA E — El dinero y las personas (drama relacional + dinero)
-
-- Cuánto le costó económicamente [la separación / la traición del socio / el pleito familiar] — cifra real
-- Por qué le heredó [bien o cifra] a [persona inesperada] — y no a quien todos esperaban
-- Qué pasó con su fortuna cuando [murió / enfermó / se retiró] — y quién terminó controlando su patrimonio
-- Cómo [familiar / pareja / representante] administró su dinero durante [período] — y lo que encontró [Nombre] cuando revisó las cuentas
-- El favor económico que le hizo a [artista famoso/a] en [año] — y si alguna vez se lo devolvieron
-
----
-
-### REGLAS DE USO
-
-1. Elegir 4 fórmulas de categorías distintas para cada guion — nunca 4 de la misma
-2. La revelación 4 siempre es de Categoría C, D o E — son las más incómodas
-3. Rellenar con datos reales verificados — nunca inventar cifras sin base
-4. Si no hay dato exacto: usar "lo que nunca se confirmó oficialmente" o "la cifra que circuló en la prensa de entonces"
-5. Las revelaciones se PROMETEN en el hook — se RESPONDEN en los bloques 6, 7 y 8 del guion, no antes
-
----
-
-## 12b. VALIDADOR DE ARCO DE RIQUEZA — OBLIGATORIO ANTES DE TTS
-
-El canal es de "vida lujosa". El guion SIEMPRE debe cubrir propiedad, autos y fortuna. Verificar ANTES de lanzar TTS:
-
-1. ¿El guion menciona propiedad / casa / mansión / rancho? (estimada si no hay datos — "se le atribuye", "según reportes")
-2. ¿Menciona autos, jets u otras posesiones de lujo?
-3. ¿Menciona cifras de fortuna o ingresos? ("se estima que ganaba...")
-4. ¿Al menos 2 de estos 3 puntos aparecen en los **primeros 10 minutos** del guion?
-
-Si falla algún punto → agregar sección de patrimonio/lujo antes de TTS. **Nunca saltarse este paso.**
-
-Los prompts de imagen se generan desde los primeros **10 minutos** del SRT. Si el contenido de lujo no está en ese rango, los prompts no pueden representar el canal.
+**Regla:** al abrir un personaje nuevo, identificar su categoría y usar SOLO los triggers de esa lista en `generar_timeline_riqueza.py`. Nunca poner triggers de narco en un video de celebridades.
 
 ---
 
@@ -496,6 +883,30 @@ Los prompts de imagen se generan desde los primeros **10 minutos** del SRT. Si e
 - ¿El dato más fuerte / más impactante del guion está en el último tercio (después del 65%)? Si está antes → moverlo o agregar uno más fuerte al final.
 - ¿El cierre tiene tipo definido? Usar uno de: (a) círculo — volver a la escena del hook resignificada; (b) dilema — pregunta donde las dos respuestas son defendibles; (c) moraleja concreta — una imagen del video, no enseñanza genérica. Combinar con CTA corto.
 
+**Checklist anti-desmonetización (NUEVO — verificar antes de TTS):**
+- ¿Se registró `hook_tipo` en `metadata.json` y es distinto al del video anterior del canal?
+- ¿`grep -c "\[EDITORIAL\]"` devuelve 3 o más en el .txt? Si no → no lanzar TTS.
+- ¿Los 3 bloques [EDITORIAL] están en posiciones diferentes (primeros 10 min / mitad / antes del cierre)?
+- ¿Ningún [EDITORIAL] es moraleja genérica — cada uno tiene un dato concreto detrás?
+- ¿Se corrió el PASO 2b (Google Trends / People Also Ask)? Si encontró preguntas útiles → ¿están respondidas en Bloque 6–7 y/o Bloque 8?
+- ¿El bloque `[TRENDS]` de la cabecera del .txt tiene al menos 1 pregunta con dato verificado? (Si no hubo material útil en Trends, esto puede quedar vacío — no bloquea.)
+- ⛔ **¿El guion tiene etiquetas emocionales AI33?** Verificar con `grep -cE '\[(awe|anger|affection|amusement|curiosity|pain|sadness|joy|fear|contempt|desire|confusion)\]' <personaje>.txt` — debe devolver **5 o más**. Si devuelve menos → agregar etiquetas antes del TTS. Un guion sin expresiones emocionales es señal de producción en serie.
+- ⛔ **¿El target de chars fue consultado?** Verificar que se corrió `python3 historial.py target_chars --canal <canal> --arco <N>` antes de escribir. El guion debe medir con `wc -m` dentro del rango del arco y diferir ≥2,000 chars de los últimos 5 videos del mismo canal+arco. Videos con la misma duración son el patrón más fácil de detectar algorítmicamente.
+- ⛔ **¿Los clips tienen duración variable?** Los clips de YouTube se deben cortar con duraciones individuales aleatorias (no todos iguales). Un canal donde todos los clips duran exactamente 5s es una firma técnica de producción automatizada.
+- ⛔ **¿El hook cumple la anatomía de 6 trabajos?** Verificar antes de lanzar TTS:
+  1. ¿Los primeros 3 segundos confirman el tema del título (una sola vez, sin saludar)?
+  2. ¿Hay una tensión concreta instalada antes del segundo 10?
+  3. ¿Se puso en juego un gatillo emocional (pérdida/injusticia/asombro/error/pertenencia/secreto/alivio/esperanza)?
+  4. ¿Hay una promesa concreta de lo que el espectador se lleva?
+  5. ¿Antes del segundo 30 aparece una demostración de por qué NOSOTROS contamos esto?
+  6. ¿A los 30 segundos el espectador ya recibió algo concreto (un dato, una cifra, una escena completa)?
+  - Si falla 2 o más → reescribir el hook antes del TTS.
+- ⛔ **¿El hook usa PALABRAS PROHIBIDAS?** Buscar con: `grep -iE '(increíble|impactante|brutal|loquísimo|alucinante|tremendo|fascinante|sorprendente|épico|extraordinario)' <personaje>.txt | head -5` — si hay resultados en los primeros 500 caracteres → reemplazar por hechos concretos (número, objeto, hora, cita, algo visible) antes del TTS.
+- ⛔ **¿Las transiciones usan "Pero / Por lo tanto" en lugar de "Y entonces"?** Buscar con: `grep -ic "y entonces\|y luego entonces\|y de esta forma" <personaje>.txt` — si devuelve más de 5 → reescribir esas transiciones para crear tensión en lugar de lista.
+
+- ⛔ **¿El guion tiene coloquialismos latinoamericanos?** Buscar con: `grep -ic "lo que pasa es que\|lo que llama la atención\|en ese entonces\|pa' ese tiempo\|le fue de maravilla\|y mira que\|lo que nadie esperaba\|ahí fue cuando" <personaje>.txt` — debe devolver **3 o más**. Si devuelve menos → repasar el guion y sustituir frases LLM genéricas por expresiones coloquiales antes del TTS.
+- ⛔ **¿El guion tiene PALABRAS LLM PROHIBIDAS?** Buscar con: `grep -ic "cabe destacar\|es de resaltar\|en el contexto de\|de manera significativa\|a lo largo de su trayectoria\|el cual\|lo cual\|en dicho" <personaje>.txt` — si devuelve más de 3 → reemplazar antes del TTS.
+
 **Checklist anti-IA (5 patrones más frecuentes en este nicho):**
 - ¿Aparece "jugó un papel crucial/fundamental"? → reemplazar con qué hizo exactamente.
 - ¿Aparece "dejó una huella imborrable" o "marcó un antes y un después"? → nombrar quién lo copió, qué cambió.
@@ -528,282 +939,8 @@ Archivo creado: julio 2026 | Versión 2.0
 
 ---
 
-## 15. FLUJO TTS AUTOMÁTICO
+## ⛔ REGLA DURA — el guion no narra la investigación (2026-12-24)
+Lo no confirmado se cuenta como «se rumora», «según tal medio» o «se dice», o se quita. Nunca «no encontré», «yo no he visto», «no hay un documento que…», «no hay hechos nuevos»: eso es interno y va en el informe, no en el guion.
 
-Después de generar y guardar el guion, Claude ejecuta automáticamente el audio sin intervención del usuario.
-
-### Estructura de carpetas
-```
-/Users/anyelo/Downloads/Canales/
-  ├── riqueza.md                   ← este manual
-  ├── tts_single.py                ← script TTS principal
-  └── nombre_personaje/
-        ├── nombre_personaje.txt        ← guion completo
-        ├── nombre_personaje_test.txt   ← párrafo corto de prueba (~300 chars)
-        └── nombre_personaje.mp3        ← audio generado
-```
-
-### Comandos TTS
-```bash
-# Enviar guion completo a producción:
-python3 /Users/anyelo/Downloads/Canales/tts_single.py /Users/anyelo/Downloads/Canales/personaje/
-
-# Enviar solo el _test.txt para probar antes de gastar créditos:
-python3 /Users/anyelo/Downloads/Canales/tts_single.py /Users/anyelo/Downloads/Canales/personaje/ test
-```
-
-### SRT (transcripción con marcas de tiempo)
-- **Proveedor:** AssemblyAI (más barato — ~$0.17 por episodio de 27 min)
-- **Script:** `python3 srt_single.py /ruta/personaje/`
-- **Flujo:** upload MP3 → transcript_id → polling cada 10s → descarga SRT
-- **API key:** `~/.assemblyai_key`
-- **Guardar como:** `personaje/personaje.srt`
-- **Corte:** el MP3 se corta a **10 minutos** antes de subir a AssemblyAI
-- **NO usar Whisper** — CPU-only, tarda horas sin GPU
-- **NO usar AI33 STT** — cuesta 3,852 créditos (~10x más caro)
-
-### Provider primario: AI33
-- **API:** `https://api.ai33.pro`
-- **Endpoint TTS:** `POST /v3/text-to-speech` (FormData multipart, NO JSON)
-- **Campos form:** `text`, `voice_id` (con prefijo `elevenlabs_`), `speed`, `with_transcript`
-- **Polling:** `GET /v3/task/{task_id}` con header `xi-api-key`
-- **Audio URL:** en `response.metadata.audio_url` cuando `status == "done"`
-- **Credenciales:** `~/.ai33_key` y `~/.ai33_voice_id`
-
-### Provider fallback: AI84
-- **API:** `https://api.ai84.pro`
-- **Endpoint TTS:** `POST /v2/text-to-speech` (mismo patrón FormData)
-- **Polling:** `GET /v2/task/{task_id}`
-- **Credenciales:** `~/.ai84_key` y `~/.ai84_voice_id`
-
-### Voice ID activo
-- ID base: `pNInz6obpgDQGcFmaJgB` (ElevenLabs)
-- Con prefijo en AI33/AI84: `elevenlabs_pNInz6obpgDQGcFmaJgB`
-- Guardado en: `~/.ai33_voice_id` y `~/.ai84_voice_id`
-
-### Comportamiento automático
-1. Claude genera el TXT y lo guarda en la carpeta del personaje.
-2. Claude lanza `tts_single.py` en background.
-3. El script detecta el archivo .txt principal (excluye _test).
-4. Intenta AI33 primero; si falla o timeout → cambia a AI84 automáticamente.
-5. Descarga el MP3 en la misma carpeta que el TXT.
-6. Flujo completo sin intervención del usuario.
-
-### Workflow para nuevo personaje (desde cero — 1 sola URL) — PIPELINE 100% AUTOMÁTICO
-1. Usuario pega **una URL de YouTube** (video de referencia del personaje).
-2. Claude extrae título → deduce nombre del personaje → crea `Canales/personaje/`.
-3. Claude lanza `clips.py` con la URL → descarga MP4 → corta clips 5s → guarda en `personaje/clips/`.
-4. Claude genera guion desde internet (24,500–25,500 chars) → guarda `personaje/personaje.txt`.
-5. Claude valida con `validador_guion.py` → ajusta si es necesario.
-6. Claude lanza `tts_single.py` → descarga `personaje/personaje.mp3`.
-7. Claude lanza `srt_single.py` → transcribe MP3 con AssemblyAI → guarda `personaje/personaje.srt`.
-8. Claude lanza `prompts_single.py` → genera `personaje/personaje_prompts.csv` con 4 prompts 16:9.
-9. Claude lanza `imagen_clips.py` → genera 4 imágenes con AI33 (krea-2-medium, ~1,456 créditos) → las descarga → las anima con zoom/pan → guarda `personaje/imagenes/1.mp4…4.mp4`. **Sin pausa. Sin intervención del usuario.**
-10. Claude lanza `render.py` → video final `personaje/personaje_final.mp4`.
-11. Claude lanza `verificar_render.py` → confirma duración, audio y clips de imagen.
-12. Claude entrega pack completo de subida: título, descripción, tags, timestamps, prompt miniatura, ficha técnica.
-
-**Sin pausas manuales.** Claude ejecuta todo sin pedir confirmación salvo error grave.
-
-### Scripts disponibles
-| Script | Uso |
-|---|---|
-| `tts_single.py <carpeta> [test]` | Genera MP3 desde TXT via AI33 (fallback AI84) |
-| `srt_single.py <carpeta>` | Genera SRT desde MP3 via AssemblyAI |
-| `clips.py <url> <carpeta>` | Descarga video YouTube → corta clips 5s |
-| `prompts_single.py <carpeta>` | Analiza SRT → genera CSV con 4 prompts de imagen 16:9 |
-| `imagen_clips.py <carpeta> [--model MODEL]` | Genera 4 imágenes con AI33 + zoom/pan → imagenes/1-4.mp4 |
-| `animar_clips.py <carpeta>` | Convierte imágenes manuales en imagenes/ a MP4 zoom/pan |
-| `render.py <carpeta>` | Renderiza video final: clips + imágenes animadas + audio |
-| `verificar_render.py <carpeta>` | Verifica duración, streams y clips de imagen en el final.mp4 |
-
-### AI33 Image API — modelos disponibles (16:9)
-| Modelo | Créditos/img | 4 imgs | Notas |
-|---|---|---|---|
-| `krea-2-medium` | 364 | ~1,456 | **Principal** — mejor calidad/precio |
-| `flux-2-pro` | 364 | ~1,456 | Fallback 1 |
-| `gpt-image-2` | 370 | ~1,480 | Fallback 2 |
-| `gemini-3.1-flash-lite-image` | 414 | ~1,656 | Fallback 3 |
-| `krea-2-large` | 728 | ~2,912 | Premium |
-
-Resiliencia automática: si modelo falla → prueba hasta 3 modelos distintos → si todos fallan → simplifica prompt y reintenta.
-
-### ⚠️ prompts_single.py requiere ~/.anthropic_key
-- El script llama a Claude API (Haiku) para análisis semántico del SRT
-- Si no existe `~/.anthropic_key`, el script falla con error
-- **Solución actual:** Claude analiza el SRT directamente en la conversación y genera los 4 prompts manualmente — mismo resultado, sin costo de API key
-- **Workaround en producción:** `echo 'sk-ant-...' > ~/.anthropic_key` con una key válida de Anthropic
-- Los prompts generados manualmente se guardan igualmente en el CSV para que `render.py` los use
-
-### Notas de render.py
-- Audio MP3 determina la duración total del video final
-- Clips en `clips/` no llevan audio (`-an` siempre)
-- Imágenes animadas en `imagenes/1.mp4, 2.mp4...` duran 6s, sin audio
-- Si `imagenes/` no existe o está vacía → renderiza solo con clips (fallback automático)
-- Efectos por clip: flip horizontal 50%, zoom 4%, grano TV (noise=9), variación brillo/saturación
-- Imágenes se insertan en los segundos exactos del CSV (seg_inicio)
-- Resolución final: la mejor disponible (idealmente 1080p; para futuros personajes siempre intentar descargar 1080p)
-- **Anti-fingerprinting (Content ID):** cada clip recibe: zoom 4%, crop asimétrico 1–3px por lado (dimensiones pares forzadas con `trunc`), velocidad ±2% (`setpts`), hflip 50% de los clips, brillo/saturación aleatorios, grano TV noise=9. Las imágenes animadas NO reciben efectos (no son clips de YouTube).
-- **FPS racional exacto:** siempre usar `"30000/1001"` (string) como fps de referencia, NUNCA el decimal `29.97`. El decimal desalinea timestamps y ffmpeg descarta todos los frames de imagen en el concat → bug de imagen congelada.
-- **Duraciones reales por clip:** `build_timeline()` mide cada clip con ffprobe en lugar de usar duración promedio, evita desincronía de timestamps.
-- **Carpeta `imagenes/`:** se crea automáticamente en render.py aunque esté vacía. Si está vacía → renderiza solo con clips.
-
----
-
-## 16. PERSONAJES PRODUCIDOS (historial de guiones)
-
-| Personaje | Tipo | Caracteres | Observaciones |
-|---|---|---|---|
-| Mil Máscaras | Luchador | ~30,400 | Primera versión, hook revisado |
-| Alma Delfina | Actriz telenovela | ~30,600 | Historia de amor y desaparición |
-| Miguel Aceves Mejía | Cantante ranchero | ~30,055 | 13 min retención VALIDADO |
-| Margarita Rosa de Francisco | Actriz Colombia | ~30,087 | Imperio del talento |
-| Lupita Ferrer | Actriz Venezuela | ~30,137 | Celos y renuncia en la cima |
-| Yolanda del Río | Cantante ranchera | ~30,002 | Pionera + leyenda del cementerio |
-| Rayo de Jalisco | Luchador/Dinastía | ~30,071 | CTR 10.3% · arranque explosivo |
-| Amparo Grisales | Actriz/Jueza Colombia | ~30,001 | Salario millonario · autos · amores |
-| Grecia Colmenares | Actriz Venezuela | ~24,503 | NUEVO formato 27–28 min |
-| Pernell Roberts | Actor western EEUU | ~24,354 | Nuevo formato · Adam Cartwright |
-| Leif Erickson | Actor western EEUU | 24,541 | John Cannon / El Gran Chaparral · Variante D |
-| Carlos Reinoso | Futbolista chileno | 24,582 | Club América · Estadio Azteca · Variante D |
-
-### Notas sobre Carlos Reinoso
-- Carpeta: `/Users/anyelo/Downloads/Canales/carlos_reinoso/`
-- Guion: `carlos_reinoso.txt` (24,582 chars — dentro del rango)
-- Puntos clave: hook fortuna → barrio humilde Santiago de Chile 1950 → Club América 1969–1980 → casi una década en Estadio Azteca → final del siglo América vs Chivas 1984 → adicciones durante dirección técnica → redención y legado
-- Variante D (Drama primero)
-- Video final: `carlos_reinoso_final.mp4` (188 MB, 25.7 min)
-- 4 imágenes animadas en: 00:05 (Estadio Azteca), 02:30 (barrio humilde Santiago B&W), 09:00 (futbolista trofeo), 17:00 (hombre mirando por ventana)
-- Prompts: `carlos_reinoso_prompts.csv` — 4 entradas corregidas manualmente (personaje de fútbol, no rancho/mansión)
-- Título: "Así fue la lujosa vida de Carlos Reinoso — el gol, la caída y la redención"
-
-### Notas sobre Leif Erickson
-- Carpeta: `/Users/anyelo/Downloads/Canales/leif_erickson/`
-- Guion: `leif_erickson.txt` (24,541 chars — dentro del rango)
-- Test: `leif_erickson_test.txt` (~271 chars)
-- Puntos clave del guion: fortuna hook → origen Alameda CA → WWII (Navy, 2 Purple Hearts, USS Missouri) → El Gran Chaparral NBC 1967–1971 → Frances Farmer (casado 1934, divorciado 1942) → muerte hijo 1971 → muerte enero 1986 cáncer a los 74 años
-- Variante D (Drama primero)
-- Audio: pendiente de generación (API en pruebas)
-
-### Notas sobre Lila Morillo
-- Carpeta: `/Users/anyelo/Downloads/Canales/lila_morillo/`
-- Personaje viva: "Así es la lujosa vida de..."
-- Guion: `lila_morillo.txt` (25,136 chars)
-- Variante D (Drama primero) — relación El Puma primero
-- Key: mansión Miami 2300m², Ferrari California T, BMW X5, Mercedes E Cabriolet, Jaguar XF
-- Video final: `lila_morillo_final.mp4` (228 MB, 26.3 min) — 4 imágenes insertadas
-- Título: "Así es la lujosa vida de Lila Morillo — la mansión en Miami, el Puma y el perdón"
-- Prompts CSV: 00:05 mansión Miami, 00:44 billetes dólar, 01:49 pareja artistas TV años 70, 02:13 auto deportivo descapotable lujo
-
-### Notas sobre Lilibeth Morillo
-- Carpeta: `/Users/anyelo/Downloads/Canales/lilibeth_morillo/`
-- Personaje viva: "Así es la lujosa vida de..."
-- Guion: `lilibeth_morillo.txt` (24,654 chars)
-- Variante D (Drama primero) — distanciamiento El Puma
-- Key: Rolls-Royce Phantom, Lamborghini Aventador naranja, mansión Florida waterfront con muelle privado
-- Video final: `lilibeth_morillo_final.mp4` (213 MB, 25.3 min) — 4 imágenes insertadas
-- Título: "Así es la lujosa vida de Lilibeth Morillo — el Rolls, el Puma y su propia gloria"
-- Prompts CSV: 00:05 mansión Florida orillas del agua, 00:20 Rolls-Royce Phantom negro Beverly Hills, 02:07 trofeo dorado gala TV latinoamericana, 02:51 mujer café piscina amanecer
-
-### Notas sobre Cantinflas
-- Carpeta: `/Users/anyelo/Downloads/Canales/cantinflas/`
-- Personaje fallecido (1993): "Así fue la lujosa vida de..."
-- Guion: `cantinflas.txt` (23,029 chars — ligeramente bajo, ~27 min)
-- Variante D (Drama primero) — misterio de los $70 millones primero
-- Key: $1.5M/año en los 50s, mansión Acapulco $13M, Hacienda La Purísima 400ha, rancho 800ha, avión privado, colección arte, Globo de Oro, Chaplin lo llamó "el mejor comediante vivo"
-- Gancho central: 70 millones desaparecidos → banco solo tenía 13,000 pesos
-- Video final: `cantinflas_final.mp4` (29 MB, ~25 min)
-- Título: "Así fue la lujosa vida de Cantinflas — Chaplin, el Globo de Oro y los 70 millones perdidos"
-- Prompts CSV: 00:05 mansión Acapulco vista al mar, 00:46 bóveda bancaria vacía billetes dólar, 01:19 carpa de circo Ciudad de México años 30, 02:03 niño bolero Tepito principios siglo XX
-
----
-
-## 17. NOTIFICACIONES TELEGRAM
-
-Configurado para avisar al celular cuando termina cada render.
-
-- **Token:** guardado en `~/.telegram_token`
-- **Chat ID:** guardado en `~/.telegram_chat_id`
-- **Integrado en:** `render.py` → función `_telegram_notify()` al final de main()
-- **Función:** al terminar el render envía mensaje con nombre del archivo, duración y tamaño
-- **Sin dependencias externas:** usa solo `urllib` (stdlib Python)
-
----
-
-## 18. NOTAS TÉCNICAS RENDER.PY (lecciones aprendidas)
-
-### Problema del preset y velocidad
-- **NUNCA usar `-preset fast`** en `apply_effects()` — con 363 clips tarda horas
-- **Siempre usar `-preset ultrafast`** en todos los ffmpeg calls del render
-- **NO añadir `scale=1280:720` en `apply_effects()`** — escalar cada clip individualmente multiplica el tiempo por 363
-- **NO añadir `scale=1280:720` en el concat final** — escalar 25 min de video completo también tarda mucho
-- **Solución:** dejar que el video salga en la resolución nativa de los clips (640x360 si YouTube no da más). El usuario puede escalar en CapCut si necesita 1080p.
-
-### Resolución de los clips
-- YouTube bloquea alta calidad sin PO Token → clips suelen quedar en 640x360
-- clips.py intenta: cookies Chrome + web client → tv_embedded → web_creator → best fallback
-- La resolución 640x360 es aceptable para YouTube, el algoritmo no penaliza
-
-### Punto de parada acordado con el usuario
-- Claude **solo se detiene** cuando muestra los 4 prompts de imagen (widget con botón copiar)
-- Luego de que el usuario confirma que los clips están en `imagenes/`, Claude renderiza sin más preguntas
-- No preguntar nada salvo algo muy importante
-
-### Limpieza de carpetas temp
-- Los renders cancelados dejan carpetas en `/var/folders/.../T/render_*/` con cientos de clips
-- Limpiarlas antes de re-renderizar: `rm -rf /var/folders/.../T/render_*/`
-- El render activo siempre tiene la carpeta más reciente (usar `ls -dt | head -1`)
-
----
-
-## 19. HERRAMIENTAS IMPLEMENTADAS EN SESIÓN JULIO 2026
-
-### run_timeout.sh
-- **Ubicación:** `/Users/anyelo/Downloads/Canales/run_timeout.sh`
-- **Problema resuelto:** macOS no tiene el comando `timeout` (de GNU coreutils)
-- **Solución:** background process + watcher con `sleep` + `kill`
-- **Uso:** `bash run_timeout.sh <segundos> <etiqueta> <comando...>`
-- **Timeouts acordados:**
-  - TTS (AI33 API): 300s
-  - SRT (AssemblyAI): 360s
-  - Cortar clips (clips.py): 900s
-  - Render (render.py): 3600s
-- **Al timeout:** mata el proceso, envía Telegram + macOS alert, sale con código 124
-
-### timing.py
-- **Ubicación:** `/Users/anyelo/Downloads/Canales/timing.py`
-- **Propósito:** registrar tiempo de cada paso del pipeline y mostrar tabla resumen al final
-- **Uso:**
-  ```bash
-  python3 timing.py start <carpeta> <paso>   # al iniciar el paso
-  python3 timing.py end   <carpeta> <paso>   # al terminar
-  python3 timing.py report <carpeta>         # tabla resumen al final
-  ```
-- **Pasos registrados:** descargar_audio, hacer_guion, tts_audio, cortar_clips, srt_transcripcion, prompts_imagen, renderizar_video
-- **Guarda:** `<carpeta>/timing.json`
-
-### srt_single.py (corrección crítica)
-- **Fix aplicado:** el glob excluye archivos `_src` y `_test` y ordena con `sorted()`
-- **Línea crítica:** `mp3s = sorted([f for f in char_folder.glob("*.mp3") if "_test" not in f.name and "_src" not in f.name])`
-- **Problema original:** tomaba `raul_velasco_src.mp3` en lugar de `raul_velasco.mp3`
-
-### Flujo de alertas
-- Notificaciones Telegram + macOS en 2 momentos:
-  1. Cuando se muestran los 4 prompts de imagen (parada obligatoria)
-  2. Cuando termina el render
-
-### Verificación post-lanzamiento
-- Después de lanzar cualquier proceso en background, esperar 30s y leer el log
-- Confirmar que el archivo correcto está siendo procesado ANTES de reportar al usuario
-- Si hay error → reportar inmediatamente y corregir
-
----
-
-## 20. FORMATO CSV PROMPTS DE IMAGEN
-
-- **Archivo:** `<personaje>/<personaje>_prompts.csv`
-- **Campos:** `seg_inicio,prompt`
-- **seg_inicio:** timestamp HH:MM:SS donde se inserta la imagen en el video
-- **Estilo de prompts:** en inglés, "Cinematic hyperrealistic photo of...", escenas específicas del guion
-- **Inserción:** render.py lee el CSV y en cada timestamp reemplaza 6 segundos del video con la imagen animada
-- **Imágenes van en:** `<personaje>/imagenes/1.mp4`, `2.mp4`, `3.mp4`, `4.mp4`
+## ⛔ REGLA DURA — sin verificar no se dice (2026-12-26)
+Los datos sin verificar NO se dicen; como mucho un rumor que aporte a la historia, dicho UNA sola vez en todo el video como «se rumora», sin volver sobre él. Manda sobre las secciones anteriores. Vale también para el ángulo y el título: nunca «mitos», «lo que nadie comprobó» ni «de verdad».

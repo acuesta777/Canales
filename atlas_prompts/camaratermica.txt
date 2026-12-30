@@ -1,0 +1,17 @@
+Hacé un video de 5 segundos en Remotion (1920×1080, 30 fps, 150 frames) sobre [TU TEMA] en estilo "cámara térmica".
+
+Look:
+- Armá la escena en escala de grises donde el gris es la temperatura: cielo casi negro, suelo frío, el objeto principal con zonas tibias y manchas calientes (rects y elipses con feGaussianBlur de 3, 9, 22 y 40 px).
+- Encima, un filtro con color-interpolation-filters="sRGB": blur leve + ruido de sensor (feTurbulence que cambia de seed cada cuadro, sumado con feComposite arithmetic) + feComponentTransfer con tablas R/G/B que dan la paleta hierro (negro → violeta → magenta → rojo → naranja → amarillo → blanco).
+- Manchas que laten con senos y una columna de aire caliente que sube.
+- Scanlines, viñeta de lente y filas de ruido.
+
+Tipografía: Space Mono 400/700 blanca con sombra; HUD con esquinas del visor, REC titilando, batería, fecha y hora que corre, MÁX/MÍN y escala de temperatura vertical con degradé hierro y marcador del máximo.
+
+Movimiento:
+- Destello de encendido; el título entra en dos líneas con spring y la palabra clave en amarillo.
+- Cámara en mano (dos senos) y zoom lento hacia el punto caliente.
+- Puntos de medición SP1/SP2 que acompañan la escena.
+- Remate (frames 64-110): la retícula viaja al punto más caliente, se cierra en un recuadro rojo que parpadea, aparece "FUGA: VENTANA 31,4 °C" tipeado y una isoterma verde de alarma sobre lo más caliente.
+
+Todo en código, sin imágenes. Solo remotion y @remotion/google-fonts.

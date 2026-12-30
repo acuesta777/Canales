@@ -18,10 +18,13 @@ import urllib.request, urllib.error
 # ================== CONFIG ==================
 PRIMARY_PROVIDER  = "AI33"
 FALLBACK_PROVIDER = "AI84"
-SPEED             = "0.95"
+import random as _random
+_SPEED_OPTIONS = ["0.98", "1.00", "1.00", "1.02", "1.05"]
+SPEED             = os.environ.get("TTS_SPEED") or _random.choice(_SPEED_OPTIONS)     # TTS_SPEED: la velocidad elegida en la app
+EXTRAS_AI33       = {k: os.environ[v] for k, v in (("stability", "TTS_STABILITY"), ("similarity_boost", "TTS_SIMILARITY"), ("style", "TTS_STYLE")) if os.environ.get(v)}
 POLL_SECONDS      = 8
 MAX_WAIT_SECONDS  = 900
-POST_TRIES        = 3
+POST_TRIES        = 1      # PROHIBIDO reintentar el envío: cada envío gasta créditos. Si ai33 falla, se avisa y el usuario verifica en la web de ai33
 GET_TRIES         = 3
 DL_TRIES          = 3
 
@@ -175,35 +178,51 @@ def run_tts(provider_name, txt_content, out_mp3):
         print(f"[{provider_name}] Sin voice ID en {cfg['voice_file']}")
         return False
 
-    # Health check — verificar que la API responde antes de enviar el guion
-    # Solo aplica a AI33 (usa /v1i/task/price); AI84 no tiene ese endpoint
+    # Health check — ping al endpoint de TTS con texto mínimo (60 chars, no guarda créditos)
+    # El endpoint antiguo /v1i/task/price (imágenes krea-2-medium) devuelve 410 — eliminado
     if provider_name == "AI33":
-        print(f"[{provider_name}] Verificando API...")
+        print(f"[{provider_name}] Verificando API TTS...")
         try:
-            import json as _json
             base_check = cfg["base"].rstrip("/")
-            hc_body = _json.dumps({"model_id": "krea-2-medium", "generations_count": 1,
-                                    "model_parameters": {"aspect_ratio": "16:9"}, "assets": 0}).encode()
+            prefix_hc  = cfg["voice_prefix"]
+            voice_hc   = voice_id if (not prefix_hc or voice_id.startswith(prefix_hc)) else f"{prefix_hc}{voice_id}"
+            hc_body, hc_ct = encode_multipart({
+                "voice_id": voice_hc,
+                "text":     "verificacion.",
+                "speed":    SPEED,
+            })
             req_check = urllib.request.Request(
-                f"{base_check}/v1i/task/price", data=hc_body,
-                headers={"Content-Type": "application/json", "xi-api-key": api_key}
+                f"{base_check}{cfg['tts_path']}", data=hc_body,
+                headers={"Content-Type": hc_ct, "xi-api-key": api_key}
             )
-            with urllib.request.urlopen(req_check, timeout=15) as r:
+            with urllib.request.urlopen(req_check, timeout=30) as r:
                 r.read()
             print(f"[{provider_name}] ✓ API OK")
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 503, 504, 502):
+                print(f"[{provider_name}] ✗ API NO RESPONDE (HTTP {e.code})")
+                print(f"\n{'='*55}")
+                print(f"  ⚠ AI33 CAÍDO — ESPERANDO INSTRUCCIONES")
+                print(f"  Confirma si deseas cambiar a AI84")
+                print(f"{'='*55}")
+                return None
+            # 2xx/4xx != error de servicio — la API responde, seguimos
+            print(f"[{provider_name}] ✓ API responde (HTTP {e.code}) — continuando")
         except Exception as e:
             print(f"[{provider_name}] ✗ API NO RESPONDE: {e}")
             print(f"\n{'='*55}")
             print(f"  ⚠ AI33 CAÍDO — ESPERANDO INSTRUCCIONES")
             print(f"  Confirma si deseas cambiar a AI84")
             print(f"{'='*55}")
-            return None  # señal de caída — main sale con exit code 2
+            return None
     else:
         print(f"[{provider_name}] Saltando health check — enviando directo...")
 
     # Añadir prefijo de provider si no lo tiene ya
+    # Si el voice_id ya contiene un prefijo de proveedor (ej: "elevenlabs_", "fishaudio_") no agregar
     prefix = cfg["voice_prefix"]
-    full_voice_id = voice_id if (not prefix or voice_id.startswith(prefix)) else f"{prefix}{voice_id}"
+    has_provider_prefix = "_" in voice_id and not voice_id.startswith("_")
+    full_voice_id = voice_id if (not prefix or voice_id.startswith(prefix) or has_provider_prefix) else f"{prefix}{voice_id}"
 
     base      = cfg["base"].rstrip("/")
     endpoint  = f"{base}{cfg['tts_path']}"
@@ -262,7 +281,7 @@ def run_tts(provider_name, txt_content, out_mp3):
             "speed":           SPEED,
             "with_transcript": "false",
         }
-        response = http_post_form(endpoint, api_key, fields, tries=POST_TRIES)
+        response = http_post_form(endpoint, api_key, {**fields, **EXTRAS_AI33}, tries=POST_TRIES)
 
     if provider_name == "AI84":
         if saved_job_id:
@@ -280,6 +299,9 @@ def run_tts(provider_name, txt_content, out_mp3):
         poll_url = f"{task_base}/{job_id}"
         print(f"[{provider_name}] job_id={job_id} — esperando audio...")
     else:
+        if not response:
+            print(f"[{provider_name}] ⛔ ai33 dio error al recibir el texto. NO se reintentó: revisa el historial en la web de ai33 (los créditos suelen devolverse).")
+            return False
         task_id = (response.get("task_id") or "").strip()
         if not task_id:
             print(f"[{provider_name}] No recibí task_id. Respuesta: {response}")
@@ -325,6 +347,7 @@ def run_tts(provider_name, txt_content, out_mp3):
             elif status in ("error", "failed"):
                 err = inner.get("error_message") or inner.get("error") or "error en tarea"
                 print(f"[{provider_name}] Error en tarea: {err}")
+                print(f"[{provider_name}] ⛔ ai33 dio error. NO se reintentó: revisa el historial en la web de ai33.")
                 return False
 
     if not audio_url:
@@ -343,9 +366,28 @@ def run_tts(provider_name, txt_content, out_mp3):
     # Limpiar job_id guardado — el MP3 ya existe, el próximo run empieza limpio
     if job_id_file.exists():
         job_id_file.unlink()
+    import verificar_voz                     # el servicio puede devolver un audio ajeno
+    verificar_voz.exigir(out_mp3, txt_content)
     return True
 
 # ================== MAIN ==================
+def voz_por_canal(carpeta):
+    """Voz fija del canal de YouTube (metadata.json canal_yt → _config/voces_canales.json). "" si no hay."""
+    import json as _json
+    meta = pathlib.Path(carpeta) / "metadata.json"
+    mapa = pathlib.Path(__file__).parent / "_config" / "voces_canales.json"
+    if not (meta.exists() and mapa.exists()):
+        return ""
+    canal = _json.loads(meta.read_text()).get("canal_yt", "")
+    voces = _json.loads(mapa.read_text())
+    if len(set(voces.values())) != len(voces):
+        sys.exit("⛔ Dos canales comparten voz en _config/voces_canales.json")
+    if voces and canal not in voces:
+        sys.exit(f"⛔ El canal '{canal}' no tiene voz propia: agrégalo en _config/voces_canales.json "
+                 "o revisa canal_yt en metadata.json")
+    return voces.get(canal, "")
+
+
 def main():
     if len(sys.argv) < 2:
         print("Uso: python3 tts_single.py /ruta/carpeta/personaje/ [test] [--confirmar]")
@@ -362,6 +404,17 @@ def main():
     if not char_folder.is_dir():
         print(f"No existe la carpeta: {char_folder}")
         sys.exit(1)
+
+    if not test_mode:
+        import checklist_monetizacion
+        checklist_monetizacion.exigir_voz(char_folder)
+        import validar_guion_tts
+        for _t in sorted(char_folder.glob("*.txt")):
+            _txt = _t.read_text(encoding="utf-8")
+            _m = validar_guion_tts.errores_etiquetas(_txt) + validar_guion_tts.errores_ingles(_txt)
+            if _m:
+                print("⛔ VALIDADOR DE GUION: " + _t.name + "\n  " + "\n  ".join(_m[:8]))
+                sys.exit(1)
 
     # --confirmar solo se usa cuando el MP3 ya existe (relanzamiento/corrección)
 
@@ -387,7 +440,7 @@ def main():
     try:
         import json as _json
         _base_dir = pathlib.Path(__file__).parent
-        _canal = char_folder.parent.name  # ej: "secretos-mexicanos"
+        _canal = __import__('nombres').nicho(char_folder)  # ej: "secretos-mexicanos"
         _cfg_file = _base_dir / "_config" / f"{_canal}.json"
         if _cfg_file.exists():
             _canal_cfg = _json.loads(_cfg_file.read_text())
@@ -399,6 +452,12 @@ def main():
                 print(f"Voz canal  : {_voz} (desde _config/{_canal}.json)")
     except Exception as _e:
         print(f"[WARN] No se pudo leer voz del canal: {_e}")
+
+    # la voz del canal de YouTube manda sobre la del nicho
+    _voz_yt = voz_por_canal(char_folder)
+    if _voz_yt:
+        PROVIDERS["AI33"]["_canal_voice_id"] = PROVIDERS["AI84"]["_canal_voice_id"] = _voz_yt
+        print(f"Voz canal YT: {_voz_yt}")
 
     # ⛔ REGLA DURA: la primera línea NO puede ser el título del video
     primera_linea = txt_content.lstrip().split('\n')[0].strip()
@@ -423,6 +482,16 @@ def main():
         print(f"⛔ ERROR: El guion tiene {len(digitos)} número(s) en dígitos — el TTS los leerá en inglés.")
         print(f"   Ejemplos: {digitos[:10]}")
         print(f"   Escríbelos en letras antes de continuar.")
+        sys.exit(1)
+
+    # Verificar que no haya headers de bloque (B1 —, B2 —, etc.) ni metadatos entre corchetes
+    headers = [l.strip() for l in txt_content.splitlines()
+               if _re.match(r'^B[1-9]\s*[—–\-]', l.strip())
+               or (_re.match(r'^\[.+\]$', l.strip()) and len(l.strip()) < 80)]
+    if headers:
+        print(f"⛔ ERROR: El guion tiene {len(headers)} header(s) de bloque o metadatos — el TTS los leerá en voz alta.")
+        print(f"   Ejemplos: {headers[:5]}")
+        print(f"   Eliminalos del .txt antes de continuar (son solo para el guionista, no para el audio).")
         sys.exit(1)
 
     if test_mode:
@@ -470,6 +539,13 @@ def main():
         success = True
     else:
         result = run_tts(PRIMARY_PROVIDER, txt_content, out_mp3)
+        # Si falló con etiquetas emocionales, reintentar sin ellas antes del fallback a AI84
+        if (result is None or result is False):
+            _EMOTION_TAGS = r'\[(awe|anger|affection|amusement|confusion|contempt|curiosity|desire|disgust|embarrassment|fear|joy|pain|sadness|surprise)\]\s*'
+            txt_sin_emociones = _re.sub(_EMOTION_TAGS, '', txt_content, flags=_re.IGNORECASE)
+            if txt_sin_emociones != txt_content:
+                print(f"\n⚠ AI33 falló — reintentando sin etiquetas emocionales...")
+                result = run_tts(PRIMARY_PROVIDER, txt_sin_emociones, out_mp3)
         # Si AI33 caído (None) o falló (False), preguntar antes de usar AI84
         if result is None or result is False:
             print(f"\n⚠ AI33 falló — no se generó audio.")

@@ -117,6 +117,6 @@ if __name__ == "__main__":
         sys.exit(1)
     base = pathlib.Path("/Users/anyelocuesta/Downloads/Canales")
     personaje_dir = base / sys.argv[1].rstrip("/")
-    nicho = sys.argv[1].split("/")[0]
+    nicho = __import__('nombres').nicho(personaje_dir)
     config_path = base / "_config" / f"{nicho}.json"
     regen_clips(personaje_dir, config_path)

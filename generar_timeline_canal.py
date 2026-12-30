@@ -41,7 +41,7 @@ def cargar_config(canal: str) -> dict:
 
 def inferir_canal(carpeta: pathlib.Path) -> str:
     """Infiere el canal del nombre del directorio padre."""
-    padre = carpeta.parent.name
+    padre = __import__('nombres').nicho(carpeta)
     cfg_path = CONFIG_DIR / f"{padre}.json"
     if cfg_path.exists():
         return padre
@@ -363,7 +363,7 @@ def main():
     else:
         print(f"ERROR: Sin API key en {KEY_FILE}"); sys.exit(1)
 
-    video_name    = nombre.replace('_', ' ').title()
+    video_name    = __import__('nombres').sin_codigo(nombre).replace('_', ' ').title()
     system_prompt = build_system_prompt(cfg, video_name)
 
     nombre_display = cfg.get("nombre_display", canal.upper())
