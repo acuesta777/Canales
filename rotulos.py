@@ -122,6 +122,15 @@ def rotulos_de_imagen(carpeta, segmentos, en_pantalla=None):
     return out
 
 
+def numeros_sin_repetir(nums, rots):
+    """La cifra grande de numeros.py se quita cuando un rótulo (abajo a la izquierda) ya dice esa misma cifra en ese momento: gana el rótulo."""
+    import numeros
+    def repite(n):
+        c = numeros._cifra(n["texto"])
+        return bool(c) and any(c & numeros._cifra(r.get("titulo", "") + " " + r.get("texto", "")) and n["t"] < r["fin"] and n["fin"] > r["t"] for r in rots)
+    return [n for n in nums if not repite(n)]
+
+
 def lista_rotulos(carpeta):
     """Los rótulos del video (los mismos que pone el render): timeline.json -> "rotulos"; si no existen se calculan y se guardan.
     El dashboard los usa para mostrarlos sobre cada card. -> (data, lista) o (data, None) si no hay con qué calcularlos."""

@@ -932,8 +932,10 @@ def rotulos_get(personaje):
     try:
         _d, lst = rotulos.lista_rotulos(BASE_DIR / personaje)
     except Exception as e:
-        return jsonify({"rotulos": [], "error": str(e)[:120]})
-    return jsonify({"rotulos": [{"t": r["t"], "fin": r["fin"], "titulo": r.get("titulo", ""), "texto": r.get("texto", "")} for r in (lst or [])]})
+        return jsonify({"rotulos": [], "numeros": [], "error": str(e)[:120]})
+    nums = rotulos.numeros_sin_repetir(_d.get("numeros") or [], lst or [])      # la cifra grande no se repite si un rótulo ya la dice
+    nums = [{"t": n["t"], "fin": n["fin"], "texto": n.get("texto", ""), "unidad": n.get("unidad", "")} for n in nums]
+    return jsonify({"rotulos": [{"t": r["t"], "fin": r["fin"], "titulo": r.get("titulo", ""), "texto": r.get("texto", "")} for r in (lst or [])], "numeros": nums})
 
 
 @app.route("/api/riq/mezcla/<path:personaje>", methods=["GET"])
@@ -2691,7 +2693,7 @@ function buildAnimadoCard(seg, num) {{
 }}
 
 // ── Rótulos sobre las cards: los mismos que pondrá el render (nombre, año, monto) con su segundo ──
-let ROTULOS = [];
+let ROTULOS = [], NUMEROS = [];
 function _seg(txt) {{ const m = txt.match(/(\d+):(\d+)/); return m ? (+m[1]) * 60 + (+m[2]) : null; }}
 function pintarRotulos() {{
   if (!ROTULOS.length) return;
@@ -2700,10 +2702,18 @@ function pintarRotulos() {{
     if (!m) return;
     const a = _seg(m[1]), b = _seg(m[2]);
     const mios = ROTULOS.filter(r => r.t < b && r.fin > a);
-    const firma = mios.map(r => r.t + r.titulo).join('|');
+    const cifras = card.dataset.type === 'plano_animado' ? [] : NUMEROS.filter(n => n.t < b && n.fin > a);      // sobre un plano animado la cifra va chica arriba; no se dibuja
+    const firma = mios.map(r => r.t + r.titulo).join('|') + '#' + cifras.map(n => n.t + n.texto).join('|');
     if (card.dataset.rotFirma === firma) return;       // nada cambió: no se vuelve a tocar
     card.dataset.rotFirma = firma;
     card.querySelectorAll('.rot-badge').forEach(x => x.remove());
+    cifras.slice(0, 1).forEach(n => {{
+      const c = document.createElement('div');
+      c.className = 'rot-badge';
+      c.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);top:60px;z-index:5;pointer-events:none;text-align:center;color:#fff;font-weight:900;font-size:26px;line-height:1;-webkit-text-stroke:1.5px #000;text-shadow:0 2px 4px #000';
+      c.innerHTML = `${{n.texto}}${{n.unidad ? `<div style="color:#fbbf24;font-size:13px">${{n.unidad}}</div>` : ''}}<div style="font-size:8px;-webkit-text-stroke:0;color:#94a3b8;font-weight:400">▶ cifra a los ${{Math.floor(n.t / 60)}}:${{String(Math.floor(n.t % 60)).padStart(2, '0')}}</div>`;
+      card.appendChild(c);
+    }});
     mios.slice(0, 2).forEach((r, i) => {{
       const d = document.createElement('div');
       d.className = 'rot-badge';
@@ -2716,7 +2726,7 @@ function pintarRotulos() {{
   }});
 }}
 async function cargarRotulos() {{
-  try {{ ROTULOS = (await (await fetch(`/api/riq/rotulos/${{PERSONAJE}}`)).json()).rotulos || []; }} catch (e) {{ ROTULOS = []; }}
+  try {{ const dr = await (await fetch(`/api/riq/rotulos/${{PERSONAJE}}`)).json(); ROTULOS = dr.rotulos || []; NUMEROS = dr.numeros || []; }} catch (e) {{ ROTULOS = []; NUMEROS = []; }}
   pintarRotulos();
   let _deb = null;
   new MutationObserver(() => {{ clearTimeout(_deb); _deb = setTimeout(pintarRotulos, 300); }}).observe(document.body, {{childList: true, subtree: true}});

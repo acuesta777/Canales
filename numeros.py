@@ -115,6 +115,11 @@ def poner(carpeta, video):
               if x.get("type") == "plano_animado" or x.get("ficha")]
     encima = lambda n: [v for a, b, v in planos if n["t"] < b and n["fin"] > a]
     nums = [n for n in data["numeros"] if n["t"] < dur - 0.5 and not any(_cifra(n["texto"]) & v for v in encima(n))]
+    try:      # si un rótulo (abajo a la izquierda) ya dice esa cifra en ese momento, no se pinta también grande
+        import rotulos
+        nums = rotulos.numeros_sin_repetir(nums, rotulos.lista_rotulos(carpeta)[1] or [])
+    except Exception:
+        pass
     if not nums:
         return 0
     with tempfile.TemporaryDirectory() as tmp:
