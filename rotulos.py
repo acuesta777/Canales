@@ -123,12 +123,8 @@ def rotulos_de_imagen(carpeta, segmentos, en_pantalla=None):
 
 
 def numeros_sin_repetir(nums, rots):
-    """La cifra grande de numeros.py se quita cuando un rótulo (abajo a la izquierda) ya dice esa misma cifra en ese momento: gana el rótulo."""
-    import numeros
-    def repite(n):
-        c = numeros._cifra(n["texto"])
-        return bool(c) and any(c & numeros._cifra(r.get("titulo", "") + " " + r.get("texto", "")) and n["t"] < r["fin"] and n["fin"] > r["t"] for r in rots)
-    return [n for n in nums if not repite(n)]
+    """Manda el rótulo de abajo a la izquierda: si hay uno en pantalla, la cifra grande no se pinta (aunque sea otro número). Nunca dos textos a la vez."""
+    return [n for n in nums if not any(n["t"] < r["fin"] and n["fin"] > r["t"] for r in rots)]
 
 
 def lista_rotulos(carpeta):

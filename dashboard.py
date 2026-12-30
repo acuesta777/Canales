@@ -879,13 +879,24 @@ def nuevo_collage(personaje):
         return jsonify({"ok": False, "error": "sin clips de YouTube libres"})
     side = fotos / f"{viejo}.json"
     try:
-        spec = json.loads(side.read_text(encoding="utf-8"))["spec"]
+        marca = json.loads(side.read_text(encoding="utf-8")) if side.exists() else {}
     except Exception:
-        spec = collage_marcos.plan(1, random.randrange(10 ** 6))[0]
+        marca = {}
+    # collage con fotos a los lados (lámina): el reemplazo también lleva fotos. Sin .json de diseño = lámina (los marcos siempre lo escriben).
+    es_lamina = "lamina" in marca or (not marca and (carpeta / "05-montaje" / "tramos.json").exists() and not side.exists())
     src = random.choice(libres)
     salida = fotos / f"collage_{src.stem}.mp4"
     fotos.mkdir(exist_ok=True)
-    if not salida.exists() and not collage_marcos.enmarcar(clip_texto.limpiar(src), salida, spec, armar_relleno.ALTERAR, tmp=fotos):
+    if es_lamina and not salida.exists():
+        k = int(marca.get("lamina", 3 * random.randint(0, 30) + 1))
+        nombre = armar_relleno._collage(carpeta, src, k - k % 3 + 1)      # k%3==1: fuerza la lámina con fotos
+        if nombre:
+            return jsonify({"ok": True, "name": nombre})
+    try:
+        spec = marca["spec"]
+    except Exception:
+        spec = collage_marcos.plan(1, random.randrange(10 ** 6))[0]
+    if not salida.exists() and not collage_marcos.enmarcar(clip_texto.limpiar(src), salida, spec, armar_relleno.alterar_para(clip_texto.limpiar(src)), tmp=fotos):
         return jsonify({"ok": False, "error": "no se pudo armar el collage"})
     salida.with_suffix(".json").write_text(json.dumps({"spec": spec, "clip": src.name}, ensure_ascii=False), encoding="utf-8")
     return jsonify({"ok": True, "name": salida.name})

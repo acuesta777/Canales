@@ -46,6 +46,17 @@ def cerrar_huecos(carpeta):
 
 
 ALTERAR = "hflip,crop=iw*0.96:ih*0.96,scale=trunc(iw/0.96/2)*2:trunc(ih/0.96/2)*2,eq=saturation=1.06:brightness=0.02"
+def alterar_para(clip):
+    """ALTERAR, pero sin voltear el clip si trae texto (subtítulos): volteado se leería al revés."""
+    try:
+        import clip_texto
+        if clip_texto.tiene_texto(clip):
+            return ALTERAR.replace("hflip,", "", 1)
+    except Exception:
+        pass
+    return ALTERAR
+
+
 FONDOS = ("#7c1f24", "#14304f", "#1f4a38", "#17161a", "#5a3a14")
 
 
@@ -300,18 +311,35 @@ def _lamina(carpeta, k):
     return png, *margenes
 
 
+def _usa_lamina(carpeta, k):
+    """Collage con fotos del protagonista a los lados (lámina de Remotion): uno de cada 3, y solo si el video tiene fotos."""
+    if k % 3 != 1:
+        return False
+    try:
+        from generar_clips_remotion import _fotos
+        return bool(_fotos(carpeta))
+    except Exception:
+        return False
+
+
 def _collage(carpeta, clip, k):
     """Pone el clip dentro de la lámina con ffmpeg. Va en clips/fotos/: ahí el render no lo voltea (lleva texto)."""
     salida = carpeta / "clips" / "fotos" / f"collage_{clip.stem}.mp4"
     if salida.exists():
         return salida.name
-    if (carpeta / "05-montaje" / "tramos.json").exists():      # timeline nuevo: fondo, paleta oscura y marco distintos en cada collage
+    if (carpeta / "05-montaje" / "tramos.json").exists() and not _usa_lamina(carpeta, k):      # timeline nuevo: fondo, paleta oscura y marco distintos en cada collage (1 de cada 3 con fotos a los lados si hay fotos)
         import collage_marcos, zlib
-        specs = collage_marcos.plan(300, zlib.crc32(carpeta.name.encode()))
+        try:
+            import armar_todo
+            tvs = 1 if armar_todo.es_prueba(carpeta) else 5      # 5 televisores en un video de ~40 min; en la prueba, 1
+        except Exception:
+            tvs = 5
+        specs = collage_marcos.plan(300, zlib.crc32(carpeta.name.encode()), televisores=tvs)
         salida.parent.mkdir(exist_ok=True)
         import clip_texto      # marca de agua y subtítulos quemados tapados con blur antes de enmarcar
         sp = specs[k % len(specs)]
-        if not collage_marcos.enmarcar(clip_texto.limpiar(clip), salida, sp, ALTERAR, tmp=salida.parent):
+        _lim = clip_texto.limpiar(clip)
+        if not collage_marcos.enmarcar(_lim, salida, sp, alterar_para(_lim), tmp=salida.parent):
             return None
         # el diseño queda junto al collage: si lo rechazan en el dashboard, el reemplazo usa el mismo fondo/marco con otro clip
         salida.with_suffix(".json").write_text(json.dumps({"spec": sp, "clip": clip.name}, ensure_ascii=False), encoding="utf-8")
@@ -319,11 +347,16 @@ def _collage(carpeta, clip, k):
     lamina = _lamina(carpeta, k % DISENOS_COLLAGE)
     if not lamina:
         return None
+    try:
+        import clip_texto      # igual que con los marcos: marca de agua y subtítulos tapados antes de armar
+        clip = clip_texto.limpiar(clip)
+    except Exception:
+        pass
     png, izq, der = lamina
     salida.parent.mkdir(exist_ok=True)
     x, y = round((izq + 20) * 2 / 3), round(110 * 2 / 3)
     w, h = round((1920 - izq - der - 40) * 2 / 3) // 2 * 2, round(860 * 2 / 3) // 2 * 2
-    filtro = (f"[1:v]{ALTERAR},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=30,"
+    filtro = (f"[1:v]{alterar_para(clip)},scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},fps=30,"
               "colorchannelmixer=.664:.423:.104:0:.192:.858:.092:0:.15:.294:.622:0,eq=contrast=1.1[v];"  # sepia
               f"[0:v][v]overlay={x}:'{y}+480*pow(max(0,1-t/0.45),3)',format=yuv420p")   # el clip entra desde abajo
     temporal = salida.with_name(f"_tmp_{salida.name}")
@@ -335,6 +368,8 @@ def _collage(carpeta, clip, k):
         print(f"  ⚠ collage fallido para {clip.name}: {r.stderr[-300:]}")
         return None
     temporal.replace(salida)
+    if (carpeta / "05-montaje" / "tramos.json").exists():      # queda anotado que es un collage con fotos: si lo rechazan, el reemplazo también lleva fotos
+        salida.with_suffix(".json").write_text(json.dumps({"lamina": k, "clip": clip.name}, ensure_ascii=False), encoding="utf-8")
     return salida.name
 
 
