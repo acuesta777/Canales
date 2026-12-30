@@ -110,6 +110,7 @@ RELLENO_TIPOS = {  # tipo -> (etiqueta, color)
     "yt": ("🎞 clip YT", "#dc2626"), "web": ("🎞 clip YT", "#dc2626"),
     "collage": ("🧩 YT en collage", "#ea580c"),
     "grande": ("🏞 foto grande", "#0d9488"), "chica": ("📸 foto con diseño", "#db2777"),
+    "fotograma": ("🎞 fotograma animado", "#a16207"),
 }
 
 
@@ -193,13 +194,13 @@ def _panel_mezcla(carpeta):
     _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
     import mezcla_relleno as mr
     n_yt, n_g, n_c = mr.disponible(carpeta)
-    hay = {"yt": n_yt >= 10, "collage": n_yt >= 10, "grande": n_g > 0, "chica": n_c > 0}
+    hay = {"yt": n_yt >= 10, "collage": n_yt >= 10, "grande": n_g > 0, "chica": n_c > 0, "fotograma": n_yt >= 10}
     m = mr.ajustar(mr.cargar(carpeta), hay["yt"], hay["grande"], hay["chica"])
     suma = sum(m.values()) or 1
     ent = {t: int(100 * m[t] / suma) for t in mr.TIPOS}          # enteros que suman 100
     for t in sorted(mr.TIPOS, key=lambda t: -(100 * m[t] / suma - ent[t]))[:100 - sum(ent.values())]:
         ent[t] += 1
-    cant = {"yt": f"{n_yt} clips", "collage": f"{n_yt} clips", "grande": f"{n_g} fotos", "chica": f"{n_c} fotos"}
+    cant = {"yt": f"{n_yt} clips", "collage": f"{n_yt} clips", "grande": f"{n_g} fotos", "chica": f"{n_c} fotos", "fotograma": f"{n_yt} clips"}
     campos = "".join(
         f'<label style="display:inline-block;margin-right:16px;font-size:.8rem">{mr.NOMBRES[t]} <span style="color:#94a3b8">({cant[t]}{"" if hay[t] else " · no hay"})</span><br>'
         f'<input type="number" min="0" max="100" step="5" id="mz_{t}" value="{ent[t]}" {"" if hay[t] else "disabled"} onchange="balancear(\'{t}\')" '
@@ -207,7 +208,7 @@ def _panel_mezcla(carpeta):
         for t in mr.TIPOS)
     disp = "{" + ",".join(f'"{t}":{"true" if hay[t] else "false"}' for t in mr.TIPOS) + "}"
     js = """<script>
-const MZ=["yt","collage","grande","chica"], DISP=%s;
+const MZ=["yt","collage","grande","chica","fotograma"], DISP=%s;
 const gv=t=>+document.getElementById("mz_"+t).value||0;
 function totalMz(){const s=MZ.reduce((a,t)=>a+gv(t),0);const e=document.getElementById("mz_tot");e.textContent="Total: "+s+" %%";e.style.color=s===100?"#34d399":"#f87171";}
 function balancear(c){
@@ -246,7 +247,7 @@ def _resumen_html(segments, carpeta):
         return {"plano_animado": "plano", "imagen_web": "web", "imagen_real_x": "manual"}.get(t, "flow")
     orden = [("flow", "🌊 Flow", "#2563eb"), ("plano", "✦ Planos animados", "#0e7490"), ("web", "🌐 Imagen web", "#34d399"),
              ("manual", "🖼 Imagen real X", "#f59e0b"), ("yt", "🎞 Clip YT", "#dc2626"), ("collage", "🧩 YT en collage", "#ea580c"),
-             ("grande", "🏞 Foto grande", "#0d9488"), ("chica", "📸 Foto con diseño", "#db2777")]
+             ("grande", "🏞 Foto grande", "#0d9488"), ("chica", "📸 Foto con diseño", "#db2777"), ("fotograma", "🎞 Fotograma animado", "#a16207")]
     corte = max((x["end_seconds"] for x in segments if x.get("type") != "relleno"), default=dur)  # hasta donde hay planos/Flow
     ac, ar = {}, {}
     for x in segments:

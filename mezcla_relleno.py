@@ -4,9 +4,9 @@ Valor fijo por defecto en _config/mezcla_relleno.json; cada guion puede cambiarl
 import json, pathlib
 
 RAIZ = pathlib.Path(__file__).resolve().parent
-TIPOS = ("yt", "collage", "grande", "chica")
-NOMBRES = {"yt": "Clip YT", "collage": "YT en collage", "grande": "Foto grande", "chica": "Foto con diseño"}
-DEFECTO = {"yt": 25, "collage": 25, "grande": 25, "chica": 25}
+TIPOS = ("yt", "collage", "grande", "chica", "fotograma")
+NOMBRES = {"yt": "Clip YT", "collage": "YT en collage", "grande": "Foto grande", "chica": "Foto con diseño", "fotograma": "Fotograma animado"}
+DEFECTO = {"yt": 25, "collage": 25, "grande": 25, "chica": 25, "fotograma": 10}
 
 
 def cargar(carpeta=None):
@@ -48,7 +48,7 @@ def ajustar(mezcla, hay_yt, hay_grandes, hay_chicas):
     """Lo que no existe no se reparte: sin clips de YT, 0 % en clip y collage; sin fotos, 0 % en fotos."""
     m = {t: float(mezcla.get(t, 0)) for t in TIPOS}
     if not hay_yt:
-        m["yt"] = m["collage"] = 0
+        m["yt"] = m["collage"] = m["fotograma"] = 0
     if not hay_grandes and not hay_chicas:
         m["grande"] = m["chica"] = 0
     return m

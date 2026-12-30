@@ -213,6 +213,58 @@ def restaurar(s):
         s.update(s.pop("plano_antes", {}))
 
 
+def tiempos_items(carpeta, f, inicio):
+    """Segundo (desde el inicio de la ficha) en que el audio dice cada item; None si no se encuentra."""
+    return [None if (m := momento_dicho(carpeta, {"items": [it], "segundo": inicio})) is None else round(m - inicio, 2) for it in (f.get("items") or [])]
+
+
+def alargar_listas(carpeta, tl):
+    """Las fichas de lista y de recorrido pueden durar hasta 12 s: duran hasta que el audio dice el último dato (+ lo que tarda en decirlo).
+    Se estiran sobre los huecos de relleno de al lado (los clips `medida_<inicio>_<dur>` que quedan tapados se sacan de clips_order)."""
+    import re
+    mp = carpeta / "metadata.json"
+    meta = json.loads(mp.read_text(encoding="utf-8")) if mp.exists() else {}
+    orden = list(meta.get("clips_order") or [])
+    pp = carpeta / "05-montaje" / "relleno_propuesta.json"          # reparto de huecos (lo deja armar_relleno --propuesta)
+    prop = json.loads(pp.read_text(encoding="utf-8")) if pp.exists() else []
+    fijos = sorted((float(x["start_seconds"]), float(x["end_seconds"])) for x in tl["visual_timeline"] if x.get("type") != "relleno")
+    cambio = False
+    for s in tl["visual_timeline"]:
+        f = s.get("ficha")
+        if not f or f.get("tipo") not in ("recorrido", "lista") or not f.get("items"):
+            continue
+        ini, fin = float(s["start_seconds"]), float(s["end_seconds"])
+        ts = [t for t in tiempos_items(carpeta, f, ini) if t is not None]
+        if not ts:
+            continue
+        quiere = min(ini + max(ts) + 2.5, ini + 12)         # último dato dicho + lo que tarda en decirlo
+        sig = min((a for a, _ in fijos if a >= fin - 1e-6), default=quiere)
+        while fin < quiere - 0.5:
+            fila = next((r for r in prop if abs(float(r["inicio"]) - fin) < 0.06), None)
+            slot = next((n for n in orden if (m := re.search(r"medida_(\d{6})_(\d{3})", n)) and int(m.group(1)) == round(fin * 10)), None)
+            if fila:
+                nuevo = round(float(fila["fin"]), 2)
+            elif slot:
+                nuevo = round(fin + int(re.search(r"medida_\d{6}_(\d{3})", slot).group(1)) / 10, 2)
+            else:
+                break
+            if nuevo > ini + 12 or nuevo > sig + 1e-6:
+                break
+            if fila:
+                prop.remove(fila)
+            if slot:
+                orden.remove(slot)
+            fin, cambio = nuevo, True
+        if fin > float(s["end_seconds"]) + 1e-6:
+            s["end_seconds"], s["duration"] = round(fin, 2), round(fin - ini, 2)
+            print(f"  ↔ ficha {f['tipo']} «{f.get('titulo')}»: ahora dura {fin - ini:.1f} s (el audio dice el último dato a los {max(ts):.1f} s)")
+    if cambio:
+        if prop is not None and pp.exists():
+            pp.write_text(json.dumps(prop, ensure_ascii=False, indent=1), encoding="utf-8")
+        meta["clips_order"] = orden
+        mp.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
 def colocar(carpeta):
     """Tras aprobar: anima las fichas aceptadas. Las desmarcadas vuelven a ser el plano animado de antes."""
     ftl, fa = carpeta / "05-montaje" / "timeline.json", carpeta / "05-montaje" / "aprobados.json"
@@ -221,9 +273,11 @@ def colocar(carpeta):
     for s in tl["visual_timeline"]:
         if s.get("segment_id") in fuera:
             restaurar(s)
+    alargar_listas(carpeta, tl)
     con = [s for s in tl["visual_timeline"] if "ficha" in s]
     if con:
-        fichas = [{**s["ficha"], "dur": round(float(s["end_seconds"]) - float(s["start_seconds"]), 3)} for s in con]
+        fichas = [{**s["ficha"], "dur": round(float(s["end_seconds"]) - float(s["start_seconds"]), 3),
+                   "tiempos": tiempos_items(carpeta, s["ficha"], float(s["start_seconds"]))} for s in con]
         (carpeta / "05-montaje" / "fichas.json").write_text(json.dumps(fichas, ensure_ascii=False, indent=1), encoding="utf-8")
         render(carpeta)
         (carpeta / "03-imagenes").mkdir(exist_ok=True)

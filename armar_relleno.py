@@ -204,7 +204,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
         _nb = _busc.get(str(round(_ini))) if _ini < REPETIR_DESDE else None
         _forz = None
         if _nb and (carpeta / "clips" / "google" / _nb).exists():
-            if tipo == "collage":
+            if tipo in ("collage", "fotograma"):
                 _forz = _nb  # el tramo buscado que encaja con lo narrado entra DENTRO del collage: la mezcla 80/20 manda sobre el tipo
             else:
                 tipo = "yt"  # hueco con tramo buscado que encaja con lo narrado: se queda el clip YT
@@ -214,7 +214,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
             _c = any(usos.get(f, 0) < 1 for f in colas["chica"])
             if _g or _c:
                 tipo = "grande" if (_g and (j0 % 2 == 0 or not _c)) else "chica"
-        if tipo in ("yt", "collage") and not colas["yt"]:
+        if tipo in ("yt", "collage", "fotograma") and not colas["yt"]:
             break
         if tipo in ("grande", "chica"):
             fotos = colas[tipo] or colas["chica" if tipo == "grande" else "grande"]
@@ -245,7 +245,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
             if tipos_out is not None:
                 tipos_out.append("web")
             continue
-        if _forz and tipo == "collage":
+        if _forz and tipo in ("collage", "fotograma"):
             clip = _forz
         elif puntajes and j < len(puntajes):
             pun = puntajes[j]
@@ -254,7 +254,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
             colas["yt"].remove(clip)
         else:
             clip = colas["yt"].pop(0)
-        if medidas and j < len(medidas) and not (_forz and tipo == "collage"):
+        if medidas and j < len(medidas) and not (_forz and tipo in ("collage", "fotograma")):
             nuevo = None
             if textos and j < len(textos) and inicios[j] >= REPETIR_DESDE:   # desde el min 15: video de banco, no el referente
                 import video_banco
@@ -265,6 +265,10 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
             if collage:
                 origen = carpeta / "clips" / clip
                 clip = _collage(carpeta, origen if origen.exists() else carpeta / "clips" / "google" / clip, k) or clip
+        elif tipo == "fotograma" and collage:
+            origen = carpeta / "clips" / clip
+            origen = origen if origen.exists() else carpeta / "clips" / "google" / clip
+            clip = _fotograma(carpeta, origen) or clip
         orden.append(clip)
         if tipos_out is not None:
             tipos_out.append(tipo)
@@ -311,6 +315,18 @@ def _lamina(carpeta, k):
     return png, *margenes
 
 
+def _fotograma(carpeta, clip):
+    """Fotograma más nítido del clip, animado con zoom + paneo (fotograma_animado.py). Va en clips/fotos/ como collage_fotograma_<clip>.mp4."""
+    import fotograma_animado
+    salida = carpeta / "clips" / "fotos" / fotograma_animado.nombre_para(clip)
+    if salida.exists():
+        return salida.name
+    if not clip.exists() or not fotograma_animado.crear(clip, salida, _segundos(clip)):
+        return None
+    salida.with_suffix(".json").write_text(json.dumps({"fotograma": True, "clip": clip.name}, ensure_ascii=False), encoding="utf-8")
+    return salida.name
+
+
 def _usa_lamina(carpeta, k):
     """Collage con fotos del protagonista a los lados (lámina de Remotion): uno de cada 3, y solo si el video tiene fotos."""
     if k % 3 != 1:
@@ -338,7 +354,8 @@ def _collage(carpeta, clip, k):
         salida.parent.mkdir(exist_ok=True)
         import clip_texto      # marca de agua y subtítulos quemados tapados con blur antes de enmarcar
         sp = specs[k % len(specs)]
-        _lim = clip_texto.limpiar(clip)
+        import clip_estatico      # una foto quieta disfrazada de clip se anima (zoom + paneo) para que el collage no se vea estático
+        _lim = clip_estatico.animado(clip_texto.limpiar(clip))
         if not collage_marcos.enmarcar(_lim, salida, sp, alterar_para(_lim), tmp=salida.parent):
             return None
         # el diseño queda junto al collage: si lo rechazan en el dashboard, el reemplazo usa el mismo fondo/marco con otro clip
@@ -349,7 +366,8 @@ def _collage(carpeta, clip, k):
         return None
     try:
         import clip_texto      # igual que con los marcos: marca de agua y subtítulos tapados antes de armar
-        clip = clip_texto.limpiar(clip)
+        import clip_estatico
+        clip = clip_estatico.animado(clip_texto.limpiar(clip))
     except Exception:
         pass
     png, izq, der = lamina
@@ -478,6 +496,7 @@ def alternar(carpeta):
     tipos = []
     orden = repartir(carpeta, yt, grandes, chicas, largo, puntajes, web, tipos_out=tipos, inicios=inicios, medidas=medidas, duraciones=medidas, textos=narrado)
     aplicar_buscados(carpeta, orden, tipos, inicios)
+    animar_estaticos(carpeta, orden)
     import variantes_foto
     variantes_foto.asegurar(carpeta, orden)
     meta.update(clips_order=orden)
@@ -485,6 +504,32 @@ def alternar(carpeta):
     meta.setdefault("rejected_yt_clips", {})
     meta_p.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     return orden
+
+
+def animar_estaticos(carpeta, orden):
+    """Los clips de YT del orden que en realidad son una foto quieta se reemplazan por una versión con zoom + paneo (el original queda en clips/_estaticos_originales/)."""
+    import clip_estatico
+    clips = carpeta / "clips"
+    n = 0
+    for nombre in orden:
+        if not nombre.endswith(".mp4") or nombre.startswith(("collage", "foto_")):
+            continue
+        ruta = next((p for p in [clips / nombre] + sorted(clips.glob(f"*/{nombre}")) if p.exists() and p.parent.name not in (".posters", "_tapados", "_animados", "_estaticos_originales")), None)
+        if not ruta:
+            continue
+        try:
+            nuevo = clip_estatico.animado(ruta)
+        except Exception:
+            continue
+        if nuevo != ruta:
+            bk = clips / "_estaticos_originales"
+            bk.mkdir(exist_ok=True)
+            if not (bk / nombre).exists():
+                shutil.copy2(ruta, bk / nombre)
+            shutil.copy2(nuevo, ruta)
+            n += 1
+            print(f"  clip quieto animado: {nombre}")
+    return n
 
 
 def aplicar_buscados(carpeta, orden, tipos, inicios):

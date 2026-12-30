@@ -883,6 +883,11 @@ def nuevo_collage(personaje):
     except Exception:
         marca = {}
     # collage con fotos a los lados (lámina): el reemplazo también lleva fotos. Sin .json de diseño = lámina (los marcos siempre lo escriben).
+    if marca.get("fotograma"):
+        src = random.choice(libres)
+        nombre = armar_relleno._fotograma(carpeta, src)
+        if nombre:
+            return jsonify({"ok": True, "name": nombre})
     es_lamina = "lamina" in marca or (not marca and (carpeta / "05-montaje" / "tramos.json").exists() and not side.exists())
     src = random.choice(libres)
     salida = fotos / f"collage_{src.stem}.mp4"
@@ -896,7 +901,7 @@ def nuevo_collage(personaje):
         spec = marca["spec"]
     except Exception:
         spec = collage_marcos.plan(1, random.randrange(10 ** 6))[0]
-    if not salida.exists() and not collage_marcos.enmarcar(clip_texto.limpiar(src), salida, spec, armar_relleno.alterar_para(clip_texto.limpiar(src)), tmp=fotos):
+    if not salida.exists() and not collage_marcos.enmarcar(__import__("clip_estatico").animado(clip_texto.limpiar(src)), salida, spec, armar_relleno.alterar_para(clip_texto.limpiar(src)), tmp=fotos):
         return jsonify({"ok": False, "error": "no se pudo armar el collage"})
     salida.with_suffix(".json").write_text(json.dumps({"spec": spec, "clip": src.name}, ensure_ascii=False), encoding="utf-8")
     return jsonify({"ok": True, "name": salida.name})
@@ -919,7 +924,7 @@ def _mezcla_estado(personaje):
     import mezcla_relleno as mr
     carpeta = BASE_DIR / personaje
     n_yt, n_g, n_c = mr.disponible(carpeta)
-    hay = {"yt": n_yt >= 10, "collage": n_yt >= 10, "grande": n_g > 0, "chica": n_c > 0}
+    hay = {"yt": n_yt >= 10, "collage": n_yt >= 10, "grande": n_g > 0, "chica": n_c > 0, "fotograma": n_yt >= 10}
     m = mr.ajustar(mr.cargar(carpeta), hay["yt"], hay["grande"], hay["chica"])
     suma = sum(m.values()) or 1
     ent = {t: int(100 * m[t] / suma) for t in mr.TIPOS}
@@ -929,9 +934,9 @@ def _mezcla_estado(personaje):
     orden = json.loads(meta_p.read_text(encoding="utf-8")).get("clips_order", []) if meta_p.exists() else []
     real = {t: 0 for t in mr.TIPOS}
     for n in orden:
-        real["collage" if n.startswith("collage_") else "grande" if n.startswith("foto_g_") else "chica" if n.startswith("foto_") else "yt"] += 1
+        real["fotograma" if n.startswith("collage_fotograma_") else "collage" if n.startswith("collage_") else "grande" if n.startswith("foto_g_") else "chica" if n.startswith("foto_") else "yt"] += 1
     return {"mezcla": ent, "disp": hay, "real": real, "total": len(orden), "nombres": mr.NOMBRES,
-            "cant": {"yt": n_yt, "collage": n_yt, "grande": n_g, "chica": n_c}}
+            "cant": {"yt": n_yt, "collage": n_yt, "grande": n_g, "chica": n_c, "fotograma": n_yt}}
 
 
 @app.route("/api/riq/rotulos/<path:personaje>", methods=["GET"])
@@ -2744,7 +2749,7 @@ async function cargarRotulos() {{
 }}
 cargarRotulos();
 
-const MZ_TIPOS = ['yt', 'collage', 'grande', 'chica'];
+const MZ_TIPOS = ['yt', 'collage', 'grande', 'chica', 'fotograma'];
 let MZ_DISP = {{}};
 const _mzv = t => +(document.getElementById('mz_' + t) || {{}}).value || 0;
 function mzTotal() {{
@@ -2827,7 +2832,7 @@ function buildYTCard(seg, segIdx, num) {{
   const isCollage = name.startsWith('collage_');
   const isBanco = name.startsWith('medida_banco_');   // Pexels / Pixabay
   const borderColor = isRecycled ? "#ff9800" : isBanco ? "#16a34a" : isCollage ? "#d4a017" : (isFotoProta ? "#00bcd4" : (isZoompan ? "#0ea5e9" : "#ff6b35"));
-  const tipoLabel   = isBanco ? "🏦 VIDEO DE BANCO" : isCollage ? "🧩 YT EN COLLAGE" : isFotoProta ? "📸 FOTO" : (isZoompan ? "🖼 ZOOMPAN" : "🎬 YT");
+  const tipoLabel   = isBanco ? "🏦 VIDEO DE BANCO" : isCollage ? (name.startsWith("collage_fotograma_") ? "🎞 FOTOGRAMA ANIMADO" : "🧩 YT EN COLLAGE") : isFotoProta ? "📸 FOTO" : (isZoompan ? "🖼 ZOOMPAN" : "🎬 YT");
   const tipoColor   = isBanco ? "#16a34a" : isCollage ? "#d4a017" : isFotoProta ? "#00bcd4" : (isZoompan ? "#0ea5e9" : "#ff6b35");
   const recycledGlow = isRecycled ? "box-shadow:0 0 0 1px #ff9800 inset;" : "";
   return `
@@ -2849,7 +2854,7 @@ function buildYTCard(seg, segIdx, num) {{
         <div style="font-size:11px;color:#9c9;background:#0d1f0d;border:1px solid #2a4a2a;border-radius:4px;padding:2px 7px;margin:3px 0;font-family:monospace;font-weight:700">
           ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end !== undefined ? seg.t_end : seg.t_start + seg.duration)}}
         </div>
-        ${{isCollage ? `<div style="font-size:12px;color:#fde68a;font-weight:700;margin:2px 0">YT en collage</div>` : ''}}
+        ${{isCollage ? `<div style="font-size:12px;color:#fde68a;font-weight:700;margin:2px 0">${{name.startsWith('collage_fotograma_') ? 'Fotograma animado' : 'YT en collage'}}</div>` : ''}}
         ${{isRecycled ? `<div style="background:#7c2d00;color:#fed7aa;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin:2px 0;text-align:center;letter-spacing:0.5px">♻ CLIP REPETIDO</div>` : ''}}
         <div class="card-btns" style="margin-top:6px;display:flex;gap:4px">
           <button class="btn-re" onclick="rechazarYTClipUnified('${{name}}', ${{segIdx}}, ${{num}})">✗ Rechazar</button>

@@ -226,7 +226,15 @@ export const FichaVista: React.FC<{f: Ficha; t: Tema}> = ({f, t}) => {
         </div>
       </div>);
   } else if (f.tipo === "recorrido") {
-    const largo = interpolate(n, [20, 100], [0, 1], {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
+    // la línea se mueve TODO el tiempo de la ficha (nunca se anima rápido y se queda quieta): llega a cada punto cuando el audio lo dice
+    const fin = Math.max(60, Math.round(((f as any).dur ?? 6) * 30) - 24);       // el último punto llega un poco antes de que acabe la ficha
+    const tp: number[] = items.map((_, i) => {
+      const dicho = ((f as any).tiempos ?? [])[i];
+      const parejo = 20 + ((fin - 20) * i) / Math.max(1, items.length - 1);
+      return i === 0 ? 20 : Math.min(fin, Math.max(dicho != null ? Math.round(dicho * 30) - 6 : parejo, 20 + i * 12));
+    });
+    for (let i = 1; i < tp.length; i++) tp[i] = Math.max(tp[i], tp[i - 1] + 12);
+    const largo = interpolate(n, tp, items.map((_, i) => i / Math.max(1, items.length - 1)), {extrapolateLeft: "clamp", extrapolateRight: "clamp"});
     const x = (i: number) => 420 + (i * 1080) / Math.max(1, items.length - 1);
     const y = (i: number) => (i % 2 ? 440 : 660);
     cuerpo = (
@@ -235,7 +243,7 @@ export const FichaVista: React.FC<{f: Ficha; t: Tema}> = ({f, t}) => {
         <svg width="1920" height="1080">
           <path d={items.map((_, i) => `${i ? "L" : "M"}${x(i)} ${y(i)}`).join("")} fill="none" stroke={t.acento} strokeWidth="12" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - largo} />
           {items.map((it, i) => {
-            const s = entra(20 + (80 * i) / Math.max(1, items.length - 1));
+            const s = entra(tp[i]);
             return (
               <g key={i} opacity={s}>
                 <circle cx={x(i)} cy={y(i)} r={26 * s} fill={t.papel} stroke={t.acento} strokeWidth="8" />
