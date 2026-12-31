@@ -189,10 +189,22 @@ def unidad(texto):
     m = re.search(MONTO, texto, re.I)
     if not m:
         return ""
+    # desde la cifra hasta donde termina de decirse: «300 mil dólares», «12 millones y medio de pesos», «25 millones de discos»
     t = m.group(0).lower()
-    if "millon" in t:
-        return "MILLONES" if re.search(r"millones\s+de\s+(pesos|euros)", texto, re.I) else "MILLONES $"
-    return "PESOS" if "pesos" in t else "EUROS" if "euros" in t else "$"
+    cola = re.match(r"\s*(mil millones|millones|mill[óo]n|mil)?(\s+y medio)?(?:\s+de)?\s*([a-záéíóúñ]+)?", texto[m.end():], re.I)
+    if "millones" in t:
+        escala, medio, que = ("MIL MILLONES" if re.search(r"mil\s+millones", t) else "MILLONES"), "", ""
+        r = re.match(r"(\s+y medio)?(?:\s+de\s+([a-záéíóúñ]+))?", texto[m.end():], re.I)
+        medio, que = r[1] or "", (r[2] or "").lower()
+    elif m["a"]:
+        escala, medio, que = (cola[1] or "").upper(), cola[2] or "", "dólares"
+    else:
+        escala, medio, que = ("MIL" if re.search(r"\bmil\b", t) else ""), "", re.search(r"d[óo]lares|pesos|euros", t)[0]
+    if que.replace("ó", "o") == "dolares" or (not que and re.search(r"\$|d[óo]lar", texto, re.I)):
+        moneda = "$"
+    else:
+        moneda = ("DE " if "MILLON" in escala and que else "") + que.upper()      # «millones de discos» no es dinero: se escribe lo que es
+    return " ".join(x for x in (escala, medio.strip().upper(), moneda) if x)
 
 
 def cifras_en_huecos(atlas, entradas, ocupados, hasta):

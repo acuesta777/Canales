@@ -126,6 +126,7 @@ app.add_url_rule("/canal", "canal_api", view_func=canales_web.api, methods=["POS
 app.add_url_rule("/canales", "canales", view_func=canales_web.vista, methods=["GET", "POST"])
 
 
+app.add_url_rule("/precorte/<pid>", "precorte", view_func=__import__("precorte").vista)
 app.add_url_rule("/cola", "cola", view_func=cola_web.vista, methods=["GET", "POST"])
 app.add_url_rule("/miniaturas", "miniaturas", view_func=miniaturas_ref.vista, methods=["GET", "POST"])
 app.add_url_rule("/mis-canales", "mis_canales", view_func=mis_canales_web.vista, methods=["GET", "POST"])
@@ -162,6 +163,9 @@ app.add_url_rule("/carpeta/<pid>", "carpeta", view_func=proyectos_web.api_carpet
 app.add_url_rule("/estructura/<pid>", "estructura", view_func=motor_web.estructura, methods=["POST"])
 app.add_url_rule("/generar-voz/<pid>", "generar_voz", view_func=motor_web.generar_voz, methods=["GET", "POST"])
 app.add_url_rule("/audio/<pid>", "audio", view_func=motor_web.audio)
+import voz_rara_web
+app.add_url_rule("/voz-rara/<pid>", "voz_rara", view_func=voz_rara_web.estado, methods=["GET", "POST"])
+app.add_url_rule("/voz-rara-audio/<pid>", "voz_rara_audio", view_func=voz_rara_web.audio)
 import voz_prueba
 app.add_url_rule("/voz-prueba/<pid>", "voz_prueba", view_func=voz_prueba.prueba, methods=["GET", "POST"])
 app.add_url_rule("/voz-cinco/<pid>", "voz_cinco", view_func=voz_prueba.cinco_ruta, methods=["GET", "POST"])
@@ -183,10 +187,12 @@ app.add_url_rule("/proyecto-retomar", "proyecto_retomar", view_func=proyectos_we
 app.add_url_rule("/proyecto-abrir/<que>", "proyecto_abrir", view_func=proyectos_web.abrir, methods=["POST"])
 
 
-app.add_url_rule("/linea/<pid>", "linea", view_func=motor_web.linea, methods=["POST"])
+app.add_url_rule("/armar-detener/<pid>", "armar_detener", view_func=motor_web.armar_detener, methods=["POST"])
+app.add_url_rule("/armar-manual/<pid>", "armar_manual", view_func=motor_web.armar_manual, methods=["POST"])
 app.add_url_rule("/cola-paso/<pid>", "cola_paso", view_func=motor_web.cola_estado, methods=["GET"])
 app.add_url_rule("/cola-paso/<pid>/prompts", "cola_paso_prompts", view_func=motor_web.cola_prompts, methods=["POST"])
 app.add_url_rule("/cola-paso/<pid>/verificar", "cola_paso_verificar", view_func=motor_web.cola_verificar, methods=["POST"])
+app.add_url_rule("/cola-paso/<pid>/quitar", "cola_paso_quitar", view_func=motor_web.cola_quitar, methods=["POST"])
 app.add_url_rule("/cola-paso/<pid>/dejar", "cola_paso_dejar", view_func=motor_web.cola_dejar, methods=["POST"])
 
 

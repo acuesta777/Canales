@@ -463,13 +463,16 @@ def hacer(clave, c, e):
     return escritor_guion.claude(
         f"{manual}\n\n{reglas(arco)}\n\n{promesas(arco)}{JUEZ}\n\n{escritor_guion.SIN_NOTAS}\n\n"
         "Eres el cierre final del guion: que retenga, tenga estructura y NO parezca escrito por una IA. Responde en DOS partes.\n\n"
+        "ANTES DE NADA léelo entero como si lo oyeras por primera vez, porque después se graba y grabar cuesta dinero. Marca 🔴 en la PARTE 1 (chequeo «Leído en voz alta») y corrige en la PARTE 2 todo lo que suene raro o esté mal: "
+        "direcciones de internet o siglas deletreadas (se dice el nombre del medio); cuentas que no cuadran (si dice «tres palabras», cuéntalas; edades, años y «N cosas» prometidas); la misma idea o el mismo dato dicho dos veces casi seguido; "
+        "escenas o hechos inventados que ninguna fuente cuenta (quién se sentó a la mesa, reporteros que lo buscaron); y anunciar otro video «en pantalla» sobre la misma persona si no consta que exista.\n\n"
         "PARTE 1: el semáforo de los chequeos de revision.md (omite del todo los que necesiten un perfil de voz, de la competencia o un mapa del nicho, porque no están cargados: no los califiques), una línea por chequeo: 🟢 bien, 🟡 mejorable o 🔴 mal, con el motivo y, si no es 🟢, dónde está. No muestres el guion. "
         "Luego una línea que diga exactamente SUGERENCIAS y debajo 4 a 6 mejoras concretas para que el guion sea MÁS viral y más natural AUNQUE todo esté en verde o amarillo "
         "(retención, gancho, ritmo, giros, cierre, voz humana); cada una con dónde y cómo («en el bloque 3, cambia X por Y»). Incluye también cómo arreglar cada ❌ de este estado medido:\n" + estado_final(c, e) + "\n\n"
         "PARTE 2: una línea que diga exactamente ===CAMBIOS=== y debajo un JSON, lista de objetos {\"antes\": \"...\", \"despues\": \"...\"}, solo para lo 🟡 y 🔴 que se arregle cambiando frases: "
         + ("" if __import__("reglas_gancho").afirmativas(arco) else "al menos 4 preguntas con ¿ en los primeros 2.500 caracteres, ") + "al menos 4 re-anzuelos repartidos usando textualmente estas frases: " + anz + ", "
         "frases que arrancan siempre igual o repetidas, números a letras, muletillas, clichés y frases que suenan a IA, y el gancho. «antes» es un fragmento CORTO copiado LETRA POR LETRA del guion, que aparece una sola vez; «despues» es la misma idea mejor "
-        "dicha (puede ser algo más larga, nunca más corta que el 80 %). NUNCA borres párrafos, no resumas, no cambies datos, cifras, fechas, nombres ni fuentes, no toques etiquetas entre corchetes. "
+        "dicha (puede ser algo más larga, nunca más corta que el 80 %, salvo al quitar una repetición, un hecho inventado o una dirección de internet). NUNCA borres párrafos, no resumas, no cambies datos, cifras, fechas, nombres ni fuentes, no toques etiquetas entre corchetes. "
         + op + "Si no hay nada que cambiar, la lista va vacía []. No reescribas el guion."
         f"\n\nGuion:\n{guion}",
         "Eres el revisor de este pipeline.", 1800)

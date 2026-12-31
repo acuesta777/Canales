@@ -48,7 +48,7 @@ input[type=range]{padding:0}textarea{height:190px}#prompt{height:110px}#borrador
 <label><input id=opinion type=checkbox checked> Mi opinión al final (si la apagas, no se escribe ni se graba)</label>
 <label>Video de referencia (de aquí salen los clips)</label><div id=refs><small>Escribe el personaje y busco en tu carpeta de iCloud.</small></div>
 <textarea id=url hidden></textarea>
-<div id=elegidos></div><input id=pegar placeholder="Pega aquí un enlace de YouTube y pulsa Enter">
+<div id=elegidos></div><small id=precorte></small><input id=pegar placeholder="Pega aquí un enlace de YouTube y pulsa Enter">
 <label><input id=soloclips type=checkbox checked> Usar el video solo para clips (más rápido: no lo transcribe; se salta 2.2)</label>
 <label>Carpeta con fotos del protagonista (opcional)</label><input id=fotos placeholder="/Users/…/Downloads/fotos"></div>
 <div class=caja><h3><i>3</i>Datos del guion</h3>
@@ -112,12 +112,13 @@ for(const b of bs)b.onclick=e=>{e.preventDefault();ver(b.dataset.op)};ver('video
 <button type=button id=gcinco disabled>🎧 Escuchar 5 minutos</button> <span id=fcinco></span><div id=vcinco></div>
 <div id=p5 style="margin:8px 0"><button type=button id=gusar5 style="display:none">▶ Seguir los pasos con este audio de 5 min (prueba)</button> <button type=button id=gsalir5 style="display:none">↩ Volver al video completo</button> <span id=fp5></span></div>
 <p id=resumen_voz style="margin:10px 0;padding:8px;background:#1b2238;border-radius:6px"><small>Elige canal y voz para ver el resumen.</small></p>
-<button type=button id=gvoz disabled>🎙 Generar voz</button> <span id=fase4></span><pre id=logvoz></pre><div id=audios></div>
+<button type=button id=gvoz disabled>🎙 Generar voz</button> <span id=fase4></span><pre id=logvoz></pre><div id=audios></div><div id=vozrara></div>
 </div>
-<div class=caja><h3><i>10</i>Línea de tiempo y cola nocturna</h3><small><b>7.1</b> (armar la línea de tiempo y prompts) sale solo después de la voz. <b>7.2</b> (aprobarla): ábrela y elige camino.<br><b>🌙 Cola nocturna:</b> con tu ZIP de Flow ya descargado, «Dejar en cola»; hace planos, imágenes, clips y render sola.<br><b>✋ Paso a paso:</b> «Armar», «Procesar ZIP», revisas el dashboard y renderizas tú.</small><br>
+<div class=caja><h3><i>10</i>Armar el video</h3><small>Escucha el audio del paso 9 y elige <b>un</b> camino:<br><b>🌙 Cola nocturna:</b> todo se hace al procesar la cola: línea de tiempo, imágenes, clips, planos y render.<br><b>✋ Manual:</b> arma todo ahora de una vez (línea de tiempo, imágenes, clips y planos). Al terminar te avisa: abres el dashboard, revisas y renderizas tú.</small><br>
 <p style="margin:6px 0"><label><input type=checkbox id=marcoflow checked> 🖼 Marco en las imágenes de Flow (fondo que cambia, recuadro de tamaño variable y etiqueta arriba)</label> <span id=fmarco></span></p>
-<button type=button id=rearmar>🔁 Armar línea de tiempo</button> <button type=button id=alinea disabled>🎞 Abrir línea de tiempo</button> <a style="color:#8fb7ff" href="/cola">🌙 Ver cola</a> <span id=fase7></span>
-<p style="margin:8px 0 0"><span id=cflow style="display:none"><button type=button id=cprompts>📋 Copiar prompts de Flow</button> <button type=button id=cverif>🔎 Verificar ZIP</button></span> <button type=button id=dcola disabled>🌙 Dejar en cola</button> <button type=button id=pcola disabled>▶ Procesar cola</button> <span id=fcola></span></p><pre id=rcola style="white-space:pre-wrap;margin:6px 0 0;font:inherit;font-size:.9em"></pre></div>
+<button type=button id=armarya disabled>✋ Armar todo ahora</button> <button type=button id=arehacer hidden>🔁 Repartir planos otra vez</button> <button type=button id=detarmar hidden style="background:#7a1020">⏹ Detener</button> <button type=button id=azip hidden>📦 Procesar ZIP de Flow</button> <a id=adash hidden target=_blank style="color:#8fb7ff;font-weight:700">🎬 Abrir dashboard</a> <button type=button id=alinea disabled>🎞 Ver línea de tiempo</button> <span id=fase7></span><pre id=pasosarmar style="white-space:pre-wrap;margin:6px 0 0;font:inherit;font-size:.9em"></pre>
+<p style="margin:8px 0 0"><span id=cflow style="display:none"><button type=button id=cprompts>📋 Copiar prompts de Flow</button> <button type=button id=cverif>🔎 Verificar ZIP</button></span> <button type=button id=dcola disabled>🌙 Dejar en cola</button> <button type=button id=pcola disabled>▶ Procesar cola</button> <button type=button id=otrovideo hidden>➕ Crear otro video</button> <a style="color:#8fb7ff" href="/cola">🌙 Ver cola</a> <span id=fcola></span></p><pre id=rcola style="white-space:pre-wrap;margin:6px 0 0;font:inherit;font-size:.9em"></pre>
+<div id=semvideo style="margin:12px 0 0"></div><div id=gcola style="margin:14px 0 0"></div></div>
 <div class=caja><h3><i>11</i>Seguir en Claude</h3><label>Texto para pegar en una sesión nueva</label><textarea id=texto readonly></textarea>
 <button id=copiar>📋 Copiar</button> <span id=ok></span></div>
 <script>const $=i=>document.getElementById(i);
@@ -239,7 +240,7 @@ async function buscarRef(){
   d.innerHTML='';const s=document.createElement('small');
   s.textContent=r.error||(r.videos.length?'✅ Hay '+r.videos.length+' en iCloud. Marca uno o varios:':'❌ No hay ningún video de «'+q+'» en iCloud: pega una URL abajo.');d.append(s);
   r.videos.forEach(v=>{const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.checked=refs().includes(v.ruta);
-    i.onchange=()=>{$('url').value=(i.checked?[...refs(),v.ruta]:refs().filter(x=>x!==v.ruta)).join('\\n');$('url').dispatchEvent(new Event('input',{bubbles:true}))};l.append(i,' '+v.nombre+' ');
+    i.onchange=()=>i.checked?sumarRefs([v.ruta]):ponerRefs(refs().filter(x=>x!==v.ruta));l.append(i,' '+v.nombre+' ');
     const b=document.createElement('button');b.type='button';b.textContent='▶ Ver';l.append(b);d.append(l);
     b.onclick=ev=>{ev.preventDefault();const ya=l.nextElementSibling;
       if(ya&&ya.tagName==='VIDEO'){ya.remove();b.textContent='▶ Ver';return}
@@ -259,12 +260,19 @@ async function abrir(){
     $('arco').value=h.arco;$('arco').dispatchEvent(new Event('change',{bubbles:true}));$('minutos').value=h.minutos;$('minutos').dispatchEvent(new Event('input',{bubbles:true}));buscarRef();salvar()}
   if(sessionStorage.canalNuevo){marcar('canal',sessionStorage.canalNuevo);scrollTo(0,+sessionStorage.alto_crear);delete sessionStorage.canalNuevo;salvar()}}
 // lo elegido se ve como lista con ✕; la caja #url sigue guardando el valor pero ya no se muestra
-function pintarRefs(){const d=$('elegidos');d.innerHTML='';refs().forEach(r=>{const l=document.createElement('div'),b=document.createElement('button');
+async function mirarCorte(){try{const r=await(await fetch('/precorte/'+PID)).json();$('precorte').textContent=r.texto}catch(e){}}
+setInterval(mirarCorte,10000);setTimeout(mirarCorte,1500);
+function pintarRefs(){const d=$('elegidos');d.innerHTML='';const n=refs().length;
+  if(n){const t=document.createElement('small');t.textContent=n===1?'✅ Los clips de YouTube salen SOLO de este video:':'⚠ Los clips salen de '+n+' videos. Quita con ✕ los que no quieras:';d.append(t)}
+  refs().forEach(r=>{const l=document.createElement('div'),b=document.createElement('button');
   l.style.cssText='display:flex;gap:8px;align-items:center;margin:4px 0;word-break:break-all';
   b.type='button';b.textContent='✕';b.title='Quitar';b.style.cssText='margin:0;padding:2px 10px';
   b.onclick=()=>ponerRefs(refs().filter(x=>x!==r));l.append(b,r.startsWith('/')?r.split('/').pop():r);d.append(l)})}
 function ponerRefs(v){$('url').value=v.join('\\n');$('url').dispatchEvent(new Event('input',{bubbles:true}));buscarRef()}
-const pegar=()=>{const v=$('pegar').value.trim().split(' ').filter(Boolean);if(v.length){$('pegar').value='';ponerRefs([...new Set([...refs(),...v])])}};
+// un video nuevo no se suma en silencio: se pregunta si reemplaza al que ya estaba
+function sumarRefs(v){const a=refs().filter(x=>!v.includes(x));
+  ponerRefs(a.length&&confirm('Ya tienes '+a.length+' video(s) para los clips.\\n\\nAceptar = usar SOLO el nuevo\\nCancelar = usar también el anterior')?v:[...a,...v])}
+const pegar=()=>{const v=$('pegar').value.trim().split(' ').filter(Boolean);if(v.length){$('pegar').value='';sumarRefs(v)}};
 $('pegar').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();pegar()}});$('pegar').addEventListener('change',pegar);
 $('url').addEventListener('input',pintarRefs);
 // otro personaje: fuera los videos del anterior (corregir una letra del nombre no los borra)
@@ -317,27 +325,99 @@ new MutationObserver(ms=>{for(const m of ms){const el=m.target.nodeType==3?m.tar
 async function mirarVoz(){
   const s=await json('/generar-voz/'+PID);
   if(s.estructura&&!$('estructura').value)$('estructura').value=s.estructura;
-  $('gvoz').disabled=s.ocupado||s.bloqueo!=='';$('rearmar').disabled=s.ocupado||!s.ok||s.linea;$('alinea').disabled=!s.linea;$('alinea').dataset.r=s.rel||'';
-  mirarCola();$('fase7').textContent=s.ocupado&&s.ok?'⏳ Armando la línea de tiempo, espere (puede tardar más de 10 minutos)…':s.linea?'✅ Lista para aprobar':'';$('logvoz').textContent=s.ocupado||!s.ok?s.log:'';
-  $('fase4').textContent=s.ocupado?(s.ok?'✅ Voz lista · ⏳ Armando la línea de tiempo, espere…':s.mp3?'✅ Voz ya grabada · ⏳ Calculando los tiempos del audio, espere…':'⏳ Grabando la voz, espere…'):s.ok?'✅ Voz lista':s.log?'⛔ No se generó: mira el detalle':s.bloqueo?'🔒 '+s.bloqueo:s.bloqueo===undefined?'🔒 Faltan los pasos de arriba':'';
+  $('gvoz').disabled=s.ocupado||s.bloqueo!=='';$('alinea').disabled=!s.linea;$('alinea').dataset.r=s.rel||'';
+  mirarCola();mirarArmado(s);$('logvoz').textContent=s.ocupado||!s.ok?s.log:'';
+  $('fase4').textContent=s.ocupado?(s.mp3?'✅ Voz ya grabada · ⏳ Calculando los tiempos del audio, espere…':'⏳ Grabando la voz, espere…'):s.ok?'✅ Voz lista: escúchala y elige en el paso 10':s.bloqueo?'🔒 '+s.bloqueo:s.log?'⛔ No se generó: mira el detalle':s.bloqueo===undefined?'🔒 Faltan los pasos de arriba':'';
   const lista=s.audios||[],marca=JSON.stringify(lista);
   if($('audios').dataset.v!==marca){$('audios').dataset.v=marca;$('audios').innerHTML='';
     lista.forEach(a=>{const l=document.createElement('label'),p=document.createElement('audio');l.textContent=a.nombre;p.controls=true;p.preload='none';
       p.src='/audio/'+PID+'?f='+encodeURIComponent(a.f)+'&v='+a.v;$('audios').append(l,p)})}
-  if(s.ocupado)setTimeout(mirarVoz,5000)}
+  if((s.ok&&!s.ocupado)||(s.ocupado&&s.mp3))mirarRara();else{$('vozrara').innerHTML='';delete $('vozrara').dataset.v}
+  clearTimeout(relojVoz);if(s.ocupado||(s.armado||{}).vivo)relojVoz=setTimeout(mirarVoz,5000)}
+let relojVoz,relojRara;
+// Párrafos donde la voz cambia de tono: aviso y botón para regrabar solo ese párrafo. Nunca detiene nada.
+const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0');
+async function mirarRara(){clearTimeout(relojRara);const s=await json('/voz-rara/'+PID),caja=$('vozrara');
+  if(s.revisando||s.grabando||(s.listo&&!s.tramos.length&&!s.fallo&&caja.dataset.v===undefined))relojRara=setTimeout(mirarRara,s.grabando?5000:3000);
+  const marca=JSON.stringify(s);if(caja.dataset.v===marca)return;caja.dataset.v=marca;caja.innerHTML='';
+  const pon=(p,tag,txt,css)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(css)e.style.cssText=css;p.append(e);return e};
+  (s.partes||[]).forEach(t=>pon(caja,'p','⚠ '+t+'.','margin:8px 0;color:#ffd479'));if(!s.listo)return;
+  if(s.revisando){pon(caja,'small','🔎 Revisando si la voz cambia de tono…');return}
+  if(s.fallo){pon(caja,'small','No pude revisar el tono de la voz: '+s.fallo);return}
+  if(s.cambiados)pon(caja,'p','✅ '+s.cambiados+' párrafo(s) cambiado(s) en el audio.'+(s.video?' El video que ya estaba hecho sigue con la voz de antes: hay que renderizarlo otra vez.':''),'margin:8px 0');
+  if(!s.tramos.length){if(!s.cambiados&&!(s.partes||[]).length)pon(caja,'small','✅ La voz no cambia de tono en ningún párrafo.');return}
+  pon(caja,'p','⚠ La voz suena distinta en '+s.tramos.length+' tramo(s). Escúchalos: puedes regrabar solo ese párrafo o dejarlo así. No detiene nada.','margin:12px 0 6px;color:#ffd479');
+  if(s.aviso)pon(caja,'p',s.aviso,'color:#ff8a8a;margin:6px 0');
+  s.tramos.forEach(t=>{const d=pon(caja,'div','','border:1px solid #6b5520;border-radius:8px;padding:10px;margin:8px 0');
+    pon(d,'b','⏱ '+mmss(t.desde)+' a '+mmss(t.hasta));pon(d,'p',t.texto,'white-space:pre-wrap;margin:6px 0;max-height:130px;overflow:auto;font-size:14px');
+    const oir=(nombre,cual,v)=>{pon(d,'small',nombre);const a=pon(d,'audio','','display:block;width:100%;margin:4px 0 8px');a.controls=true;a.preload='none';a.src='/voz-rara-audio/'+PID+'?id='+t.id+'&cual='+cual+'&v='+v};
+    oir('Como está ahora','antes',t.desde);
+    if(t.nuevo){oir('Con el párrafo nuevo','nuevo',t.nuevo);if(t.sigue_aguda)pon(d,'p','⚠ El nuevo también suena agudo: escúchalo antes de usarlo.','color:#ffd479;margin:4px 0')}
+    if(t.error)pon(d,'p','⛔ '+t.error,'color:#ff8a8a;margin:4px 0');
+    if(t.grabando){pon(d,'p','⏳ Grabando este párrafo, tarda uno o dos minutos…','margin:4px 0');return}
+    const nota=pon(d,'span',''),boton=(txt,accion,pregunta)=>{const b=pon(d,'button',txt,'margin:4px 8px 0 0');b.type='button';b.disabled=!!s.grabando;
+      b.onclick=async()=>{if(pregunta&&!confirm(pregunta))return;d.querySelectorAll('button').forEach(x=>x.disabled=true);const r=await json('/voz-rara/'+PID,{id:t.id,accion});
+        if(r.error){nota.textContent='⛔ '+r.error+' ';d.querySelectorAll('button').forEach(x=>x.disabled=false);return}
+        caja.dataset.v='';if(accion==='usar')mirarVoz();else mirarRara()}};
+    if(t.nuevo)boton('✅ Usar el nuevo','usar');
+    if(t.sin_corte)pon(d,'small','No hay una pausa limpia donde cortar: este tramo no se puede regrabar suelto. ');
+    else boton(t.nuevo||t.error?'🎙 Grabar otra vez':'🎙 Regrabar este párrafo','grabar','¿Grabar otra vez solo este párrafo?\\n\\n'+t.letras+' caracteres. Gasta créditos de ai33.\\nEl audio del video no cambia hasta que pulses «Usar el nuevo».');
+    boton('Dejarlo así','ignorar')})}
 (async()=>{const r=await json('/marco-flow/'+PID);if(r&&r.carpeta)$('marcoflow').checked=r.activo})();
 $('marcoflow').onchange=async()=>{const r=await json('/marco-flow/'+PID,{activo:$('marcoflow').checked});$('fmarco').textContent=r.carpeta?(r.activo?'✅ Encendido: se aplica en el render':'⏸ Apagado: las imágenes de Flow van sin marco'):'⛔ Primero crea la carpeta del video';if(!r.carpeta)$('marcoflow').checked=true};
 let zipOk=false,nflow=0;
-async function mirarCola(){const s=await json('/cola-paso/'+PID);nflow=s.flow||0;$('cflow').style.display=nflow?'':'none';$('cprompts').textContent='📋 Copiar prompts de Flow ('+nflow+')';
-  $('dcola').disabled=!s.linea||s.activo||(nflow>0&&!zipOk);$('pcola').disabled=!s.pendientes||s.corriendo;$('pcola').textContent=s.corriendo?'⚙️ La cola está corriendo':'▶ Procesar cola ('+(s.pendientes||0)+' pendiente'+(s.pendientes==1?'':'s')+')';
-  if(s.activo)$('fcola').textContent='🌙 '+s.estado;else if(s.linea&&nflow&&!zipOk&&!$('fcola').textContent)$('fcola').textContent='Con Flow: copia los prompts, genera las imágenes, descarga el ZIP y pulsa «Verificar ZIP».'}
-$('cprompts').onclick=async()=>{const r=await json('/cola-paso/'+PID+'/prompts',{});let ok=true;try{await navigator.clipboard.writeText(r.text)}catch(e){const t=document.createElement('textarea');t.value=r.text;document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}
-  $('fcola').textContent=ok?'✅ '+r.count+' prompts de Flow copiados':'⛔ No se pudo copiar'};
+async function mirarCola(){const s=await json('/cola-paso/'+PID);pintarCola(s);$('semvideo').innerHTML=s.sem&&!s.activo?'<small>Este video:</small><br>'+semaforo(s.sem,true):'';nflow=s.flow||0;$('cflow').style.display=nflow&&!s.activo?'':'none';$('cprompts').textContent='📋 Copiar prompts de Flow ('+nflow+')';
+  $('dcola').disabled=!s.lista||s.activo;$('armarya').disabled=!s.lista||s.activo;$('pcola').disabled=!s.pendientes||s.corriendo;$('pcola').textContent=s.corriendo?'⚙️ La cola está corriendo':'▶ Procesar cola ('+(s.pendientes||0)+' pendiente'+(s.pendientes==1?'':'s')+')';
+  $('otrovideo').hidden=!s.activo;
+  if(s.activo)$('fcola').textContent='🌙 '+s.estado;}
+let msgGrilla='';
+const SEM={verde:['🟢','Listo para la cola','#4ade80'],amarillo:['🟡','Se puede procesar','#fbbf24'],rojo:['🔴','Falta algo','#f87171']};
+const semaforo=(s,todo)=>{if(!s)return '';const e=t=>String(t||'').replace(/[&<>"]/g,x=>'&#'+x.charCodeAt(0)+';'),x=SEM[s.color],c=s.cosas.filter(k=>todo||k[0]!=='verde');
+  return '<b style="color:'+x[2]+'">'+x[0]+' '+x[1]+'</b>'+c.map(k=>'<br><small>'+(todo?SEM[k[0]][0]+' ':'')+e(k[1])+'</small>').join('')};
+function pintarCola(s){const e=t=>String(t||'').replace(/[&<>"]/g,x=>'&#'+x.charCodeAt(0)+';'),f=s.filas||[],bot=(a,p,t)=>'<button type=button data-'+a+'="'+e(p)+'" style="padding:4px 8px;font-size:13px;white-space:nowrap">'+t+'</button>',td='padding:7px 6px;border-bottom:1px solid #2a3354;vertical-align:top;text-align:left';
+  let h='<b>🌙 En la cola ('+f.length+')</b>';
+  if(!f.length)h+='<br><small>No hay videos pendientes. Al pulsar «Dejar en cola» aparece aquí.</small>';
+  else{h+='<table style="width:100%;border-collapse:collapse;margin-top:6px;font-size:.9em"><tr>'+['#','Video','Estado','Prompts','ZIP',''].map(x=>'<th style="'+td+'">'+x+'</th>').join('')+'</tr>'+f.map((v,i)=>{const n=e(v.video);
+    return '<tr'+(v.pid?' data-abrir="'+e(v.pid)+'" title="Abrir este video"':'')+' style="'+(v.pid===PID?'background:#1b2238;':'')+(v.pid?'cursor:pointer':'')+'"><td style="'+td+'">'+(i+1)+'</td><td style="'+td+'">'+(v.pid&&v.pid!==PID?'<a style="color:#8fb7ff" href="/crear?p='+e(v.pid)+'">'+n+'</a>':n)+(v.pid===PID?' <small>(este)</small>':'')+'<br><small>'+e(v.canal)+' · '+e(v.agregado)+'</small></td><td style="'+td+'">'+(v.sem?semaforo(v.sem):'⚙️ En proceso<br><small>'+e(v.va)+'</small>')+'</td><td style="'+td+'">'+(v.flow?(v.pid?bot('prompts',v.pid,'📋 Copiar ('+v.flow+')'):v.flow):v.sabe?'<small>Sin Flow</small>':'<small>⏳</small>')+'</td><td style="'+td+'">'+(!v.flow?'<small>—</small>':v.zip&&v.estado==='pendiente'?bot('zip',v.pid,'📦 Procesar ZIP'):'✅ <small>Listo</small>')+'</td><td style="'+td+'">'+(v.pid&&v.estado==='pendiente'?bot('modificar',v.pid,'✏️ Modificar'):'')+'</td></tr>'}).join('')+'</table>';
+    h+='<div id=fgrilla style="margin:6px 0">'+e(msgGrilla)+'</div>';const z=f.filter(v=>v.sem&&v.sem.color==='rojo').length;if(z)h+='<small style="color:#f87171">'+(z==1?'1 video en rojo: la cola se lo salta':z+' videos en rojo: la cola se los salta')+' hasta que tenga lo que falta.</small><br>';
+    if(s.pendientes)h+='<small>'+(!s.corriendo?'Los pendientes empiezan cuando pulses «Procesar cola».':s.de_uno?'⚠ Ahora corre un solo video. Cuando termine, pulsa «Procesar cola» para seguir con los pendientes.':'Al terminar uno sigue solo con el siguiente.')+'</small>'}
+  if($('gcola').dataset.h!==h){$('gcola').dataset.h=h;$('gcola').innerHTML=h}}
+$('gcola').onclick=async ev=>{const m=ev.target.closest('[data-modificar]'),f=ev.target.closest('[data-abrir]');const pr=ev.target.closest('[data-prompts]'),zi=ev.target.closest('[data-zip]');
+  if(pr){pr.disabled=true;msgGrilla=await copiarPrompts(pr.dataset.prompts);await mirarCola();return}
+  if(zi){zi.disabled=true;zi.textContent='⏳ Revisando…';const r=await json('/cola-paso/'+zi.dataset.zip+'/verificar',{});msgGrilla=(r.ok?'✅ ':'⛔ ')+r.mensaje;await mirarCola();return}
+  if(!f||ev.target.closest('a'))return;
+  const id=f.dataset.abrir;
+  if(m){if(!confirm('Este video sale de la cola para que lo cambies. No se borra nada. Al terminar, pulsa «Dejar en cola» otra vez. ¿Seguir?'))return;
+    m.disabled=true;const r=await json('/cola-paso/'+id+'/quitar',{});if(!r.ok){$('fcola').textContent='⛔ '+r.mensaje;mirarCola();return}}
+  if(id===PID){if(m){$('fcola').textContent='✏️ Fuera de la cola: cambia lo que quieras y pulsa «Dejar en cola».';mirarCola()}scrollTo(0,0);return}
+  clearTimeout(pendiente);if($('personaje').value.trim()||$('titulo').value.trim()||$('borrador').value.trim())await salvar();      // una página en blanco no deja un borrador vacío
+  history.scrollRestoration='manual';location.href='/crear?p='+id};
+const copiarPrompts=async id=>{const r=await json('/cola-paso/'+id+'/prompts',{});let ok=true;try{await navigator.clipboard.writeText(r.text)}catch(e){const t=document.createElement('textarea');t.value=r.text;document.body.appendChild(t);t.select();ok=document.execCommand('copy');t.remove()}
+  return ok?'✅ '+r.count+' prompts copiados: pégalos en Flow y descarga el ZIP':'⛔ No se pudo copiar'};
+$('cprompts').onclick=async()=>{$('fcola').textContent=await copiarPrompts(PID)};
 $('cverif').onclick=async()=>{$('fcola').textContent='⏳ Verificando el ZIP…';const r=await json('/cola-paso/'+PID+'/verificar',{});zipOk=!!r.ok;$('fcola').textContent=(r.ok?'✅ ':'⛔ ')+r.mensaje;mirarCola()};
+$('otrovideo').onclick=async()=>{const b=$('otrovideo');b.disabled=true;b.textContent='⏳ Guardando…';clearTimeout(pendiente);
+  try{await salvar()}catch(e){b.disabled=false;b.textContent='➕ Crear otro video';$('fcola').textContent='⛔ No se pudo guardar este video: no abro otro';return}
+  delete sessionStorage.heredar;delete sessionStorage.canalNuevo;history.scrollRestoration='manual';scrollTo(0,0);location.href='/crear?p=nuevo'};      // proyecto aparte, en blanco y desde arriba
 $('pcola').onclick=async()=>{if(!confirm('¿Procesar la cola ahora? Hace los videos pendientes uno tras otro (tarda). Deja el Mac encendido y enchufado.'))return;$('pcola').disabled=true;
   await fetch('/cola',{method:'POST',body:new URLSearchParams({accion:'correr'}),redirect:'manual'});$('fcola').textContent='⚙️ Cola corriendo. Mira el avance en 🌙 Ver cola; te avisa al terminar cada video.';setTimeout(mirarCola,3000)};
 $('dcola').onclick=async()=>{$('dcola').disabled=true;const r=await json('/cola-paso/'+PID+'/dejar',{});$('fcola').textContent=(r.ok?'✅ ':'⛔ ')+r.mensaje;$('rcola').textContent=(r.resumen||[]).join(String.fromCharCode(10));mirarCola()};
-$('rearmar').onclick=async()=>{const r=await json('/linea/'+PID,{});if(r.error){$('fase7').textContent='⛔ '+r.error;return}mirarVoz()};
+const ICO={listo:'✅','falló':'❌',corriendo:'⏳',espera:'▫️'};
+function mirarArmado(s){const a=s.armado||{},f=a.fallos||[];armandoAhora=!!a.vivo;armadoHecho=!a.vivo&&!!a.tareas&&!f.length;
+  $('detarmar').hidden=!a.vivo;$('arehacer').hidden=!!a.vivo||!s.linea;if(!a.vivo)$('detarmar').disabled=false;$('azip').hidden=a.vivo||!a.falta_flow;
+  const fin=!a.vivo&&a.paso==='Terminado';$('adash').hidden=!fin||!s.linea;$('adash').href='http://localhost:5001/aprobar/'+(s.rel||'')+'/';
+  $('fase7').textContent=a.vivo?'⏳ Armando: '+(a.paso||'')+' ('+(a.hechos||0)+'/'+(a.total||1)+')':a.detenido?'⏹ Detenido. La voz y el guion siguen guardados.':f.length?'⛔ '+f.join(' · '):fin&&a.falta_flow?'⏸ Todo armado menos '+a.falta_flow+' imágenes de Flow: copia los prompts, descarga el ZIP y pulsa «Procesar ZIP de Flow»':fin?'✅ Todo armado: abre el dashboard, revisa y renderiza':'';
+  const tt=a.tiempos||{},dur=n=>{const x=tt[n];return x&&(x[1]||a.vivo)?' — '+enMin((x[1]||Date.now()/1000)-x[0])+(x[1]?'':'…'):''},tv=Object.values(tt),
+    total=tv.length?String.fromCharCode(10)+'⏱ Total: '+enMin((a.vivo?Date.now()/1000:Math.max(...tv.map(x=>x[1]||x[0])))-Math.min(...tv.map(x=>x[0]))):'';
+  $('pasosarmar').textContent=(a.tareas||[]).length?a.tareas.map(t=>(ICO[t[1]]||'')+' '+t[0]+dur(t[0])).join(String.fromCharCode(10))+total+(a.conteo||[]).map(x=>String.fromCharCode(10)+x).join(''):''}
+function enMin(s){s=Math.max(0,Math.round(s));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min'}
+let armandoAhora=false,armadoHecho=false;
+const armarManual=async d=>{$('armarya').disabled=true;$('fase7').textContent='⏳ Arrancando…';const r=await json('/armar-manual/'+PID,d);if(r.error){$('fase7').textContent='⛔ '+r.error;mirarCola();return}setTimeout(mirarVoz,1500)};
+$('armarya').onclick=()=>{if(confirm(armadoHecho?'Este video ya está armado. ¿Armarlo otra vez?':'¿Armar todo ahora? Línea de tiempo, imágenes, clips y planos. Tarda; te avisa al terminar.'))armarManual({})};
+$('arehacer').onclick=()=>{if(confirm('¿Repartir otra vez los planos animados? Agrega planos donde faltan y arma solo lo nuevo. Se queda todo lo que ya está hecho: voz, clips, imágenes y planos.'))armarManual({rehacer:true})};
+$('azip').onclick=()=>armarManual({zip:true});
+$('detarmar').onclick=async()=>{if(!confirm('¿Detener el armado? Lo que va a medias se guarda en _backup. La voz y el guion no se tocan.'))return;
+  $('detarmar').disabled=true;$('fase7').textContent='⏹ Deteniendo…';const r=await json('/armar-detener/'+PID,{});await mirarVoz();if(r.error)$('fase7').textContent='⛔ '+r.error};
 $('alinea').onclick=async()=>{const rel=$('alinea').dataset.r;let r=await json('/proyecto-abrir/linea',{rel});
   if(r.ocupada&&r.puede_cerrar&&confirm(r.mensaje+'\\n\\n¿Cerrar esa y abrir la de este video?\\n(Lo que no hayas guardado de esa aprobación se pierde.)'))r=await json('/proyecto-abrir/linea',{rel,reemplazar:true});
   $('fase7').textContent=(r.ok?'':'⛔ ')+r.mensaje};
@@ -382,7 +462,7 @@ $('gprueba').onclick=async()=>{if(!val('voz')){$('fprueba').textContent='⛔ Eli
 mirarPrueba();
 $('gvoz').onclick=async()=>{
   if(!$('borrador').value.trim()||!val('voz')||($('opinion').checked&&!$('apruebo').checked)){$('fase4').textContent='⛔ Falta el guion, la voz o aprobar tu aporte';return}
-  if(!confirm('¿SEGURO que quieres generar la voz?\\n\\nVoz: '+val('voz')+'\\nCanal: '+(val('canal')||'—')+'\\nAjustes: '+textoAjustes()+'\\nGuion: '+$('borrador').value.length.toLocaleString('es')+' caracteres (≈ '+Math.round($('borrador').value.length/1000)+' min)\\n\\nGasta créditos de ai33 (voz), OpenRouter (línea de tiempo) y puede gastar de Brave (imágenes). Después arma sola la línea de tiempo.'))return;
+  if(!confirm('¿SEGURO que quieres generar la voz?\\n\\nVoz: '+val('voz')+'\\nCanal: '+(val('canal')||'—')+'\\nAjustes: '+textoAjustes()+'\\nGuion: '+$('borrador').value.length.toLocaleString('es')+' caracteres (≈ '+Math.round($('borrador').value.length/1000)+' min)\\nSe graba en 2 partes y se unen solas.\\n\\nGasta créditos de ai33 (voz), OpenRouter (línea de tiempo) y puede gastar de Brave (imágenes). Después arma sola la línea de tiempo.'))return;
   const r=await json('/generar-voz/'+PID,{estado:foto()});if(r.error){$('fase4').textContent='⛔ '+r.error;return}mirarVoz()};
 $('copiar').onclick=async()=>{
   const falta=[['el personaje',$('personaje').value],['el arco',$('arco').value],['el canal',val('canal')],...($('borrador').value.trim()?[['la voz',val('voz')]]:[]),['la URL',$('url').value]];

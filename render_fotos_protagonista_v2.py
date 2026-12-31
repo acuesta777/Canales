@@ -74,7 +74,7 @@ def main():
         f"<FotoRotativa fotos={{f}} k={{i + {inicio}}} /></Sequence>)}}</AbsoluteFill>;\n"
         f'registerRoot(() => <Composition id="C" component={{C}} durationInFrames={{{total}}} fps={{30}} width={{1920}} height={{1080}} />);\n')
     todo = trabajo / "todo.mp4"
-    subprocess.run(["npx", "remotion", "render", "index.tsx", "C", str(todo), "--overwrite", "--muted", "--scale=0.6666666666666666"],
+    subprocess.run(["npx", "remotion", "render", "index.tsx", "C", str(todo), "--overwrite", "--muted", "--bundle-cache=false", "--scale=0.6666666666666666"],
                    cwd=trabajo, check=True, capture_output=True)
     for n in range(len(escenas)):
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(n * 5), "-i", str(todo), "-frames:v", "150",

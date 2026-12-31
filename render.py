@@ -701,9 +701,8 @@ def main():
             MARCOS = enmarcar_flow.preparar(char_folder, print)
             print(f"Marco Flow : {len(MARCOS)} imágenes de Flow con marco, fondo y etiqueta (se apaga con marco_flow: false en metadata.json)")
             MARCO_TODO = True       # además: clips de YT (siempre) e imágenes web (80 %) en marco, con fondo/color/estilo distinto
-            _usados = {(s["estilo"], s["paleta"]) for s, _ in MARCOS.values()}
-            _sem = int.from_bytes(char_folder.name.encode()[:6].ljust(6, b"0"), "big") % 10 ** 6 + 7
-            _SPECS = iter([s for s in marco_flow.plan(900, _sem, oscuras=(char_folder / "05-montaje" / "tramos.json").exists()) if (s["estilo"], s["paleta"]) not in _usados])
+            import marcos
+            _SPECS = iter(marcos.para_video(char_folder, "web", 900)[::-1])      # desde el final: el principio ya lo usan las cards
     except Exception as _ex:
         print(f"⚠ Marco Flow desactivado: {str(_ex)[:200]}")
 
@@ -729,6 +728,9 @@ def main():
         print(f"Pool relleno: {len(web_pool)} imágenes únicas (web + frames) · cada {IMG_WEB_INTERVAL} clips")
 
     out_file = (char_folder / (f"{char_name}_preview.mp4" if preview_secs else f"{char_name}_final.mp4")).resolve()
+
+    if not preview_secs and out_file.exists() and (char_folder / "05-montaje" / "prueba_cola").exists():      # la versión manual no se pisa: esta es la de la cola
+        out_file = out_file.with_name(f"{char_name}_final_cola.mp4")
 
     print(f"Personaje  : {char_name}")
     print(f"Audio      : {audio_file.name} ({audio_dur/60:.1f} min)")
@@ -955,6 +957,9 @@ def main():
         concat_file.write_text("\n".join(concat_lines) + "\n")
 
         print(f"\nRenderizando video final...")
+        if out_file.name.endswith("_final_cola.mp4") and out_file.exists():      # el anterior se guarda, no se borra
+            (char_folder / "_backup").mkdir(exist_ok=True)
+            out_file.rename(char_folder / "_backup" / f"{out_file.stem}_{__import__('time').strftime('%Y%m%d_%H%M%S')}.mp4")
         if music_file:
             # Mezcla: voz + música en loop a -22dB (≈-32 LUFS bajo la voz)
             filter_complex = (
@@ -1055,5 +1060,5 @@ def _macos_notify(title, body):
 
 if __name__ == "__main__":
     if pathlib.Path("/usr/bin/caffeinate").exists():   # el Mac no entra en reposo mientras dura el render
-        subprocess.Popen(["/usr/bin/caffeinate", "-i", "-m", "-s", "-w", str(os.getpid())])
+        __import__("despierto").mantener()
     main()

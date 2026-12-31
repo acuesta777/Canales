@@ -8,7 +8,7 @@
 `generar` busca en el guion el párrafo guardado en opinion.md, manda lo de antes
 y lo de después a la voz del canal, el párrafo a tu voz, y une todo en un MP3.
 """
-import hashlib, json, pathlib, re, subprocess, sys, uuid, urllib.request
+import hashlib, json, pathlib, re, subprocess, sys, time, uuid, urllib.request
 
 import tts_single
 
@@ -16,6 +16,8 @@ VOZ_MIA = pathlib.Path.home() / ".ai33_voice_mia"
 KEY = pathlib.Path.home() / ".ai33_key"
 CONFIG = pathlib.Path(__file__).parent / "_config"
 PAUSA = 0.4  # segundos de silencio antes y después de la opinión
+UNION = 0.5  # pausa entre las 2 partes del narrador (más los bordes ≈ 0,6 s, la pausa normal entre párrafos)
+DISTINTA = 1.15  # una parte suena a otra voz si su tono normal se aleja más de esto de la otra
 
 
 def salir(msg):
@@ -62,6 +64,8 @@ def revisar(texto):
     malas = validar_guion_tts.errores_etiquetas(texto) + validar_guion_tts.errores_ingles(texto)
     if malas:
         salir("Etiqueta de emoción demasiado larga (el tono se arrastra y salta):\n  " + "\n  ".join(malas[:5]))
+    if webs := validar_guion_tts.errores_web(texto):
+        salir("El guion lee direcciones de internet y en voz alta no se entienden: " + ", ".join(sorted(set(webs))) + ". Cámbialas por el nombre del medio (ej.: «según un medio chileno»).")
     if re.search(r"\b\d+\b", texto):
         salir("Hay números en dígitos: escríbelos en letras.")
     for linea in texto.splitlines():
@@ -83,6 +87,11 @@ def sintetizar(texto, voz, destino):
     if destino.exists() and marca.exists() and marca.read_text() == firma:
         print(f"✓ {destino.name} ya estaba generado")
         return
+    if destino.exists():      # un audio ya pagado no se pisa: se guarda
+        viejo = destino.parent.parent / "_backup" / "partes_voz"
+        viejo.mkdir(parents=True, exist_ok=True)
+        destino.replace(viejo / f"{destino.stem}_{time.strftime('%Y%m%d_%H%M%S')}.mp3")
+        marca.unlink(missing_ok=True)
     cfg = tts_single.PROVIDERS["AI33"]
     cfg.pop("_canal_voice_id", None)
     if voz:
@@ -93,7 +102,7 @@ def sintetizar(texto, voz, destino):
 
 
 def trozos(texto, tope=10**9):
-    """Por defecto TODO el texto va en un solo envío a ai33 (como siempre se ha hecho). El parámetro `tope` solo sirve para partir si algún día hace falta."""
+    """Un solo envío (lo usa la prueba de 5 minutos). El video completo va en 2 partes: en_dos()."""
     out = [""]
     for linea in texto.split("\n"):
         if out[-1].strip() and len(out[-1]) + len(linea) > tope:
@@ -102,14 +111,28 @@ def trozos(texto, tope=10**9):
     return [t.strip() for t in out if t.strip()]
 
 
-def sintetizar_revisado(texto, voz, destino, ref):
-    """Genera UNA vez y revisa el tono. Si salta a otra voz solo AVISA: no se reintenta ni se gasta más (regla del usuario: prohibido reintentar)."""
-    import verificar_voz
-    sintetizar(texto, voz, destino)
-    normal, malos = verificar_voz.revisar_tono(destino, ref)
-    if malos or (ref and normal > 1.35 * ref):
-        print(f"⚠ {destino.name}: la voz pudo cambiar de tono en algún punto. No se rehízo nada: escúchalo antes de seguir.")
-    return ref or normal
+def en_dos(texto):
+    """El guion en 2 partes parecidas, cortado entre párrafos (pedido del usuario, 2026-12-31). No separa una pregunta de su respuesta."""
+    ps = [p.strip() for p in re.split(r"\n\s*\n", texto) if p.strip()]
+    if len(ps) < 2:
+        return [texto.strip()] if texto.strip() else []
+    total, van, mejor = sum(map(len, ps)), 0, None
+    for k, p in enumerate(ps[:-1], 1):
+        van += len(p)
+        costo = abs(van - total / 2) + (total if p.endswith("?") else 0)
+        if mejor is None or costo < mejor[0]:
+            mejor = (costo, k)
+    return ["\n\n".join(ps[:mejor[1]]), "\n\n".join(ps[mejor[1]:])]
+
+
+def misma_velocidad(tmp):
+    """Las 2 partes y los párrafos regrabados van a la misma velocidad: la primera vez se anota; después se repite."""
+    import os
+    f = pathlib.Path(tmp) / "velocidad.txt"
+    if f.exists() and not os.environ.get("TTS_SPEED"):
+        tts_single.SPEED = f.read_text().strip()
+    elif f.parent.is_dir():
+        f.write_text(str(tts_single.SPEED))
 
 
 def video_opinion(c):
@@ -128,23 +151,74 @@ def volumen(ruta):
     return float(vals[-1]) if vals else None
 
 
+def _bordes(ruta):
+    """(dónde empieza a hablar, dónde termina) dentro de una parte: para que la unión tenga una pausa normal."""
+    import voz_rara
+    n = duracion(ruta)
+    s = voz_rara._silencios(ruta, 0, n, 0.05)
+    a = s[0][1] if s and s[0][0] < 0.05 else 0.0
+    b = s[-1][0] if s and s[-1][1] > n - 0.08 else n
+    return (max(0.0, a - 0.03), min(n, b + 0.05)) if b - a > 0.5 else (0.0, n)
+
+
 def unir(partes, i_opinion, salida):
-    """Une las partes igualando el volumen de la opinión al del narrador."""
-    ref = [v for i, p in enumerate(partes) if i != i_opinion for v in [volumen(p)] if v is not None]
-    mio = volumen(partes[i_opinion])
-    ganancia = max(-12, min(12, sum(ref) / len(ref) - mio)) if ref and mio is not None else 0
-    cmd, filtros = ["ffmpeg", "-y", "-v", "error"], []
+    """Une las partes: la opinión al volumen del narrador, y las partes del narrador al mismo volumen entre sí y con una pausa normal.
+    Devuelve el segundo en que empieza cada parte."""
+    vols = [volumen(p) for p in partes]
+    ref = [v for i, v in enumerate(vols) if i != i_opinion and v is not None]
+    cmd, filtros, inicios, t = ["ffmpeg", "-y", "-v", "error"], [], [], 0.0
+    narra = lambda i: 0 <= i < len(partes) and i != i_opinion
     for i, p in enumerate(partes):
         cmd += ["-i", str(p)]
-        f = f"[{i}:a]aresample=44100,aformat=channel_layouts=mono"
+        f, largo = f"[{i}:a]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=mono", duracion(p)
+        inicios.append(t)
         if i == i_opinion:
+            ganancia = max(-12, min(12, sum(ref) / len(ref) - vols[i])) if ref and vols[i] is not None else 0
             ms = int(PAUSA * 1000)
             f += f",volume={ganancia:.2f}dB,alimiter=limit=0.95:level=false,adelay={ms},apad=pad_dur={PAUSA}"
+            largo += 2 * PAUSA
+        elif narra(i - 1) or narra(i + 1):
+            a, b = _bordes(p)
+            a, b = (a if narra(i - 1) else 0.0), (b if narra(i + 1) else largo)
+            f += f",atrim={a:.3f}:{b:.3f},asetpts=PTS-STARTPTS"
+            dif = ref[0] - vols[i] if vols[i] is not None else 0
+            if abs(dif) > 0.3:
+                f += f",volume={max(-6, min(6, dif)):.2f}dB,alimiter=limit=0.95:level=false"
+            largo = b - a
+            if narra(i + 1):
+                f += f",apad=pad_dur={UNION}"
+                largo += UNION
+        t += largo
         filtros.append(f + f"[a{i}]")
     filtros.append("".join(f"[a{i}]" for i in range(len(partes))) + f"concat=n={len(partes)}:v=0:a=1[out]")
     tmp = salida.with_name("_uniendo.mp3")
     subprocess.run(cmd + ["-filter_complex", ";".join(filtros), "-map", "[out]", "-b:a", "192k", str(tmp)], check=True)
     tmp.replace(salida)
+    return inicios
+
+
+def avisar_tono(c, partes, i_opinion, inicios):
+    """Apenas llega el audio: ¿la voz cambia de tono dentro de una parte, o una parte suena distinta de la otra? Solo avisa."""
+    import voz_rara
+    m = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
+    print("🔎 Revisando el tono de la voz…", flush=True)
+    datos = [(i, *voz_rara.agudos(p)) for i, p in enumerate(partes) if i != i_opinion]
+    normales = [n for _, n, _ in datos if n]
+    avisos = []
+    if len(normales) > 1 and max(normales) > DISTINTA * min(normales):
+        i, n, _ = datos[-1]
+        avisos.append(f"La segunda parte de la voz (desde {m(inicios[i])}) suena más {'aguda' if n > normales[0] else 'grave'} que la primera: escucha la unión")
+    if puntos := [m(inicios[i] + a) for i, _, tramos in datos for a, _ in tramos]:
+        avisos.append("La voz cambia de tono en " + ", ".join(puntos))
+    f = c / "_partes_voz" / "aviso_tono.json"
+    f.write_text(json.dumps({"audio": (c / f"{c.name}.mp3").stat().st_size, "partes": [a for a in avisos if a.startswith("La segunda")]}, ensure_ascii=False), encoding="utf-8")
+    for a in avisos:
+        print("⚠ " + a, flush=True)
+    if not avisos:
+        print("✓ La voz no cambia de tono", flush=True)
+    else:
+        aviso = json.dumps(" · ".join(avisos)[:200], ensure_ascii=False)
+        subprocess.run(["osascript", "-e", f'display notification {aviso} with title "Voz de {c.name}" sound name "Glass"'], capture_output=True)
 
 
 def generar(carpeta, rehacer=False):
@@ -167,10 +241,14 @@ def generar(carpeta, rehacer=False):
     tmp = c / "_partes_voz"
     tmp.mkdir(exist_ok=True)
     narrador, propia = tts_single.voz_por_canal(c) or voz_del_canal(__import__('nombres').nicho(c)), VOZ_MIA.read_text().strip() if con_opinion else ""
-    partes, i_opinion, ref = [], -1, None
+    misma_velocidad(tmp)
+    partes, i_opinion = [], -1
     video = video_opinion(c)
-    bloques = [(f"1_antes_{k:02d}", t, narrador) for k, t in enumerate(trozos(antes), 1)] + ([("2_opinion", mia, propia)] if con_opinion else []) + \
-              [(f"3_despues_{k:02d}", t, narrador) for k, t in enumerate(trozos(despues), 1)]
+    # 2 partes del narrador: con opinión ya son dos (antes y después); sin ella, el guion se parte por la mitad
+    dos = lambda t, otro: trozos(t) if otro else en_dos(t)
+    bloques = [(f"1_antes_{k:02d}", t, narrador) for k, t in enumerate(dos(antes, despues), 1)] + ([("2_opinion", mia, propia)] if con_opinion else []) + \
+              [(f"3_despues_{k:02d}", t, narrador) for k, t in enumerate(dos(despues, antes), 1)]
+    cuantas, va = sum(n != "2_opinion" for n, _, _ in bloques), 0
     for nombre, texto, voz in bloques:
         destino = tmp / f"{nombre}.mp3"
         if nombre == "2_opinion":
@@ -181,14 +259,20 @@ def generar(carpeta, rehacer=False):
             else:
                 sintetizar(texto, voz, destino)
         else:
-            ref = sintetizar_revisado(texto, voz, destino, ref)
+            va += 1
+            print(f"→ Parte {va} de {cuantas}: {len(texto)} caracteres", flush=True)
+            sintetizar(texto, voz, destino)      # una sola vez; si la 2 falla, la 1 queda guardada y no se vuelve a pagar
         partes.append(destino)
-    unir(partes, i_opinion, salida)
+    inicios = unir(partes, i_opinion, salida)
+    try:
+        avisar_tono(c, partes, i_opinion, inicios)
+    except Exception as e:      # el audio ya está pagado y listo: que falle la revisión no puede perderlo
+        print(f"⚠ No pude revisar el tono: {e}", flush=True)
     if not con_opinion:
         (c / "opinion_tramo.json").unlink(missing_ok=True)
         print(f"✅ Audio listo, sin opinión: {salida}")
         return
-    inicio = sum(duracion(x) for x in partes[:i_opinion]) + PAUSA
+    inicio = inicios[i_opinion] + PAUSA
     (c / "opinion_tramo.json").write_text(json.dumps({"inicio": round(inicio, 2), "fin": round(inicio + duracion(partes[i_opinion]), 2)}))
     print(f"✅ Audio listo con tu opinión en tu voz: {salida}")
 

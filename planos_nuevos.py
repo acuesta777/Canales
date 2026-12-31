@@ -7,7 +7,7 @@ PLANTILLA = pathlib.Path(__file__).resolve().parent / "atlas_templates" / "nuevo
 ESTILOS = [("Recorrido en Mapa", "V04", "datos"), ("Muñeco Animado", "V05", "frase"), ("Comparación", "V06", "datos")]
 MUNECO = r"camin|lleg[óo]|se fue|sali[óo]|compr[óa]|gast|cobr|gan[óa]|firm|trabaj|carg|dinero|fortuna|millon"
 _CIFRA = (r"(?<![\d.,])\$?\s?(\d+(?:[.,]\d+)*)\s*(mil millones|millones|d[óo]lares|pesos|euros|jonrones|hits|"
-          r"carreras impulsadas|goles|partidos|juegos)\b")
+          r"carreras impulsadas|goles|partidos|juegos|a[ñn]os|meses|discos|canciones|novelas|pel[íi]culas|premios|hijos|kilos|conciertos|por ciento)\b")
 
 
 def _valor(t):
@@ -18,7 +18,7 @@ def _valor(t):
 
 def comparacion(texto):
     """Dos cifras distintas con la misma unidad, o None."""
-    if (not re.search(r"frente a|contra|pas[óo] de|de .{1,30} a |antes|despu[ée]s|mientras|comparad", texto, re.I)
+    if (not re.search(r"frente a|contra|pas[óo] de|de .{1,30} a |antes|despu[ée]s|mientras|comparad|aunque|en vez de|en cambio|otros dicen|versus", texto, re.I)
             or re.search(r"\bm[áa]s \d|sumad|en total|\bson \$?\d", texto, re.I)):
         return None                       # sin comparación dicha, o es una suma: no salen barras
     vistas = {}
@@ -39,6 +39,8 @@ def comparacion(texto):
 DATOS = PLANTILLA.parent / "datos"   # Natural Earth, dominio público
 ALIAS = {"nueva york": "new york", "la habana": "havana", "ciudad de mexico": "mexico city", "londres": "london",
          "paris": "paris", "roma": "rome", "moscu": "moscow", "filadelfia": "philadelphia", "nueva orleans": "new orleans"}
+EN_ESPANOL = {"Bogota": "Bogotá", "Mexico City": "Ciudad de México", "Havana": "La Habana", "New York": "Nueva York", "London": "Londres", "Rome": "Roma", "Philadelphia": "Filadelfia",
+              "New Orleans": "Nueva Orleans", "Port-au-Prince": "Puerto Príncipe", "Cap-Haïtien": "Cabo Haitiano", "Cap-Haitien": "Cabo Haitiano", "Seville": "Sevilla", "Panama City": "Ciudad de Panamá", "Guatemala": "Ciudad de Guatemala"}
 # estados de EE. UU. que también son nombre de una ciudad pequeña en otro país: mejor sin mapa que mal puesto
 ESTADOS = {"florida", "texas", "california", "michigan", "georgia", "virginia", "washington", "carolina", "arizona", "nevada", "ohio"}
 
@@ -114,6 +116,19 @@ def lugar_de(detalle):
     return None
 
 
+def _rotular(paises, tam, cajas, ancho):
+    """Nombres de países que se pisan (o caen sobre `cajas`): se queda el país más grande."""
+    for i in sorted(tam, key=lambda i: (not paises[i]["marcado"], -tam[i])):
+        q = paises[i]
+        an = len(q["n"]) * (15 if q["marcado"] else 11)
+        c = (q["x"] - an, q["y"] - 34, q["x"] + an, q["y"] + 12)
+        if any(c[0] < b[2] and c[2] > b[0] and c[1] < b[3] and c[3] > b[1] for b in cajas) or c[0] < 10 or c[2] > ancho - 10:
+            for campo in ("n", "x", "y"):
+                q.pop(campo)
+        else:
+            cajas.append(c)
+
+
 def mapa_lugar(lugar, ancho=1920, alto=1080):
     """Mapa del país (vista abierta) y el punto de la ciudad ya proyectados en Mercator; z = cuánto se acerca la cámara."""
     my = lambda lat: math.degrees(math.log(math.tan(math.pi / 4 + math.radians(max(-80, min(80, lat))) / 2)))
@@ -138,7 +153,7 @@ def mapa_lugar(lugar, ancho=1920, alto=1080):
     k = max(18, min(140, ancho * 0.6 / max(xs[1] - xs[0], 2), alto * 0.62 / max(ys[1] - ys[0], 2)))
     cx, cy = sum(xs) / 2, sum(ys) / 2
     proy = lambda lon, lat: (round((lon - cx) * k + ancho / 2, 1), round((cy - my(lat)) * k + alto / 2, 1))
-    paises = []
+    paises, tam = [], {}
     for f in _paises():
         g = f["geometry"]
         d = []
@@ -149,7 +164,14 @@ def mapa_lugar(lugar, ancho=1920, alto=1080):
                 continue
             d.append("M" + "L".join("%s %s" % p for p in pts) + "Z")
         if d:
-            paises.append(dict(d="".join(d), marcado=f["properties"]["ADM0_A3"] == lugar["adm0"]))
+            pr = f["properties"]
+            x, y = proy(pr["LABEL_X"], pr["LABEL_Y"])
+            fila = dict(d="".join(d), marcado=pr["ADM0_A3"] == lugar["adm0"])
+            if 60 < x < ancho - 60 and 160 < y < alto - 60 and (pr.get("NAME_ES") or pr["NAME"]) != lugar["ciudad"]:
+                fila.update(n=pr.get("NAME_ES") or pr["NAME"], x=x, y=y)      # el nombre del país, como en un mapa de verdad
+                tam[len(paises)] = pr.get("POP_EST") or 0
+            paises.append(fila)
+    _rotular(paises, tam, [(0, 0, 760, 190), (0, 720, 560, 1080)], ancho)      # donde van el buscador y la fecha
     z = round(max(2.6, min(4.6, 210 / k)), 2)
     punto = proy(lugar["lon"], lugar["lat"])
     vecinas = []        # ciudades grandes que se ven al acercarse: dan idea de dónde está
@@ -159,8 +181,16 @@ def mapa_lugar(lugar, ancho=1920, alto=1080):
             continue
         x, y = proy(p["longitude"], p["latitude"])
         if abs(x - punto[0]) < 960 / z * 0.95 and abs(y - punto[1]) < 540 / z * 0.9 and math.hypot(x - punto[0], y - punto[1]) > 70 / z:
-            vecinas.append(dict(x=x, y=y, n=p["name"], pop=p["pop_max"]))
-    vecinas = sorted(vecinas, key=lambda v: -v["pop"])[:6]
+            vecinas.append(dict(x=x, y=y, n=EN_ESPANOL.get(p["name"], p["name"]), pop=p["pop_max"]))
+    an = len(lugar["ciudad"]) * 17
+    cajas, libres = [(-an - 10, -170, an + 10, 90), (-960, -540, -200, -350), (-960, 180, -400, 540)], []      # el pin con su nombre, el buscador y la fecha
+    for v in sorted(vecinas, key=lambda v: -v["pop"]):      # nombres que se pisan: se queda la ciudad más grande
+        x, y = (v["x"] - punto[0]) * z, (v["y"] - punto[1]) * z
+        c = (x - 12, y - 24, x + 22 + len(v["n"]) * 15, y + 18)
+        if c[2] < 940 and not any(c[0] < b[2] and c[2] > b[0] and c[1] < b[3] and c[3] > b[1] for b in cajas):
+            cajas.append(c)
+            libres.append(v)
+    vecinas = libres[:7]
     return dict(paises=paises, punto=list(punto), z=z, vecinas=vecinas, ciudad=lugar["ciudad"], pais=lugar["pais"])
 
 
@@ -172,7 +202,7 @@ def mapa(origen, destino, ancho=1920, alto=1080):
     k = min(ancho * 0.6 / max(abs(xs[0] - xs[1]), 14), alto * 0.5 / max(abs(ys[0] - ys[1]), 8))
     cx, cy = sum(xs) / 2, sum(ys) / 2
     proy = lambda lon, lat: (round((lon - cx) * k + ancho / 2, 1), round((cy - my(lat)) * k + alto / 2 + 60, 1))
-    paises = []
+    paises, tam, puntos = [], {}, [list(proy(*a[:2])), list(proy(*b[:2]))]
     for f in _paises():
         g = f["geometry"]
         polis = [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]
@@ -184,15 +214,22 @@ def mapa(origen, destino, ancho=1920, alto=1080):
                 continue
             d.append("M" + "L".join("%s %s" % p for p in pts) + "Z")
         if d:
-            paises.append(dict(d="".join(d), marcado=f["properties"]["ADM0_A3"] in (a[2], b[2])))
-    return dict(puntos=[list(proy(*a[:2])), list(proy(*b[:2]))], paises=paises)
+            pr = f["properties"]
+            x, y = proy(pr["LABEL_X"], pr["LABEL_Y"])
+            fila = dict(d="".join(d), marcado=pr["ADM0_A3"] in (a[2], b[2]))
+            if 60 < x < ancho - 60 and 60 < y < alto - 40:
+                fila.update(n=pr.get("NAME_ES") or pr["NAME"], x=x, y=y)
+                tam[len(paises)] = pr.get("POP_EST") or 0
+            paises.append(fila)
+    _rotular(paises, tam, [(0, 0, 1150, 190)] + [(p[0] - 200, p[1] - 170, p[0] + 200, p[1] + 100) for p in puntos], ancho)
+    return dict(puntos=puntos, paises=paises)
 
 
 def codigo(seg, duration_f, titulo, video=""):
     aid, texto = seg["atlas_id"], seg.get("covers_text", "")
     base, extra = PLANTILLA.read_text(), ""
     if aid == "V04":
-        comp, props = "Recorrido", dict(zip(("origen", "destino"), seg["lugares"]))
+        comp, props = "Recorrido", dict(zip(("origen", "destino"), seg["lugares"]), modo=(zlib.crc32(video.encode()) + 1) % 3)
         extra = "\nconst MAPA = " + json.dumps(mapa(*seg["lugares"])) + ";"     # aparte: numeros.py lee solo PROPS
     elif aid == "V06":
         comp, props = "Compara", comparacion(texto)

@@ -61,7 +61,7 @@ def api_post(path, headers, payload=None, file_path=None):
         data = json.dumps(payload).encode("utf-8")
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    with urllib.request.urlopen(req, timeout=120) as r:
+    with urllib.request.urlopen(req, timeout=600) as r:
         return json.loads(r.read().decode("utf-8"))
 
 def api_get(path, headers):
@@ -86,6 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description="SRT Single — transcribe MP3 con AssemblyAI")
     parser.add_argument("carpeta", help="Carpeta del video")
     parser.add_argument("--canal", default="", help="Nombre del canal para leer config (ej: botica)")
+    parser.add_argument("--completo", action="store_true", help="Transcribe todo el audio, sin el corte del canal")
     args = parser.parse_args()
 
     char_folder = pathlib.Path(args.carpeta)
@@ -130,6 +131,8 @@ def main():
         alert(f"No se pudo medir duración del MP3 ({e}). Abortando.")
         sys.exit(1)
     print(f"[PRE] Duración MP3: {mp3_duration:.1f}s ({mp3_duration/60:.1f} min)")
+    if args.completo:      # la app necesita los tiempos de TODO el audio, no solo de los primeros minutos del canal
+        CUT_SECONDS = int(mp3_duration) + 60
     if mp3_duration < MIN_MP3_DURATION:
         msg = (f"MP3 dura solo {mp3_duration:.0f}s ({mp3_duration/60:.1f} min) — "
                f"se esperaban al menos {MIN_MP3_DURATION//60} min. "
@@ -213,6 +216,15 @@ def main():
         print(f"✓ Cobertura SRT OK ({srt_end/60:.1f} min ≥ {min_expected/60:.1f} min mínimo)")
 
     print(f"✓ SRT guardado: {out_srt} ({lines} líneas, primeros {CUT_SECONDS//60} min)")
+    import verificar_voz      # ai33 podría devolver un audio ajeno: se compara con esta misma transcripción
+    verificar_voz.exigir_srt(char_folder, out_srt, completo=mp3_duration <= CUT_SECONDS and srt_end >= min_expected)
+    try:  # el segundo de cada palabra ya viene en esta transcripción: así la línea de tiempo no tiene que volver a escuchar el audio
+        import tiempos_palabras
+        if mp3_duration > CUT_SECONDS:
+            raise ValueError("se transcribió solo una parte del audio")
+        print(f"✓ Segundo exacto de {tiempos_palabras.guardar(mp3_file, resp.get('words') or [])} palabras guardado")
+    except Exception as e:
+        print(f"⚠ sin tiempos por palabra ({str(e)[:80]}): la línea de tiempo escuchará el audio (tarda)")
     try:  # duración del audio al historial
         import estructuras
         if not estructuras.anotar_duracion(char_folder, mp3_duration):

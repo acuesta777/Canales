@@ -70,7 +70,11 @@ def completar(carpeta, textos, puntajes, nombre, plan=None):
                 continue
             busquedas += 1
             try:
-                res = [r for r in brave_search(consulta(nombre, t), key, 12) if score_result(r) >= 0][:6]
+                import identidad
+                que = consulta(nombre, t)
+                suya = identidad.ficha(carpeta) if que == nombre else None      # el protagonista: con apodo y oficio, y sin tocayos
+                res = [r for r in brave_search(identidad.completo(suya) if suya else que, key, 30) if score_result(r) >= 0
+                       and (not suya or identidad.es_de_el(suya, r.get("title"), r.get("url")))][:6]
             except Exception as e:
                 print(f"  ⚠ Brave falló en hueco {j}: {str(e)[:80]}"); continue
             for k, r in enumerate(res):

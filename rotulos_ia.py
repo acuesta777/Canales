@@ -46,7 +46,7 @@ def _pregunta(nombre, alias, lote):
         "REGLAS: usa SOLO datos que están en el texto de los tramos (nada inventado); no acuses a nadie ni afirmes delitos; titulo en MAYÚSCULAS, máximo 28 caracteres; "
         "texto (línea pequeña) en MAYÚSCULAS, máximo 30 caracteres: qué es (HIJAS DEL CANTANTE, FECHA, EDAD, MONTO…); ancla = las 1 a 3 primeras palabras EXACTAS del tramo con las que se dice eso "
         "(copiadas tal cual); no repitas el mismo rótulo; no pongas más de 1 por tramo ni más de 14 en total en este grupo; al protagonista solo rotúlalo la primera vez que aparece.\n"
-        'Responde SOLO un JSON: [{"n": 3, "ancla": "las hijas", "titulo": "LILIANA Y LILIBETH", "texto": "HIJAS DEL CANTANTE"}]\n\n'
+        'Responde SOLO un JSON: [{"n": 3, "ancla": "las hijas", "titulo": "LILIANA Y LILIBETH", "texto": "HIJAS DEL CANTANTE", "persona": true}]  (persona: true si el titulo es el nombre de una o varias personas; si no, false)\n\n'
         + "\n".join(f"[{t['n']}] {t['texto']}" for t in lote))
 
 
@@ -104,7 +104,7 @@ def generar(carpeta, forzar=False):
             continue
         if out and t - out[-1]["t"] < SEPARACION:
             continue
-        out.append({"t": round(t, 2), "fin": round(t + DURA, 2), "titulo": titulo, "texto": texto, "tercio": True})
+        out.append({"t": round(t, 2), "fin": round(t + DURA, 2), "titulo": titulo, "texto": texto, "tercio": True, **({"persona": x["persona"]} if isinstance(x.get("persona"), bool) else {})})
     for a, b in zip(out, out[1:]):
         a["fin"] = min(a["fin"], round(b["t"] - 0.2, 2))
     salida.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")

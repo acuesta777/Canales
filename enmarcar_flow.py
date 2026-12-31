@@ -91,8 +91,8 @@ def preparar(carpeta, log=print):
     if not segs:
         return {}
     et = etiquetas(carpeta, segs, log)
-    semilla = int.from_bytes(pathlib.Path(carpeta).name.encode()[:6].ljust(6, b"0"), "big") % 10 ** 6
-    return {_nombre(s): (sp, et.get(str(s.get("segment_id")), "ARCHIVO")) for s, sp in zip(segs, marco_flow.plan(len(segs), semilla, oscuras=(pathlib.Path(carpeta) / "05-montaje" / "tramos.json").exists()))}
+    import marcos
+    return {_nombre(s): (sp, et.get(str(s.get("segment_id")), "ARCHIVO")) for s, sp in zip(segs, marcos.para_video(carpeta, "flow", len(segs)))}
 
 
 if __name__ == "__main__":
@@ -129,22 +129,26 @@ def enmarcar_web(carpeta, log=print):
         return 0
     t = json.loads((carpeta / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))
     segs = sorted([s for s in t.get("visual_timeline", []) if s.get("type") in ("imagen_web", "imagen_real_x")], key=lambda s: s.get("start_seconds", 0))
-    oscuras = (carpeta / "05-montaje" / "tramos.json").exists()
-    semilla = int.from_bytes(carpeta.name.encode()[:6].ljust(6, b"0"), "big") % 10 ** 6
-    flow = segmentos_flow(carpeta)
-    usados = {(s["estilo"], s["paleta"]) for s in marco_flow.plan(len(flow), semilla, oscuras=oscuras)} if flow else set()
-    specs = iter([s for s in marco_flow.plan(900, semilla + 7, oscuras=oscuras) if (s["estilo"], s["paleta"]) not in usados])
     sin = carpeta / "03-imagenes" / "_sin_marco"
+    usados = set()      # diseños ya puestos en este video: la card que no cambió conserva el suyo; la nueva toma uno libre
+    for j in sin.glob("*.json"):
+        try:
+            sp = json.loads(j.read_text(encoding="utf-8")).get("spec") or {}
+            usados.add((sp.get("estilo"), sp.get("paleta")))
+        except Exception:
+            pass
+    import marcos
+    specs = iter([s for s in marcos.para_video(carpeta, "web", len(segs) + len(usados) + 1) if (s["estilo"], s["paleta"]) not in usados])
     hechas = 0
     for s in segs:
         clip = pathlib.Path(s.get("clip_path") or carpeta / "03-imagenes" / f"imagen_{s['type']}_{s.get('segment_id', 0)}.mp4")
         if s["type"] != "imagen_web" or not clip.exists() or not web_va_enmarcada(clip):
             continue
-        spec = next(specs)
         marca = sin / (clip.name + ".json")
         hecho = json.loads(marca.read_text(encoding="utf-8")) if marca.exists() else {}
-        if hecho.get("mtime") == int(clip.stat().st_mtime) and hecho.get("spec") == spec and hecho.get("etq") == "":
+        if hecho.get("mtime") == int(clip.stat().st_mtime) and hecho.get("spec") and hecho.get("etq") == "":
             continue
+        spec = next(specs)
         sin.mkdir(exist_ok=True)
         crudo = sin / clip.name
         if hecho.get("mtime") != int(clip.stat().st_mtime):      # el clip es nuevo (sin marco): ese es el crudo
@@ -180,7 +184,7 @@ def enmarcar_flow_cards(carpeta, log=print):
             continue
         marca = sin / (clip.name + ".json")
         hecho = json.loads(marca.read_text(encoding="utf-8")) if marca.exists() else {}
-        if hecho.get("mtime") == int(clip.stat().st_mtime) and hecho.get("spec") == spec and hecho.get("etq") == etq:
+        if hecho.get("mtime") == int(clip.stat().st_mtime) and hecho.get("spec") and hecho.get("etq") == etq:
             continue
         sin.mkdir(exist_ok=True)
         crudo = sin / clip.name

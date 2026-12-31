@@ -42,7 +42,7 @@ def mejor_instante(clip, n=14):
 
 def _spec(salida, clip):
     """Marco (fondo, color y estilo) que no repite el de ninguna imagen web / Flow / fotograma de este video."""
-    import marco_flow
+    import marcos
     carpeta = salida.resolve().parent.parent.parent
     usados = set()
     for j in list((carpeta / "03-imagenes" / "_sin_marco").glob("*.json")) + list((carpeta / "clips" / "fotos").glob("collage_fotograma_*.json")):
@@ -51,11 +51,8 @@ def _spec(salida, clip):
             usados.add((d.get("estilo"), d.get("paleta")))
         except Exception:
             pass
-    semilla = int(hashlib.md5(clip.name.encode()).hexdigest()[:6], 16) % 10 ** 6
-    for sp in marco_flow.plan(900, semilla, oscuras=(carpeta / "05-montaje" / "tramos.json").exists()):
-        if (sp["estilo"], sp["paleta"]) not in usados:
-            return sp
-    return marco_flow.plan(1, semilla)[0]
+    disenos = marcos.para_video(carpeta, "fotograma", len(usados) + 1)
+    return next((sp for sp in disenos if (sp["estilo"], sp["paleta"]) not in usados), disenos[-1])
 
 
 def crear(clip, salida, dur=None):

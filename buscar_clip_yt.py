@@ -59,12 +59,15 @@ def clip_para_hueco(carpeta, t_hueco, dur=5, n_videos=3, consulta=None, visual=N
     carpeta = pathlib.Path(carpeta).resolve()
     nombre = _nombre_personaje(carpeta)
     texto = " ".join(t for a, b, t in _srt(carpeta) if b > t_hueco - 2 and a < t_hueco + dur + 2)
-    q = consulta or f"{_q(nombre, texto)} highlights"
+    import identidad
+    ficha = identidad.ficha(carpeta)
+    base, que = identidad.completo(ficha), _q(nombre, texto)
+    q = consulta or f"{base if que == nombre else que} {(ficha['videos'] or ['entrevista'])[0]}"
     print(f"hueco {t_hueco}s | texto: {texto[:120]}\nconsulta: {q}")
     tokens = [t for t in _norm(nombre).split() if len(t) > 2]
     cand = []
-    for qq in dict.fromkeys([q, f"{nombre} highlights", f"{nombre} mejores jugadas"]):   # de lo específico a lo general
-        cand = [v for v in buscar_videos(qq, 12) if any(t in _norm(v["titulo"]) for t in tokens) and 20 <= v["dur"] <= 900][:n_videos]
+    for qq in dict.fromkeys([q, *(f"{base} {x}" for x in [*ficha["videos"][:2], "entrevista"])]):   # de lo específico a lo general
+        cand = [v for v in buscar_videos(qq, 12) if any(t in _norm(v["titulo"]) for t in tokens + _norm(ficha["apodo"]).split()[-1:]) and not any(identidad.llano(x) in identidad.llano(v["titulo"] + " " + v["canal"]) for x in ficha["tocayos"]) and 20 <= v["dur"] <= 900][:n_videos]
         if cand:
             break
         print("  sin candidatos con:", qq)

@@ -21,6 +21,7 @@ Reglas antidesmonetización que el texto debe cumplir:
 - Nunca: increíble, impactante, brutal, alucinante, tremendo, fascinante, sorprendente, épico, extraordinario, cabe destacar, el cual, lo cual,
   a lo largo de su trayectoria, un antes y un después, huella imborrable.
 - Sin párrafos que aclaren o comenten las fuentes.""" + "\n- " + (SIN_NOTAS := (
+    "Los medios se nombran como los diría una persona: NUNCA una dirección de internet («13.cl», «trece punto ce ele», «Colombia.com»); se dice «Canal 13 de Chile» con el número en letras, o «un medio colombiano». "
     "Lo que no está confirmado se cuenta como «se rumora», «según tal medio» o «se dice», o se quita. PROHIBIDO narrar tu investigación: "
     "El narrador NO defiende ni excusa a nadie: nada de aclaraciones que suenen a lavarle la cara («no hay pruebas contra…», «hay que ser justos», "
     "«nadie puede juzgar», «quizá tenía sus razones»). La versión de cada parte se cuenta como lo que esa parte dijo («ella asegura…»), sin tomar partido. "
@@ -136,7 +137,7 @@ REGLAS_MEDIBLES = (
     "- Ningún párrafo de más de 90 palabras. Al menos 12 % de frases cortas de impacto (8 palabras o menos). Frase media entre 8 y 22 palabras.\n"
     "- No repitas el arranque de frase: nunca más de 5 frases que empiecen igual («Lo que…», «Según el…», «Piensa…»). Varía: dato, pregunta, frase seca, cita.\n"
     "- Ninguna frase repetida literalmente. Máximo 2 frases típicas de IA («cabe destacar», «sin lugar a dudas», «no es solo X, es Y») y ninguna raya larga «—».\n"
-    "- Todo número, año, cifra y sigla con dígitos va escrito en letras para la voz («dos mil veintitrés», «trece punto cl», «NTN veinticuatro»).\n"
+    "- Todo número, año, cifra y sigla con dígitos va escrito en letras para la voz («dos mil veintitrés», «NTN veinticuatro»).\n"
     "- Sin enlaces, negritas, viñetas ni títulos dentro del texto. Al menos 4 emociones distintas en las etiquetas [..].\n"
     "- Cada bloque termina dejando algo abierto, y cada uno de forma DISTINTA: una afirmación seca, un dato que se promete y aún no se da, una frase de dos palabras, una cita, una pregunta, un «y sin embargo…». "
     "Nunca más de 3 finales de párrafo con el mismo arranque (no todo «Pero ¿…?»). Nunca cierres un bloque con un resumen.\n")

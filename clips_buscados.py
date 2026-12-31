@@ -16,7 +16,7 @@ contra una descripción VISUAL del hueco (el nombre del personaje se quita: si n
 → reparte sin repetir tramos → baja 720p solo de los videos usados y corta (ffmpeg).
 Los clips quedan en clips/google/buscado_*.mp4 y se registran en clips/google/_buscados.json (hueco → archivo);
 armar_relleno.py los aplica a esos turnos. Después: python3 armar_relleno.py <carpeta> --propuesta"""
-import json, os, pathlib, re, subprocess, sys
+import json, os, pathlib, re, subprocess, sys, tempfile
 
 RAIZ = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(RAIZ))
@@ -85,10 +85,13 @@ def main(carpeta, desde=0, max_huecos=80, umbral=0.20, n_videos=8, urls=None, vd
     # 1) videos candidatos (consultas generales: el filtrado fino lo hace CLIP por fotograma)
     dados = _fuentes_dadas(urls, vdir, cache)
     vistos, cand = {v["id"] for v in dados}, list(dados)
-    consultas = [] if solo else [f"{nombre} highlights", f"{nombre} mejores jugadas", f"{nombre} best plays", f"{nombre} career", f"{nombre} entrevista"]
+    import identidad
+    ficha = identidad.ficha(carpeta)
+    base = " ".join(x for x in (nombre, ficha["apodo"]) if x) if ficha["apodo"] else identidad.completo(ficha)
+    consultas = [] if solo else [f"{base} {x}" for x in dict.fromkeys([*ficha["videos"], "entrevista", "historia"])]      # según su oficio: conciertos, goles, discursos…
     for q in consultas:
         for v in buscar_videos(q, 12):
-            if v["id"] not in vistos and any(t in _norm(v["titulo"]) for t in toks) and 20 <= v["dur"] <= 900:
+            if v["id"] not in vistos and identidad.es_de_el(ficha, v["titulo"], v["canal"], q if not ficha["tocayos"] else "") and any(t in _norm(v["titulo"]) for t in toks + _norm(ficha["apodo"]).split()[-1:]) and 20 <= v["dur"] <= 900:
                 vistos.add(v["id"]); cand.append(v)
     cand = cand[:n_videos + len(dados)]
     print("videos:", [(v["id"], v["titulo"][:35], v["dur"]) for v in cand])
@@ -124,20 +127,42 @@ def main(carpeta, desde=0, max_huecos=80, umbral=0.20, n_videos=8, urls=None, vd
     for k, (vid, i) in enumerate(indice):
         por_video.setdefault(vid, []).append(k)
     usados, elegidos = [], {}
+    import clip_texto, letreros      # ventanas con un letrero ajeno escrito encima: no se eligen (se lee solo la que se va a usar)
+    leidos, con_subt = {}, {}
+
+    def con_letrero(vid, ks):
+        if vid not in con_subt:
+            con_subt[vid] = clip_texto.analizar_referencia(cache / f"{vid}_360.mp4", carpeta) == "todo"
+        faltan = [k for k in ks if k not in leidos]
+        if faltan:      # en tamaño completo: en las miniaturas de `frames` no se lee la letra pequeña
+            a = indice[faltan[0]][1]
+            with tempfile.TemporaryDirectory() as tmp:
+                subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", str(a), "-i", str(cache / f"{vid}_360.mp4"), "-t", str(indice[faltan[-1]][1] - a + 1),
+                                "-vf", "fps=2,scale=640:-2", "-q:v", "3", f"{tmp}/%03d.jpg"], check=True)
+                fotos = sorted(pathlib.Path(tmp).glob("*.jpg"))
+                r = letreros._leer(fotos) if fotos else {}
+                malos = {a + n // 2 for n, f in enumerate(fotos) if letreros.es_letrero(r[str(f)], con_subt[vid])}
+            leidos.update({k: indice[k][1] in malos for k in faltan})
+        return {k for k in ks if leidos[k]}
     orden = sorted(range(len(huecos)), key=lambda j: huecos[j]["inicio"])
     for j in orden:
         h = huecos[j]
         largo = max(3, min(7, -int(-(h["fin"] - h["inicio"]) // 1)))
-        mejor = (-1.0, None, 0)
-        for vid, ks in por_video.items():
-            fila = [S[j][k] for k in ks]
-            suma = sum(fila[:largo])
-            for i in range(0, max(len(fila) - largo, 0) + 1):
-                if i:
-                    suma += fila[i + largo - 1] - fila[i - 1]
-                if suma / largo > mejor[0] and not any(x in con_tele for x in ks[i:i + largo + 1]) and not any(vid == u[0] and i < u[2] + 8 and u[1] < i + largo + 8 for u in usados):
-                    mejor = (suma / largo, vid, i)
-        p, vid, i = mejor
+        while True:
+            mejor = (-1.0, None, 0)
+            for vid, ks in por_video.items():
+                fila = [S[j][k] for k in ks]
+                suma = sum(fila[:largo])
+                for i in range(0, max(len(fila) - largo, 0) + 1):
+                    if i:
+                        suma += fila[i + largo - 1] - fila[i - 1]
+                    if suma / largo > mejor[0] and not any(x in con_tele for x in ks[i:i + largo + 1]) and not any(vid == u[0] and i < u[2] + 8 and u[1] < i + largo + 8 for u in usados):
+                        mejor = (suma / largo, vid, i)
+            p, vid, i = mejor
+            escritos = con_letrero(vid, por_video[vid][i:i + largo + 1]) if vid and p >= umbral else set()
+            if not escritos:
+                break
+            con_tele |= escritos      # vetados: se busca la siguiente mejor ventana
         if vid and p >= umbral:
             usados.append((vid, i, i + largo))
             elegidos[j] = (vid, i, largo, p)
@@ -148,6 +173,10 @@ def main(carpeta, desde=0, max_huecos=80, umbral=0.20, n_videos=8, urls=None, vd
     destino.mkdir(parents=True, exist_ok=True)
     reg_p = destino / "_buscados.json"
     reg = json.loads(reg_p.read_text(encoding="utf-8")) if reg_p.exists() else {}
+    for j, h in enumerate(huecos):      # un clip de una pasada anterior que hoy se descartaría por su letrero no se queda
+        m = re.match(r"buscado_(.+)_(\d+)\.mp4$", reg.get(str(round(h["inicio"])), ""))
+        if j not in elegidos and m and m[1] in por_video and con_letrero(m[1], por_video[m[1]][int(m[2]):int(m[2]) + 8]):
+            reg.pop(str(round(h["inicio"])))
     for vid in sorted({e[0] for e in elegidos.values()}):
         mp4 = cache / f"{vid}_720.mp4"
         if not mp4.exists():
@@ -175,6 +204,7 @@ def main(carpeta, desde=0, max_huecos=80, umbral=0.20, n_videos=8, urls=None, vd
         print(f"  {h['inicio']:7.1f}s ← {vid} {i}-{i+largo}s afinidad {p:.3f} | {textos[j][:55]}")
     reg_p.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
     print(f"listo: {hechos} clips en {destino}")
+    __import__("conteo_clips").anotar(carpeta, huecos=len(huecos), encontrados=hechos)
 
 
 if __name__ == "__main__":

@@ -201,6 +201,9 @@ def marco(spec, etiqueta):
 
 def enmarcar(src, dst, spec, etiqueta, tmp=None):
     """Clip + marco → clip 1920x1080 de la misma duración. True si salió."""
+    if "variante" in spec:      # diseños nuevos (marcos.py); los de antes se siguen dibujando aquí
+        import marcos
+        return marcos.enmarcar(src, dst, spec, etiqueta, tmp=tmp, fps=FPS)
     src, dst = pathlib.Path(src), pathlib.Path(dst)
     tmp = pathlib.Path(tmp or dst.parent)
     tag = hashlib.md5(str(dst).encode()).hexdigest()[:8]

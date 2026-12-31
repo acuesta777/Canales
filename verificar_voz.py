@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Comprueba que el audio generado diga el guion: lo transcribe con Whisper (local, sin costo) y compara palabras.
+"""Comprueba que el audio generado diga el guion: compara el .srt con el .txt (exigir_srt, lo llama srt_single.py; no añade espera).
+Suelto, sin .srt, lo transcribe con Whisper (local, sin costo; tarda).
 Y revisa que la voz no salte a otro tono (revisar_tono).
 Uso suelto: python3 verificar_voz.py audio.mp3 guion.txt"""
-import array, difflib, pathlib, re, shutil, statistics as st, subprocess, sys, tempfile, unicodedata
+import array, difflib, pathlib, re, shutil, statistics as st, subprocess, sys, tempfile, time, unicodedata
 
 MINIMO = 0.70   # las cifras en letras las transcribe como dígitos y bajan un poco; un audio ajeno da casi 0
 WHISPER = shutil.which("whisper") or "/opt/homebrew/bin/whisper"
@@ -29,20 +30,27 @@ def revisar(mp3, texto):
     return 2 * sum(x.size for x in bloques) / max(1, len(a) + len(b)), oido
 
 
-def exigir(mp3, texto):
-    """Si el audio no dice el guion, lo aparta como _malo.mp3 y detiene el proceso."""
-    print("Comprobando que el audio diga el guion…", flush=True)
-    nota, oido = revisar(mp3, texto)
-    if nota is None:
-        print(f"⚠ No se pudo comprobar la voz ({oido}). Escúchala antes de usarla.")
+def exigir_srt(carpeta, srt, completo=True):
+    """El audio dice el guion: compara el .srt recién hecho con el .txt (sin transcribir otra vez). completo=False si el .srt solo cubre el principio.
+    Si es otro audio, aparta voz, partes y .srt en _backup y detiene el proceso (no se regraba solo)."""
+    c, srt = pathlib.Path(carpeta).resolve(), pathlib.Path(srt).resolve()
+    txt = c / f"{c.name}.txt"
+    if not txt.exists():
+        print("⚠ No comparé la voz con el guion: falta el .txt")
         return
+    oido = " ".join(l for l in srt.read_text(encoding="utf-8").splitlines() if l.strip() and "-->" not in l and not l.strip().isdigit())
+    a, b = palabras(txt.read_text(encoding="utf-8")), palabras(oido)
+    iguales = sum(x.size for x in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks())
+    nota = 2 * iguales / max(1, len(a) + len(b)) if completo else iguales / max(1, len(b))
     if nota >= MINIMO:
-        print(f"✓ Voz comprobada: coincide {nota:.0%}")
+        print(f"✓ La voz dice el guion: coincide {nota:.0%}", flush=True)
         return
-    mp3 = pathlib.Path(mp3)
-    malo = mp3.with_name(mp3.stem + "_malo.mp3")
-    mp3.replace(malo)
-    print(f"⛔ EL AUDIO NO DICE EL GUION (coincide {nota:.0%}). Apartado en {malo}. Vuelve a generar.\n   Se oye: {oido.strip()[:300]}")
+    dest = c / "_backup" / f"voz_no_coincide_{time.strftime('%Y%m%d_%H%M%S')}"
+    dest.mkdir(parents=True, exist_ok=True)
+    for f in (c / f"{c.name}.mp3", c / "_partes_voz", c / f"_{c.name}_sin_intro.mp3", srt):
+        if f.exists():
+            shutil.move(str(f), str(dest / f.name))
+    print(f"⛔ EL AUDIO NO DICE EL GUION (coincide {nota:.0%}). Lo aparté en {dest.relative_to(c)}. No se regrabó nada.\n   Se oye: {oido[:300]}", flush=True)
     sys.exit(4)
 
 

@@ -106,7 +106,7 @@ def render(seg, carpeta, out_mp4, foto=None, titular=None):
             code = code[max(code.find("import "), 0):]
             (d / "Composition.tsx").write_text(code)
             tmp = d / "salida.mp4"
-            p = subprocess.run(["npx", "remotion", "render", "index.tsx", "Composition", str(tmp), "--overwrite", "--muted",
+            p = subprocess.run(["npx", "remotion", "render", "index.tsx", "Composition", str(tmp), "--overwrite", "--muted", "--bundle-cache=false",
                                 "--scale=0.6666666666666666"], cwd=d, capture_output=True, text=True, timeout=max(60, int(TOPE - (time.time() - t0))))
             if p.returncode:
                 error = f"\n\nTu código falló: {p.stderr[-900:]}\nCódigo:\n{code}\nCorrígelo."

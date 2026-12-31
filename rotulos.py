@@ -5,6 +5,10 @@ import json, re, subprocess, tempfile
 from pathlib import Path
 
 DURA = 3.5
+ENTRA, SALE = 0.35, 0.6      # el rótulo entra deslizándose y se va desvaneciendo; antes desaparecía de golpe
+QUEDA = 4.5                  # segundos que dura el tercio inferior, con la entrada y la salida
+# sitios del tercio inferior, por turnos: abajo izquierda, abajo derecha, abajo centro, arriba centro -> (x, y, de qué lado entra)
+LUGARES = (("W/24", "H-h-H/9", -1), ("W-w-W/24", "H-h-H/9", 1), ("(W-w)/2", "H-h-H/12", 0), ("(W-w)/2", "H/14", 0))
 NOMBRE = r"((?:[A-ZÁÉÍÓÚÑ][\wáéíóúñ]+(?: (?=[A-ZÁÉÍÓÚÑ]))?){2,4})"
 REGLAS = (  # (patrón, título, texto fijo o None = el nombre capturado)
     (rf"\b[Ss]u padre,? (?:{NOMBRE})?", "SU PADRE", None),
@@ -127,6 +131,91 @@ def numeros_sin_repetir(nums, rots):
     return [n for n in nums if not any(n["t"] < r["fin"] and n["fin"] > r["t"] for r in rots)]
 
 
+def _solo_el(carpeta, rutas):
+    """{ruta: True si en esa foto hay UNA cara y es la del protagonista}. Se mira una vez por foto (05-montaje/caras_rotulos.json)."""
+    import caras_protagonista
+    f = carpeta / "05-montaje" / "caras_rotulos.json"
+    memo = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    clave = {r: f"{Path(r).name}|{(carpeta / r).stat().st_size}" for r in set(rutas) if (carpeta / r).exists()}
+    faltan = [r for r, k in clave.items() if k not in memo]
+    if faltan:
+        try:
+            caras = subprocess.run([str(caras_protagonista.RAIZ / "leer_caras"), *(str(carpeta / r) for r in faltan)], capture_output=True, text=True, check=True).stdout
+            cuantas = {Path(l.partition("\t")[0]).name: len([c for c in l.partition("\t")[2].split(";") if c.strip()]) for l in caras.splitlines()}
+            d = caras_protagonista.parecidos(carpeta, [carpeta / r for r in faltan])
+            for r in faltan:
+                n = Path(r).name
+                memo[clave[r]] = bool(d) and cuantas.get(n) == 1 and d["cuadros"].get(n, 0) >= d["limite"]
+            f.write_text(json.dumps(memo, ensure_ascii=False, indent=0), encoding="utf-8")
+        except Exception as e:      # sin guardar: la próxima vez se vuelve a mirar
+            print(f"  ⚠ rótulos: no se pudieron comparar las caras ({str(e)[:100]})")
+    return {r: memo.get(k, False) for r, k in clave.items()}
+
+
+def sin_nombre_ajeno(carpeta, segmentos, rots):
+    """El nombre de otra persona solo se escribe sobre una imagen buscada para ESA persona. Sobre un clip o una foto del protagonista parecería
+    que él es ella («LILA MORILLO, ESPOSA DEL CANTANTE» sobre el Puma). Fechas, cifras y el nombre del protagonista no cambian."""
+    import identidad, validar_fotos
+    f = carpeta / "05-montaje" / "identidad.json"
+    d = {"nombre": "", "apodo": "", "oficio": "", **(json.loads(f.read_text(encoding="utf-8")) if f.exists() else {})}
+    suyo = set(identidad.llano(f"{d['nombre']} {d['apodo']} de la los las el y").split())
+    tr = carpeta / "05-montaje" / "tramos.json"
+    gente = [t.get("busqueda") for t in (json.loads(tr.read_text(encoding="utf-8")) if tr.exists() else []) if t.get("persona") in ("familiar", "otra")]
+    gente += [f"{s.get('mencion', '')} {s.get('busqueda', '')}" for s in segmentos if s.get("persona") in ("familiar", "otra")]
+    conocidos = {n for q in gente for n in validar_fotos.nombres_propios(q, d)}
+
+    def ajeno(r):
+        """Nombres de otra persona que lleva el rótulo; vacío si es una fecha, una cifra o el protagonista."""
+        texto = r["texto"] if r["titulo"] in ("SU PADRE", "SU MADRE", "SE CASÓ CON") else r["titulo"]
+        w = {x for x in identidad.llano(texto).split() if x not in suyo and len(x) > 2}
+        return w if r.get("persona") or (r.get("persona") is None and w & conocidos) else set()
+
+    def debajo(r, w):
+        return next((s for s in segmentos if s.get("type") == "imagen_web" and s["start_seconds"] <= r["t"] + 0.6 and s["end_seconds"] >= r["t"] + 1.5
+                     and "(no se halló" not in (s.get("ia_prompt") or "") and w & set(identidad.llano(f"{s.get('mencion', '')} {s.get('busqueda', '')}").split())), None)
+    def confirmada(s):
+        """¿La página de donde salió esa foto habla de esa persona? Sin ficha de origen no se puede saber: vale."""
+        exige = validar_fotos.exigencia(s.get("busqueda", ""), s.get("persona", ""), d) if d["nombre"] else None
+        o = validar_fotos.origen(carpeta / s["imagen"]) if s.get("imagen") else ("", "")
+        return not exige or not any(o) or exige(*o)
+
+    pares = [(r, w, debajo(r, w) if w else None) for r in rots for w in [ajeno(r)]]
+    solo = _solo_el(carpeta, [s["imagen"] for _, _, s in pares if s and s.get("imagen")])
+    out = []
+    for r, w, s in pares:
+        if not w:
+            out.append(r)
+        elif s and not solo.get(s.get("imagen")) and confirmada(s):
+            out.append({**r, "fin": min(r["fin"], round(s["end_seconds"], 2))})
+    return out
+
+
+def durar(rots, segmentos):
+    """El tercio inferior dura QUEDA segundos, sin pisar al rótulo siguiente ni meterse en un plano animado (ya trae su texto)."""
+    planos = [s["start_seconds"] for s in segmentos if s.get("type") == "plano_animado"]
+    out = []
+    for r in rots:
+        if r.get("tercio") and abs(r["fin"] - r["t"] - DURA) < 0.05:      # si alguien le puso otra duración, se respeta
+            tope = min([x["t"] - 0.2 for x in rots if x["t"] > r["t"]] + [p for p in planos if p > r["t"]] + [r["t"] + QUEDA])
+            r = {**r, "fin": round(max(tope, r["t"] + 1), 2)}
+        out.append(r)
+    return out
+
+
+def colocar(carpeta, rots):
+    """El sitio de cada tercio inferior: va rotando por LUGARES. Durante la opinión se queda abajo a la izquierda (arriba y a la derecha ya hay algo)."""
+    f = carpeta / "opinion_tramo.json"
+    op = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+    turno, out = 0, []
+    for r in rots:
+        if r.get("tercio"):
+            en_op = op and r["t"] < op["fin"] and r["fin"] > op["inicio"]
+            r = {**r, "lugar": 0 if en_op else turno % len(LUGARES)}
+            turno += 1
+        out.append(r)
+    return out
+
+
 def lista_rotulos(carpeta):
     """Los rótulos del video (los mismos que pone el render): timeline.json -> "rotulos"; si no existen se calculan y se guardan.
     El dashboard los usa para mostrarlos sobre cada card. -> (data, lista) o (data, None) si no hay con qué calcularlos."""
@@ -146,7 +235,8 @@ def lista_rotulos(carpeta):
         data["rotulos"] = detectar(atlas.palabras(atlas.parse_srt(str(srt))))
         if ruta.exists():
             ruta.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    return data, data["rotulos"]
+    segs = data.get("visual_timeline", [])
+    return data, colocar(carpeta, sin_nombre_ajeno(carpeta, segs, durar(data["rotulos"], segs)))
 
 
 def poner(carpeta, video, en_pantalla=None):
@@ -158,7 +248,7 @@ def poner(carpeta, video, en_pantalla=None):
     info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries",
                                                "stream=width:format=duration", "-of", "json", str(video)]))
     ancho, dur = info["streams"][0]["width"], float(info["format"]["duration"])
-    lista = [r for r in data["rotulos"] if r["t"] < dur - 0.5]
+    lista = [r for r in _lst if r["t"] < dur - 0.5]
     tramo = carpeta / "opinion_tramo.json"
     op = json.loads(tramo.read_text()) if tramo.exists() else None
     if op and op["inicio"] < dur - 0.5:   # que se sepa quién habla: rótulo durante toda la opinión, arriba a la derecha
@@ -172,17 +262,32 @@ def poner(carpeta, video, en_pantalla=None):
     with tempfile.TemporaryDirectory() as tmp:
         cmd, grafo, prev = ["ffmpeg", "-y", "-v", "error", "-i", str(video)], [], "0:v"
         grupos = {}   # un solo dibujo por rótulo distinto: con cientos de imágenes no se abren cientos de entradas
+        tercios = [r for r in lista if r.get("tercio")]
         for r in lista:
-            lugar = "W/24:H-h-H/9" if r.get("tercio") else "W-w-W/50:H-h-H/30" if r.get("abajo") else "W-w-W/50:H/40" if r.get("derecha") else "W/50:H/40"
-            grupos.setdefault((r["titulo"], r["texto"], lugar, bool(r.get("tercio"))), []).append(f"between(t,{r['t']},{r['fin']})")
-        for i, ((titulo, texto_r, lugar, tercio), cuando) in enumerate(grupos.items()):
-            _dibujar(titulo, texto_r, ancho, f"{tmp}/{i}.png", tercio)
+            if r.get("tercio"):
+                continue
+            lugar = "W-w-W/50:H-h-H/30" if r.get("abajo") else "W-w-W/50:H/40" if r.get("derecha") else "W/50:H/40"
+            grupos.setdefault((r["titulo"], r["texto"], lugar), []).append(f"between(t,{r['t']},{r['fin']})")
+        for i, ((titulo, texto_r, lugar), cuando) in enumerate(grupos.items()):
+            _dibujar(titulo, texto_r, ancho, f"{tmp}/{i}.png")
             cmd += ["-i", f"{tmp}/{i}.png"]
             grafo.append(f"[{prev}][{i + 1}:v]overlay={lugar}:enable='{'+'.join(cuando)}'[v{i}]")
             prev = f"v{i}"
+        n = len(grupos)
+        for j, r in enumerate(tercios):      # cada uno con su entrada, su salida y su sitio
+            dura = r["fin"] - r["t"]
+            entra, sale = min(ENTRA, dura / 4), min(SALE, dura / 3)
+            x, y, lado = LUGARES[r["lugar"]]
+            frena = f"pow(max(0,1-(t-{r['t']})/{entra:.2f}),2)"
+            x, y = (f"{x}+({lado})*W/20*{frena}", y) if lado else (x, f"{y}{'-' if y == 'H/14' else '+'}H/20*{frena}")
+            _dibujar(r["titulo"], r["texto"], ancho, f"{tmp}/t{j}.png", True)
+            cmd += ["-loop", "1", "-framerate", "30", "-t", f"{dura:.2f}", "-i", f"{tmp}/t{j}.png"]
+            grafo.append(f"[{n + j + 1}:v]format=rgba,fade=t=in:st=0:d={entra:.2f}:alpha=1,fade=t=out:st={dura - sale:.2f}:d={sale:.2f}:alpha=1,setpts=PTS+{r['t']}/TB[r{j}]")
+            grafo.append(f"[{prev}][r{j}]overlay=x='{x}':y='{y}':eof_action=pass:enable='between(t,{r['t']},{r['fin']})'[w{j}]")
+            prev = f"w{j}"
         clip = next((carpeta / f"opinion_video.{e}" for e in ("mp4", "mov", "m4v") if (carpeta / f"opinion_video.{e}").exists()), None)
         if op and clip:   # recuadro tuyo hablando, abajo a la derecha, sincronizado con tu audio
-            k = len(grupos) + 1
+            k = len(grupos) + len(tercios) + 1
             cmd += ["-i", str(clip)]
             ancho_pip = int(ancho * 0.27) // 2 * 2
             grafo.append(f"[{k}:v]setpts=PTS-STARTPTS+{op['inicio']}/TB,scale={ancho_pip}:-2,pad=iw+8:ih+8:4:4:white[pip]")

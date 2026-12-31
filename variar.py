@@ -96,14 +96,21 @@ def _girar(r, g, b, grados):
     h, l, s = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
     if s < 0.25 or l > 0.92 or l < 0.05:
         return r, g, b
-    return tuple(round(x * 255) for x in colorsys.hls_to_rgb((h + grados / 360) % 1, l, s))
+    g = (h * 360 + grados) % 360
+    if 68 <= g <= 172:          # pedido del usuario: nada verde, nada rosado. Lo que caiga ahí pasa a azul o a rojo ladrillo
+        g = 200 + (g - 68) / 104 * 25
+    elif 272 <= g <= 346:
+        g = 350 + (g - 272) / 74 * 20
+    if l > 0.6 and (g >= 340 or g <= 22):      # un rojo claro se ve rosado: pasa a arena
+        g = 34
+    return tuple(round(x * 255) for x in colorsys.hls_to_rgb((g % 360) / 360, l, s))
 
 
 def variar(tsx, giro, camara, gris=False, lado=None, fuerte=False, revelado=None, textura=None, espejo=False):
     """gris: blanco y negro fijo (el periódico, como los de verdad), sin giro de color."""
     if gris:
         giro = 0
-    if giro:
+    if not gris:
         tsx = re.sub(r"#([0-9a-fA-F]{6})(?![0-9a-zA-Z_])|#([0-9a-fA-F]{6})(?=[0-9a-fA-F]{2}\b)",
                      lambda m: "#%02x%02x%02x" % _girar(*bytes.fromhex(m[1] or m[2]), giro), tsx)
         tsx = re.sub(r"(rgba?\(\s*)(\d+)\s*,\s*(\d+)\s*,\s*(\d+)",

@@ -164,10 +164,10 @@ def analizar(vid, titulo, arco=""):
     base = claude(
         "Analiza este video de referencia. Busca en la web las POLÉMICAS y conflictos públicos de la persona (hijos, hijos NO RECONOCIDOS o que dicen serlo, parejas, abandono, dinero, peleas, juicios, escándalos), con su fuente. Busca también qué han dicho en entrevistas los familiares cercanos de la persona (hijas, hijos, "
         "esposa o exesposas, padres, hermanos) y da búsquedas de YouTube para encontrar esas entrevistas.\n"
-        'JSON: {"personaje": "...", "resumen": "qué cuenta y cómo, 3 frases", "promesa_cumplida": "si entrega lo que promete el título", '
+        'JSON: {"personaje": "...", "apodo": "cómo se le conoce, o vacío", "oficio": "con artículo: el cantante, la actriz, el beisbolista, el político…", "resumen": "qué cuenta y cómo, 3 frases", "promesa_cumplida": "si entrega lo que promete el título", '
         '"pistas": "qué familiar dijo qué, dónde y cuándo, con fuente", "polemicas": ["polémica en una frase — fuente"], "busquedas": ["una por familiar, con su nombre: esposa actual, exesposa, cada hija o hijo"]}\n\n'
         f"TÍTULO: {titulo}\n<transcripcion>\n{texto[:40000]}\n</transcripcion>", web=True)
-    quien = base.get("personaje", titulo)     # esposa e hijos se buscan siempre, lo diga Claude o no
+    quien = " ".join(str(x) for x in (base.get("personaje", titulo), base.get("apodo"), base.get("oficio")) if x)     # con apodo y oficio: así no salen tocayos; esposa e hijos se buscan siempre, lo diga Claude o no
     videos = entrevistas.buscar([f"esposa de {quien} entrevista", f"ex esposa de {quien} habla de él", f"hija de {quien} entrevista sobre su padre", f"{quien} frase polémica sobre su familia respuesta", f"{quien} hijo no reconocido entrevista ADN"]
                                 + [str(x) for x in base.get("busquedas", [])], vid)
     material = "\n\n".join(f'<entrevista id="{v["id"]}" titulo="{v["titulo"]}" canal="{v["canal"]}">\n{entrevistas.texto(v)}\n</entrevista>' for v in videos)

@@ -10,8 +10,10 @@ const cubre: React.CSSProperties = {width: "100%", height: "100%", objectFit: "c
 const ease = {extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.cubic)} as const;
 
 // video: clip de YouTube; si no hay, la foto del personaje
-const Fondo: React.FC<{video: string; style: React.CSSProperties}> = ({video, style}) =>
-  video.endsWith(".mp4") ? <OffthreadVideo muted src={staticFile(video)} style={style} /> : <Img src={staticFile(video)} style={style} />;
+const Fondo: React.FC<{video: string; style: React.CSSProperties}> = ({video, style}) => {
+  const f = useCurrentFrame();
+  return video.endsWith(".mp4") ? <OffthreadVideo muted src={staticFile(video)} style={style} /> : <Img src={staticFile(video)} style={{...style, objectPosition: "50% 20%", scale: String(1.02 + f * 0.0006)}} />;   // la foto se acerca despacio
+};
 
 const Afiche: React.FC<{foto: string; arriba: string; grande: string; abajo: string; color: string; tinta: string}> = (p) => (
   <div style={{width: 340, height: 760, background: p.color, color: p.tinta, fontFamily: O, textAlign: "center", boxShadow: "0 30px 60px #0009", display: "flex", flexDirection: "column", padding: 18, boxSizing: "border-box"}}>
@@ -59,7 +61,7 @@ const Anio: React.FC<{video: string; anio: string; unidad?: string; forma?: numb
   const caja = (hijos: React.ReactNode, color = "#fff") => (
     <AbsoluteFill style={{justifyContent: "center", alignItems: "center", flexDirection: "row", fontFamily: M, fontSize: tam, whiteSpace: "pre", color, textShadow: "0 12px 50px #000a"}}>{hijos}</AbsoluteFill>
   );
-  const etiqueta = (top: number, color = "#ffd24a") => unidad ? <div style={{position: "absolute", top, width: "100%", textAlign: "center", fontFamily: M, fontSize: 110, letterSpacing: 14, color, textShadow: "0 8px 30px #000c", opacity: interpolate(f, [18, 30], [0, 1], ease)}}>{unidad}</div> : null;
+  const etiqueta = (top: number, color = "#ffd24a") => unidad ? <div style={{position: "absolute", top, width: "100%", textAlign: "center", fontFamily: M, fontSize: Math.min(110, 1650 / (unidad.length * 0.85)), letterSpacing: 14, color, textShadow: "0 8px 30px #000c", opacity: interpolate(f, [18, 30], [0, 1], ease)}}>{unidad}</div> : null;
   let cuerpo: React.ReactNode;
   if (forma === 1) {
     cuerpo = <>{caja(<span style={{fontVariantNumeric: "tabular-nums"}}>{cuenta}</span>)}
@@ -69,7 +71,7 @@ const Anio: React.FC<{video: string; anio: string; unidad?: string; forma?: numb
       return <span key={i} style={{display: "inline-block", translate: `0 ${(1 - s) * -800}px`, rotate: `${(1 - s) * (i % 2 ? 25 : -25)}deg`, opacity: f >= i * 5 ? 1 : 0}}>{c}</span>; }))}{etiqueta(760)}</>;
   } else if (forma === 3) {
     cuerpo = <>{Array.from({length: 22}).map((_, i) => { const x = (i * 397) % 1900; const y = ((i * 233 + f * (9 + (i % 5) * 2)) % 1400) - 200;
-      return <div key={i} style={{position: "absolute", left: x, top: y, width: 190, height: 90, borderRadius: 10, background: "#7fc0a6", border: "8px solid #a8dcc4", rotate: `${(i * 47 + f * 3) % 360}deg`, fontFamily: M, fontSize: 52, color: "#2f6b52", textAlign: "center", lineHeight: "74px"}}>$</div>; })}
+      return <div key={i} style={{position: "absolute", left: x, top: y, width: 190, height: 90, borderRadius: 10, background: "#c9b27a", border: "8px solid #e6d6a8", rotate: `${(i * 47 + f * 3) % 360}deg`, fontFamily: M, fontSize: 52, color: "#2f6b52", textAlign: "center", lineHeight: "74px"}}>$</div>; })}
       {caja(<span style={{display: "inline-block", scale: String(spring({frame: f - 6, fps, config: {damping: 11}}))}}>{anio}</span>)}{etiqueta(760)}</>;
   } else if (forma === 4) {
     const t = Math.min(300, 1600 / letras.length);
@@ -80,17 +82,17 @@ const Anio: React.FC<{video: string; anio: string; unidad?: string; forma?: numb
   } else if (forma === 5) {
     const s = spring({frame: f, fps, config: {damping: 13}});
     cuerpo = <AbsoluteFill style={{justifyContent: "center", alignItems: "center"}}>
-      <div style={{width: 1500, height: 660, background: "#f4efdc", border: "18px double #5b8c6e", borderRadius: 20, translate: `0 ${(1 - s) * 900}px`, rotate: `${-4 + s * 2}deg`, boxShadow: "0 40px 90px #000a", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", fontFamily: M, color: "#1f3b2d"}}>
+      <div style={{width: 1500, height: 660, background: "#f4efdc", border: "18px double #b08a3c", borderRadius: 20, translate: `0 ${(1 - s) * 900}px`, rotate: `${-4 + s * 2}deg`, boxShadow: "0 40px 90px #000a", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", fontFamily: M, color: "#1f3b2d"}}>
         <div style={{fontSize: Math.min(300, 1900 / anio.length), lineHeight: 1.1, clipPath: `inset(0 ${interpolate(f, [12, 34], [100, 0], ease)}% 0 0)`}}>{anio}</div>
         <div style={{width: 1200, height: 6, background: "#1f3b2d", opacity: 0.4}} />
-        {unidad ? <div style={{fontSize: 92, letterSpacing: 10, marginTop: 24, opacity: interpolate(f, [30, 40], [0, 1], ease)}}>{unidad}</div> : null}
+        {unidad ? <div style={{fontSize: Math.min(92, 1250 / (unidad.length * 0.85)), letterSpacing: 10, marginTop: 24, opacity: interpolate(f, [30, 40], [0, 1], ease)}}>{unidad}</div> : null}
       </div></AbsoluteFill>;
   } else {
     cuerpo = <>{caja(letras.map((c, i) => <span key={i} style={{opacity: interpolate(f, [i * 3, i * 3 + 8], [0, 1], ease), translate: `0 ${interpolate(f, [i * 3, i * 3 + 14], [90, 0], ease)}px`}}>{c}</span>))}{etiqueta(760)}</>;
   }
   return (
     <AbsoluteFill style={{background: "#000", overflow: "hidden"}}>
-      <Fondo video={video} style={{...cubre, scale: String(interpolate(f, [0, 105], [1.02, 1.12])), filter: "brightness(.6)"}} />
+      <Fondo video={video} style={{...cubre, scale: String(interpolate(f, [0, 105], [1.02, 1.12])), filter: "grayscale(.5) brightness(.32)"}} />
       {cuerpo}
     </AbsoluteFill>
   );

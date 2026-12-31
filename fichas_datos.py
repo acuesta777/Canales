@@ -178,22 +178,33 @@ def proponer(carpeta, maximo=8, hasta=900):
     tl, fichas = json.loads(ftl.read_text(encoding="utf-8")), json.loads(ff.read_text(encoding="utf-8"))
     planos = [s for s in tl["visual_timeline"] if s.get("type") == "plano_animado"]
     for s in planos:
-        restaurar(s)
+        if not (s.get("ficha") or {}).get("directa"):
+            restaurar(s)
+    import planos_nuevos
+    en_mapa = {planos_nuevos._llano(s["ficha"]["detalle"]).split(",")[0] for s in planos if (s.get("ficha") or {}).get("directa") and s["ficha"]["tipo"] == "fecha"}
+    ya = {s["ficha"]["tipo"] for s in planos if (s.get("ficha") or {}).get("directa")}
     usados = 0
     import animaciones
     for f in fichas:
         if f["tipo"] in ("personaje", "cita", "capitulo") and not animaciones.permitida(carpeta, f"ficha_{f['tipo']}"):
             continue
+        if f["tipo"] in ("personaje", "capitulo", "collage") and f["tipo"] in ya:
+            continue        # ya la puso el disparador de la frase
         if f["tipo"] == "personaje" and not fotos_de(carpeta):
             print("  ⚠ ficha de personaje omitida: no hay fotos en fotos_protagonista/")
             continue
         dicho = momento_dicho(carpeta, f)         # el plano entra cuando el audio dice el dato (Whisper), no donde cae
         objetivo = (dicho - 0.2) if dicho is not None else float(f.get("segundo", 0))
-        cerca = [s for s in planos if "ficha" not in s and abs(float(s["start_seconds"]) - objetivo) <= 15]
+        if f["tipo"] == "fecha" and planos_nuevos._llano(f.get("detalle") or "").split(",")[0] in en_mapa and any(
+                (s.get("ficha") or {}).get("directa") and abs(float(s["start_seconds"]) - objetivo) <= 15 for s in planos):
+            continue        # ese lugar ya tiene su mapa en ese momento
+        # un plano con disparador propio (periódico, mapa, año…) no se deja quitar el sitio
+        cerca = [s for s in planos if "ficha" not in s and (not s.get("disparador") or (f["tipo"] == "lista" and s["disparador"].startswith("enumera"))) and abs(float(s["start_seconds"]) - objetivo) <= 15]
         if not cerca:
             print(f"  ⚠ sin plano cercano para la ficha {f['tipo']} (seg {f.get('segundo')})")
             continue
-        s = min(cerca, key=lambda s: abs(float(s["start_seconds"]) - objetivo))
+        repite = __import__("collections").Counter(x.get("atlas_id") for x in planos)      # a igual cercanía, antes uno que ya sale más veces que uno único
+        s = min(cerca, key=lambda s: abs(float(s["start_seconds"]) - objetivo) + (5 if repite[s.get("atlas_id")] < 2 else 0))
         if dicho is not None:
             desfase = _ajustar_en_huecos(tl["visual_timeline"], s, objetivo)
             marca = "✓" if abs(desfase) <= 1.0 else "⚠ DESFASADA"
@@ -378,11 +389,13 @@ def render(carpeta):
         f["cuadros"], f["desde"] = round(float(f.get("dur", 5)) * 30), total
         total += f["cuadros"]
     import planos_nuevos        # REGLA: si la ficha habla de un lugar (ciudad, país), va un plano de mapa con zoom, no una tarjeta
+    modo = h % 3
     for f in fichas:
         if f["tipo"] == "fecha" and not f.get("mapa"):
             lugar = planos_nuevos.lugar_de(f.get("detalle", ""))
             if lugar:
-                f["mapa"] = planos_nuevos.mapa_lugar(lugar)
+                f["mapa"] = {**planos_nuevos.mapa_lugar(lugar), "modo": modo}      # día, noche, relieve: se turnan
+                modo = (modo + 1) % 3
                 print(f"  🗺 ficha «{f['titulo']}» → mapa de {lugar['pais'] or lugar['ciudad']} con zoom a {lugar['ciudad']}")
     forma, letra, trama = look(carpeta)
     variar(fichas, h)
@@ -413,7 +426,7 @@ def render(carpeta):
         f'registerRoot(() => <Composition id="C" component={{C}} durationInFrames={{{total}}} fps={{30}} width={{1920}} height={{1080}} />);\n',
         encoding="utf-8")
     todo = trabajo / "todo.mp4"
-    r = subprocess.run(["npx", "remotion", "render", "index.tsx", "C", str(todo), "--overwrite", "--muted", "--scale=0.6666666666666666"],
+    r = subprocess.run(["npx", "remotion", "render", "index.tsx", "C", str(todo), "--overwrite", "--muted", "--bundle-cache=false", "--scale=0.6666666666666666"],
                        cwd=trabajo, capture_output=True, text=True)
     if r.returncode:
         sys.exit(f"✗ Render fallido:\n{(r.stderr or r.stdout)[-1500:]}")

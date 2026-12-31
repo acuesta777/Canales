@@ -86,6 +86,9 @@ def main():
     carpeta   = pathlib.Path(sys.argv[1])
     nombre    = carpeta.name
     video     = carpeta / f"{nombre}_final.mp4"
+    de_cola   = carpeta / f"{nombre}_final_cola.mp4"
+    if de_cola.exists() and (not video.exists() or de_cola.stat().st_mtime > video.stat().st_mtime):      # se revisa el que se acaba de hacer
+        video = de_cola
     audio     = next(iter(sorted([f for f in carpeta.glob("*.mp3")
                                    if "_test" not in f.name and "_src" not in f.name and not f.name.startswith("_")],
                                   key=lambda f: (f.stem != nombre, f.name))), None)      # primero el audio completo del video

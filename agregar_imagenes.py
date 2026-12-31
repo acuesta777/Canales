@@ -100,7 +100,12 @@ def otra(carpeta, segment_id):
     cand.mkdir(exist_ok=True)
     rutas = sorted(cand.glob(f"{_prefijo(seg)}_b*.jpg"))
     if not rutas:
-        res = [r for r in brave_search(seg["busqueda"], get_key(), 12) if score_result(r) >= 0][:6]
+        import identidad, validar_fotos
+        ficha = identidad.ficha(carpeta)      # una persona se busca con parentesco, apodo y oficio
+        tipo = "protagonista" if seg["busqueda"] in (ficha["nombre"], identidad.completo(ficha)) else validar_fotos.tipo_persona(carpeta, seg)
+        q = validar_fotos.con_contexto(seg["busqueda"], tipo, ficha)
+        exige = validar_fotos.exigencia(q, tipo, ficha)
+        res = [r for r in brave_search(q, get_key(), 40) if score_result(r) >= 0 and (not exige or exige(r.get("title"), r.get("url")))][:6]
         for k, r in enumerate(res):
             try:
                 download(r["properties"]["url"], cand / f"{_prefijo(seg)}_b{k}.jpg")
@@ -349,6 +354,8 @@ def materializar(carpeta):
     tl["visual_timeline"] = [s for s in tl["visual_timeline"] if s.get("type") not in ("imagen_web", "imagen_real_x")
                              or (s.get("clip_path") and pathlib.Path(s["clip_path"]).exists())]
     tl_p.write_text(json.dumps(tl, ensure_ascii=False, indent=2), encoding="utf-8")
+    import plano_texto
+    plano_texto.dibujar(carpeta)
     try:      # el marco se pone ahora: la card del dashboard ya muestra lo mismo que saldrá en el render
         import enmarcar_flow
         enmarcar_flow.enmarcar_web(carpeta)
@@ -357,7 +364,24 @@ def materializar(carpeta):
     print(f"Imágenes reales materializadas: {hechos}")
 
 
+def adelantar(carpeta):
+    """Busca, baja y revisa las fotos web mientras se hace lo demás. No escribe timeline.json: `materializar` encuentra todo listo."""
+    import time, validar_fotos
+    carpeta = pathlib.Path(carpeta).resolve()
+    for _ in range(5):
+        try:
+            tl = json.loads((carpeta / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))
+            break
+        except ValueError:      # otro paso lo está guardando en este instante
+            time.sleep(1)
+    else:
+        return
+    validar_fotos.validar(carpeta, tl, ensayo=True)
+
+
 if __name__ == "__main__":
     c = sys.argv[1]
+    if "--adelantar" in sys.argv:
+        adelantar(c); sys.exit()
     desde = float(sys.argv[sys.argv.index("--desde") + 1]) if "--desde" in sys.argv else 0.0
     materializar(c) if "--materializar" in sys.argv else proponer(c, desde)

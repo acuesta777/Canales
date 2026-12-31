@@ -366,8 +366,6 @@ def run_tts(provider_name, txt_content, out_mp3):
     # Limpiar job_id guardado — el MP3 ya existe, el próximo run empieza limpio
     if job_id_file.exists():
         job_id_file.unlink()
-    import verificar_voz                     # el servicio puede devolver un audio ajeno
-    verificar_voz.exigir(out_mp3, txt_content)
     return True
 
 # ================== MAIN ==================

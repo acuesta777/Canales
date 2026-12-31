@@ -127,57 +127,64 @@ def estructura(pid):
 GENERADORES = {"1": "riqueza", "2": "riqueza", "5": "tragedia", "6": "traicion", "7": "legado", "8": "ultimahora", "9": "dinastia", "10": "riqueza_tragedia", "12": "cosecha", "13": "privado"}
 
 
-def armar_linea(c, e, f):
-    """7.1: línea de tiempo del arco y prompts (PASO 6 y 6b). La 7.2 la apruebas tú en la página de aprobación."""
-    arco = str(e.get("arco", "")).split(" ")[0]
-    f.write("\n— Línea de tiempo (7.1) —\n")
-    f.flush()
-    if arco not in GENERADORES:
-        f.write(f"El arco {arco} no tiene programa de línea de tiempo: se arma en el chat.\n")
-        return False
+def elegir_estilo(c, e):
+    """Deja anotado el estilo de imagen elegido en la página, para cuando se arme la línea de tiempo."""
+    marca = c / "05-montaje" / "sin_estilo"
     if e.get("est"):
         import estilos
         estilos.elegir(c, [e["est"]])
-    marca = c / "05-montaje" / "sin_estilo"
-    if e.get("est"):
         marca.unlink(missing_ok=True)
     else:     # «Ninguno»: no se le pega el estilo fijo del canal
         marca.parent.mkdir(exist_ok=True)
         marca.write_text("En la página se eligió «Ninguno»\n")
-    import reglas_triggers      # un arco con sus triggers de Flow CONFIRMADOS usa el generador nuevo (timeline_nuevo.py); el resto, el suyo de siempre
-    generador = "timeline_nuevo.py" if arco in reglas_triggers.CONFIRMADOS else f"generar_timeline_{GENERADORES[arco]}.py"
-    for script in (generador, "mejorar_prompts.py"):
-        f.flush()
-        r = subprocess.run([sys.executable, str(RAIZ / script), str(c.relative_to(RAIZ))], cwd=RAIZ, stdout=f, stderr=subprocess.STDOUT, timeout=3600)
-        if r.returncode and script != "mejorar_prompts.py":      # si fallan las mejoras se sigue con los prompts originales (6b)
-            return False
-    if not (c / "05-montaje" / "timeline.json").exists():
-        return False
-    pasos_web.marcar(c, "7.1")
-    return True
 
 
-def linea(pid):
-    """Rehacer o reintentar la 7.1 cuando la voz ya está."""
+def armar_manual(pid):
+    """Paso 10, camino manual: línea de tiempo, imágenes, clips y planos de una vez; al terminar avisa para revisar el dashboard."""
+    import armar_todo, cola_noche
     c = carpeta_de(pid)
-    if not c or not (c / f"{c.name}.srt").exists():
-        return jsonify(error="Primero tiene que estar la voz y sus tiempos")
-    if voz.get(pid, {}).get("ocupado"):
-        return jsonify(error="Todavía está trabajando")
-    if (c / "05-montaje" / "timeline.json").exists():
-        return jsonify(error="Ya hay línea de tiempo: ábrela para aprobarla")
-    e = proyectos_web.leer(pid).get("estado", {})
-
-    def correr():
-        ok = False
-        try:
-            with open(RAIZ / "logs" / f"tts_{c.name}.log", "a", encoding="utf-8") as f:
-                ok = armar_linea(c, e, f)
-        finally:
-            voz[pid] = {"ocupado": False, "ok": ok}
-    voz[pid] = {"ocupado": True, "ok": False}
-    threading.Thread(target=correr, daemon=True).start()
+    if not c or not (c / f"{c.name}.srt").exists() or voz.get(pid, {}).get("ocupado"):
+        return jsonify(error="Primero tiene que estar lista la voz (paso 9)")
+    if armar_todo.vivo(c):
+        return jsonify(error="Ya se está armando")
+    rel = str(c.relative_to(RAIZ))
+    if any(v["carpeta"] == rel and v["estado"] in ("pendiente", "corriendo") for v in cola_noche.leer()):
+        return jsonify(error="Este video está en la cola nocturna: quítalo de ahí para armarlo a mano")
+    pide = request.get_json(silent=True) or {}
+    solo_zip = bool(pide.get("zip"))
+    ok, mensaje, *_ = cola_noche.revisar(c, con_zip=solo_zip)
+    if not ok:
+        return jsonify(error=mensaje)
+    if pide.get("rehacer") and not armar_todo.linea_pendiente(c):
+        if not (c / "05-montaje" / "tramos.json").exists():
+            return jsonify(error="Esta línea de tiempo se hizo con el programa anterior: no se pueden repartir los planos otra vez")
+        (c / "05-montaje" / ".reasignar").touch()
+    if armar_todo.linea_pendiente(c):
+        elegir_estilo(c, proyectos_web.leer(pid).get("estado", {}))
+    armar_todo.lanzar(c, "flow" if solo_zip else "todo")
     return jsonify(error="")
+
+
+def armar_detener(pid):
+    import armar_todo
+    c = carpeta_de(pid)
+    return jsonify(error="" if c and armar_todo.detener(c) else "No se está armando nada")
+
+
+def _armado(c):
+    """Cómo va el armado a mano: lo que se muestra en el paso 10."""
+    import armar_todo
+    f = c / "05-montaje" / "estado_armar.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    d["vivo"] = bool(armar_todo.vivo(c))
+    import conteo_clips
+    d["conteo"] = [x for x in (conteo_clips.linea(conteo_clips.de_video(c)), conteo_clips.total()) if x]
+    if d.get("corriendo") and not d["vivo"]:      # se cortó (reinicio, apagón)
+        d.update(corriendo=False, fallos=d.get("fallos") or ["Se interrumpió: vuelve a pulsar «Armar todo ahora»"])
+    return d
 
 
 def _voz(rel, clave, e):
@@ -193,7 +200,7 @@ def _voz(rel, clave, e):
                 return subprocess.run(["bash", str(RAIZ / "run_timeout.sh"), segundos, "tts", sys.executable, *args], cwd=RAIZ,
                                       env=dict(os.environ, **voz_prueba.entorno(e.get("voz_ajustes"))), stdout=f, stderr=subprocess.STDOUT).returncode == 0
             mp3 = c / f"{c.name}.mp3"
-            ok = mp3.exists() or (paso(str(RAIZ / "voz_opinion.py"), "generar", str(c)) and mp3.exists())
+            ok = mp3.exists() or (paso(str(RAIZ / "voz_opinion.py"), "generar", str(c), segundos="2400") and mp3.exists())      # 2 partes, una detrás de otra
             if ok and arco == "8" and e.get("intro") is not False and not (c / f"_{c.name}_sin_intro.mp3").exists():     # PASO 4b
                 ok = paso(str(RAIZ / "generar_intro_clip.py"), str(c), e.get("personaje", ""))
                 con = c / f"{c.name}_final.mp3"
@@ -205,9 +212,15 @@ def _voz(rel, clave, e):
             if ok:
                 pasos_web.marcar(c, "6.1")
                 f.write("\n— Tiempos del audio (6.2) —\n")
-                if paso(str(RAIZ / "srt_single.py"), str(c), "--canal", __import__('nombres').nicho(c), segundos="360") and (c / f"{c.name}.srt").exists():
+                if paso(str(RAIZ / "srt_single.py"), str(c), "--canal", __import__('nombres').nicho(c), "--completo", segundos="900") and (c / f"{c.name}.srt").exists():
                     pasos_web.marcar(c, "6.2")
-                    ok = armar_linea(c, e, f)
+                    elegir_estilo(c, e)
+                    try:      # deja listo el aviso con el párrafo exacto; si falla, no estropea la voz
+                        import voz_rara
+                        voz_rara.revisar(c)
+                    except Exception as ex:
+                        f.write(f"⚠ No pude ubicar los párrafos con otro tono: {ex}\n")
+                    f.write("\n✅ Voz y tiempos listos. Escucha el audio y elige en el paso 10: cola nocturna o armar ahora.\n")
                 else:
                     ok = False
     finally:
@@ -232,9 +245,10 @@ def bloqueo_voz(pid, c, e):
         return "El validador de guion no aprueba: " + v[1]
     import voz_opinion
     guion_txt, op = c / f"{c.name}.txt", c / "opinion.md"
-    if guion_txt.exists() and op.exists():     # las mismas comprobaciones que hace la voz antes de grabar
+    if guion_txt.exists():     # las mismas comprobaciones que hace la voz antes de grabar
         try:
-            voz_opinion.revisar("\n".join(voz_opinion.partir(guion_txt.read_text(encoding="utf-8").strip(), op.read_text(encoding="utf-8").strip())))
+            texto = guion_txt.read_text(encoding="utf-8").strip()
+            voz_opinion.revisar("\n".join(voz_opinion.partir(texto, op.read_text(encoding="utf-8").strip())) if op.exists() else texto)
         except SystemExit as ex:
             return str(ex)
     malos = [punto for punto, ok, _d in checklist_web.revisar_carpeta(c) if ok is False]
@@ -277,7 +291,7 @@ def generar_voz(pid):
         return jsonify(ocupado=False, ok=False, log="")
     log = RAIZ / "logs" / f"tts_{c.name}.log"
     return jsonify(bloqueo=bloqueo_voz(pid, c, proyectos_web.leer(pid).get("estado", {})), ocupado=voz.get(pid, {}).get("ocupado", False), ok=(c / f"{c.name}.srt").exists(), mp3=(c / f"{c.name}.mp3").exists(), audios=audios(c),
-                   linea=(c / "05-montaje" / "timeline.json").exists(), rel=str(c.relative_to(RAIZ)),
+                   linea=not __import__("armar_todo").linea_pendiente(c), armado=_armado(c), rel=str(c.relative_to(RAIZ)),
                    log="\n".join(log.read_text(encoding="utf-8", errors="ignore").splitlines()[-25:]) if log.exists() else "",
                    estructura=(c / "estructura.md").read_text(encoding="utf-8") if (c / "estructura.md").exists() else "")
 
@@ -299,7 +313,7 @@ def audios(c):
     # solo el guion completo, la intro (arco 8) y tu opinión; los tramos quedan en disco
     todos = sorted((f for f in c.glob("*.mp3") if "sin_intro" not in f.stem), key=lambda f: (f.stem != c.name, f.name))
     todos += list((c / "_partes_voz").glob("2_opinion.mp3"))
-    return [{"f": f.relative_to(c).as_posix(), "nombre": nombre(f), "v": int(f.stat().st_mtime)} for f in todos]
+    return [{"f": f.relative_to(c).as_posix(), "nombre": nombre(f), "v": f"{int(f.stat().st_mtime)}-{f.stat().st_size}"} for f in todos]
 
 
 def audio(pid):
@@ -315,17 +329,54 @@ def _flow_prompts(c):
     return [s["ia_prompt"].strip() for s in tl if s.get("source") == "flow" and s.get("ia_prompt", "").strip()]
 
 
+def _filas_cola(cola):
+    """Lo que falta por hacer en la cola, para la grilla del paso 10: primero el que corre, luego los pendientes en su turno."""
+    import cola_noche
+    filas = []
+    for v in sorted((v for v in cola if v["estado"] in ("corriendo", "pendiente")), key=lambda v: v["estado"] != "corriendo"):
+        c, va = RAIZ / v["carpeta"], v["detalle"]
+        if v["estado"] == "corriendo":
+            try:
+                e = json.loads((c / "05-montaje" / "estado_armar.json").read_text(encoding="utf-8"))
+                va = f"{e['paso']} ({e.get('hechos', 0)}/{e.get('total', '?')})" if e.get("corriendo") and e.get("paso") else va
+            except (OSError, ValueError):
+                pass
+            va += f" · lleva {cola_noche.duracion(time.time() - v['inicio_seg'])}" if v.get("inicio_seg") else ""
+        falta = cola_noche.espera(c) if v["estado"] == "pendiente" else ""
+        try:
+            flow = 0 if __import__("armar_todo").linea_pendiente(c) else len(_flow_prompts(c))
+        except (OSError, ValueError, KeyError):
+            flow = 0
+        sabe = falta != "linea" and not __import__("armar_todo").linea_pendiente(c)      # ¿ya se sabe si lleva Flow?
+        if v["estado"] == "pendiente":
+            va = {"linea": "Haciendo su línea de tiempo…", "zip": "Falta su ZIP de Flow", "falta": "Le falta algo"}.get(falta, "Listo, espera su turno")
+        pid = (c / "_proyecto.txt").read_text(encoding="utf-8").strip() if (c / "_proyecto.txt").exists() else ""
+        filas.append(dict(carpeta=v["carpeta"], canal=v["carpeta"].split("/")[0].replace("_", " "), video=c.name.replace("_", " "), pid=pid,
+                          estado=v["estado"], va=va, falta=falta, flow=flow, sabe=sabe, zip=bool(flow) and not (c / "05-montaje" / "flow.zip").exists() and not __import__("armar_todo").flow_listo(c), sem=cola_noche.semaforo(c) if v["estado"] == "pendiente" else None, agregado=v.get("agregado", "")))
+    return filas
+
+
+def _cola_de_uno():
+    """¿La cola que corre es la de un solo video («▶ Procesar» de su fila)? Entonces, al acabar, NO sigue con los pendientes."""
+    r = subprocess.run(["pgrep", "-fl", r"cola_noche\.py correr [^ ]+/[^ ]+$"], capture_output=True, text=True).stdout
+    return bool(r.strip())
+
+
 def cola_estado(pid):
     c = carpeta_de(pid)
-    linea = bool(c and (c / "05-montaje" / "timeline.json").exists())
+    import armar_todo
+    linea = bool(c and not armar_todo.linea_pendiente(c))
+    lista = bool(c and (c / f"{c.name}.srt").exists() and not voz.get(pid, {}).get("ocupado") and not armar_todo.vivo(c))      # se puede elegir camino
     import cola_noche
-    pend = sum(1 for v in cola_noche.leer() if v["estado"] == "pendiente")
-    corriendo = any(v["estado"] == "corriendo" for v in cola_noche.leer())
-    if not linea:
-        return jsonify(linea=False, flow=0, activo=False, estado="", pendientes=pend, corriendo=corriendo)
+    cola = cola_noche.leer()
+    pend = sum(1 for v in cola if v["estado"] == "pendiente")
+    corriendo = any(v["estado"] == "corriendo" for v in cola)
+    grilla = dict(filas=_filas_cola(cola), de_uno=corriendo and _cola_de_uno())
+    if not c:
+        return jsonify(linea=False, lista=False, flow=0, activo=False, estado="", pendientes=pend, corriendo=corriendo, **grilla)
     rel = str(c.relative_to(RAIZ))
     mio = next((v for v in cola_noche.leer() if v["carpeta"] == rel and v["estado"] in ("pendiente", "corriendo")), None)
-    return jsonify(linea=True, flow=len(_flow_prompts(c)), activo=bool(mio), pendientes=pend, corriendo=corriendo,
+    return jsonify(sem=cola_noche.semaforo(c), linea=linea, lista=lista, flow=len(_flow_prompts(c)) if linea else 0, activo=bool(mio), pendientes=pend, corriendo=corriendo, **grilla,
                    estado=(f"Ya está en la cola ({mio['estado']})" if mio else ""))
 
 
@@ -347,7 +398,19 @@ def cola_verificar(pid):
         return jsonify(ok=False, mensaje=mensaje)
     if not pedidas:
         return jsonify(ok=True, mensaje="Este video no tiene imágenes de Flow: ya se puede dejar en cola.")
-    return jsonify(ok=True, mensaje=f"ZIP verificado: {pedidas} imágenes de Flow{certificado}. Ya se puede dejar en cola.")
+    return jsonify(ok=True, mensaje=f"ZIP listo: {pedidas} imágenes de Flow{certificado}. La cola las anima al procesar el video.")
+
+
+def cola_quitar(pid):
+    """«✏️ Modificar» de la grilla: saca el video de la cola para poder cambiarlo. Solo si está pendiente; no borra nada del video."""
+    import cola_noche
+    c = carpeta_de(pid)
+    rel = str(c.relative_to(RAIZ)) if c else ""
+    cola = cola_noche.leer()
+    if not any(v["carpeta"] == rel and v["estado"] == "pendiente" for v in cola) or not cola_noche.quitar(rel):
+        return jsonify(ok=False, mensaje="Ese video ya no está pendiente: si se está procesando, espera a que termine para modificarlo.")
+    cola_noche.anotar(rel, "− Sacado de la cola para modificarlo")
+    return jsonify(ok=True, mensaje="")
 
 
 def cola_dejar(pid):

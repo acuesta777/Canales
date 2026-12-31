@@ -71,8 +71,26 @@ def matriz(textos, rutas):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+_servidor, _turno = None, __import__("threading").Lock()
+
+
 def puntuar_imagenes(pedidos):
-    """pedidos: [{texto, rutas}] -> [[puntaje por ruta]] (corre en el venv)."""
+    """pedidos: [{texto, rutas}] -> [[puntaje por ruta]] (corre en el venv). El modelo se carga UNA vez por programa y queda encendido:
+    antes se cargaba en cada llamada (unos 6 s, dos veces por foto)."""
+    global _servidor
+    with _turno:
+        for _ in range(2):
+            if _servidor is None or _servidor.poll() is not None:
+                _servidor = subprocess.Popen([str(PY), __file__, "servidor"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+            try:
+                _servidor.stdin.write(json.dumps(pedidos) + "\n"); _servidor.stdin.flush()
+                while linea := _servidor.stdout.readline():
+                    if linea.startswith("R "):
+                        return json.loads(linea[2:])
+            except (BrokenPipeError, OSError):
+                pass
+            _servidor.kill(); _servidor = None
+    # el encendido falló dos veces: como antes, una carga por llamada
     r = subprocess.run([str(PY), __file__, "imagenes"], input=json.dumps(pedidos), capture_output=True, text=True, check=True)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -84,22 +102,23 @@ if __name__ == "__main__":
     elif a[1] == "buscar":
         for k, v in buscar(a[2], a[3], int(a[4]) if len(a) > 4 else 10):
             print(f"{v:.3f} {k}")
-    elif a[1] == "imagenes":
+    elif a[1] in ("imagenes", "servidor"):      # servidor: una línea de pedidos → una línea «R [...]»; termina cuando se cierra la entrada
         from PIL import Image
         m, pre, tok, torch = _modelo()
-        res = []
-        for p in json.loads(sys.stdin.read()):
-            with torch.no_grad():
-                t = m.encode_text(tok([p["texto"]]))[0]; t = t / t.norm()
-                fila = []
-                for r in p["rutas"]:
-                    try:
-                        v = m.encode_image(pre(Image.open(r).convert("RGB")).unsqueeze(0))[0]
-                        fila.append(float((v / v.norm()) @ t))
-                    except Exception:
-                        fila.append(-1.0)
-            res.append(fila)
-        print(json.dumps(res))
+        for entrada in ([sys.stdin.read()] if a[1] == "imagenes" else iter(sys.stdin.readline, "")):
+            res = []
+            for p in json.loads(entrada):
+                with torch.no_grad():
+                    t = m.encode_text(tok([p["texto"]]))[0]; t = t / t.norm()
+                    fila = []
+                    for r in p["rutas"]:
+                        try:
+                            v = m.encode_image(pre(Image.open(r).convert("RGB")).unsqueeze(0))[0]
+                            fila.append(float((v / v.norm()) @ t))
+                        except Exception:
+                            fila.append(-1.0)
+                res.append(fila)
+            print(("R " if a[1] == "servidor" else "") + json.dumps(res), flush=True)
     elif a[1] == "matriz":      # {"textos": [...], "rutas": [...]} -> [[puntaje por ruta] por texto]; codifica cada imagen una vez
         from PIL import Image
         m, pre, tok, torch = _modelo()

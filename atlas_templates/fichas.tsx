@@ -2,7 +2,7 @@
 import React from "react";
 import {AbsoluteFill, Img, staticFile, useCurrentFrame, spring, interpolate} from "remotion";
 
-export type Ficha = {mapa?: {paises: {d: string; marcado: boolean}[]; punto: number[]; z: number; ciudad: string; pais: string; vecinas?: {x: number; y: number; n: string}[]}; tipo: string; titulo: string; items?: string[]; dato?: string; detalle?: string; foto?: string; credito?: string; fondo?: string;
+export type Ficha = {mapa?: {modo?: number; paises: {d: string; marcado: boolean; n?: string; x?: number; y?: number}[]; punto: number[]; z: number; ciudad: string; pais: string; vecinas?: {x: number; y: number; n: string}[]}; tipo: string; titulo: string; items?: string[]; dato?: string; detalle?: string; foto?: string; credito?: string; fondo?: string;
   e?: number; v?: number; pos?: number; cam?: number; r?: number};  // variedad: entrada, diseño, posición, cámara, escritura
 export type Tema = {fondo: string; papel: string; tinta: string; acento: string; suave: string; trama: number; lado: number; forma?: number; letra?: number; css?: string; sobre?: string};
 
@@ -62,46 +62,55 @@ const Trama: React.FC<{t: Tema}> = ({t}) => {
   return <svg width="1920" height="1080" style={{position: "absolute", opacity: 0.18}}>{dibujo}</svg>;
 };
 
-// Lugar: el mapa del país y la cámara se acerca hasta la ciudad; arriba, el dato (fecha) de la ficha
-const MapaFicha: React.FC<{f: Ficha; t: Tema; n: number}> = ({f, t, n}) => {
+// Lugar: mapa con aspecto de mapa real (día, noche o relieve) y la cámara se acerca hasta la ciudad; arriba, la fecha si se dice
+const MODOS = [
+  {agua: "#9fd3ea", orilla: "#bfe4f3", tierra: "#eceae4", sel: "#fbf9f4", borde: "#a9a6a0", texto: "#3c4043", halo: "#ffffff", pais: "#80868b", carta: "#ffffff", letra: "#202124", chico: "#5f6368", raya: "#d93025"},
+  {agua: "#17263c", orilla: "#1d3350", tierra: "#242f3e", sel: "#33435a", borde: "#5b6b82", texto: "#e8d3a8", halo: "#17212e", pais: "#8fa0b8", carta: "#202b3a", letra: "#ffffff", chico: "#b8c4d6", raya: "#ff7a6b"},
+  {agua: "#8cc6e6", orilla: "#b3dcef", tierra: "#e3d5b8", sel: "#f3e9d2", borde: "#a08f6c", texto: "#3b3222", halo: "#fbf6ea", pais: "#7a6a4a", carta: "#ffffff", letra: "#202124", chico: "#5f6368", raya: "#c5221f"},
+];
+const MapaFicha: React.FC<{f: Ficha; t: Tema; n: number}> = ({f, n}) => {
   const m = f.mapa!;
-  const [FUERTE, SERIF] = LETRAS[t.letra ?? 0];
+  const c0 = MODOS[(m.modo ?? 0) % MODOS.length];
+  const L = "Roboto, 'Helvetica Neue', Arial, sans-serif";
   const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
   const p = ease(Math.max(0, Math.min(1, (n - 24) / 105)));          // abierto 0,8 s → se acerca en 3,5 s → se queda
-  const z = 1 + (m.z - 1) * p;
+  const z = (1 + (m.z - 1) * p) * (1 + Math.max(0, n - 129) * 0.00025);
   const c = [960 + (m.punto[0] - 960) * p, 540 + (m.punto[1] - 540) * p];
-  const pastel = [t.papel, t.suave, t.papel, t.suave];
-  const pin = spring({frame: n - 112, fps: 30, config: {damping: 9}});
-  const aparece = interpolate(n, [0, 14], [0, 1], lim);
-  const lleno = interpolate(n, [100, 125], [0, 1], lim);
+  const pin = spring({frame: n - 104, fps: 30, config: {damping: 10}});
+  const aparece = interpolate(n, [0, 12], [0, 1], lim);
+  const lleno = interpolate(n, [92, 118], [0, 1], lim);
+  const lejos = interpolate(n, [60, 95], [1, 0], lim);
+  const orden = [...m.paises.filter((q) => !q.marcado), ...m.paises.filter((q) => q.marcado)];
   return (
-    <AbsoluteFill style={{background: t.fondo}}>
+    <AbsoluteFill style={{background: c0.agua}}>
       <svg width="1920" height="1080" style={{position: "absolute", opacity: aparece}}>
         <g transform={`translate(960 540) scale(${z}) translate(${-c[0]} ${-c[1]})`}>
-          {m.paises.filter((q) => !q.marcado).map((q, i) => <path key={i} d={q.d} fill={pastel[i % 4]} opacity={0.55} stroke={t.fondo} strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
-          {m.paises.filter((q) => q.marcado).map((q, i) => <path key={"m" + i} d={q.d} fill={t.acento} stroke={t.sobre ?? "#fff"} strokeWidth={4} vectorEffect="non-scaling-stroke" />)}
+          {m.paises.map((q, i) => <path key={"o" + i} d={q.d} fill="none" stroke={c0.orilla} strokeWidth={26} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
+          {orden.map((q, i) => <path key={i} d={q.d} fill={q.marcado ? c0.sel : c0.tierra} stroke={c0.borde} strokeWidth={2} vectorEffect="non-scaling-stroke" />)}
+          {m.paises.filter((q) => q.marcado).map((q, i) => <path key={"m" + i} d={q.d} fill="none" stroke={c0.raya} strokeWidth={4} strokeDasharray="14 9" vectorEffect="non-scaling-stroke" />)}
+          {m.paises.filter((q) => q.n).map((q, i) => <text key={"n" + i} x={q.x} y={q.y} textAnchor="middle" fontSize={(q.marcado ? 46 : 32) / z} fontFamily={L} fontWeight={500} letterSpacing={3 / z} opacity={lejos}
+            fill={c0.pais} stroke={c0.halo} strokeWidth={6 / z} paintOrder="stroke">{q.n}</text>)}
           {(m.vecinas ?? []).map((v, i) => <g key={"v" + i} opacity={lleno}>
-            <circle cx={v.x} cy={v.y} r={7 / z} fill={t.tinta} stroke={t.papel} strokeWidth={3 / z} />
-            <text x={v.x + 12 / z} y={v.y + 8 / z} fontSize={26 / z} fontFamily={FUERTE} fontWeight="bold" fill={t.tinta} stroke={t.papel} strokeWidth={6 / z} paintOrder="stroke">{v.n}</text>
+            <circle cx={v.x} cy={v.y} r={6 / z} fill={c0.halo} stroke={c0.texto} strokeWidth={3 / z} />
+            <text x={v.x + 14 / z} y={v.y + 9 / z} fontSize={27 / z} fontFamily={L} fontWeight={500} fill={c0.texto} stroke={c0.halo} strokeWidth={6 / z} paintOrder="stroke">{v.n}</text>
           </g>)}
           <g transform={`translate(${m.punto[0]} ${m.punto[1]}) scale(${pin / z})`}>
-            <circle r={70} fill={t.sobre ?? "#fff"} opacity={0.35 * (1 - ((n - 112) % 40) / 40)} />
-            <path d="M0 0 C-8 -24 -36 -42 -36 -72 A36 36 0 1 1 36 -72 C36 -42 8 -24 0 0Z" fill="#e63946" stroke="#fff" strokeWidth={5} />
-            <circle cy={-72} r={14} fill="#fff" />
+            <ellipse rx={30} ry={10} fill="#000" opacity={0.28} />
+            <path d="M0 0 C-6 -40 -52 -58 -52 -106 A52 52 0 1 1 52 -106 C52 -58 6 -40 0 0Z" fill="#ea4335" stroke="#b31412" strokeWidth={3} />
+            <circle cy={-106} r={19} fill="#7d0f0b" />
           </g>
+          <text x={m.punto[0]} y={m.punto[1] + 62 / z} textAnchor="middle" fontSize={56 / z} fontFamily={L} fontWeight="bold" opacity={lleno} fill={c0.texto} stroke={c0.halo} strokeWidth={10 / z} paintOrder="stroke">{m.ciudad}</text>
         </g>
       </svg>
-      <div style={{position: "absolute", left: 90, top: 80, opacity: aparece, transform: `translateY(${(1 - aparece) * -30}px)`}}>
-        <div style={{display: "inline-block", background: t.papel, color: t.tinta, padding: "22px 46px", boxShadow: "0 18px 50px rgba(0,0,0,.4)", borderLeft: `14px solid ${t.acento}`}}>
-          <div style={{font: `bold 150px ${FUERTE}`, lineHeight: 1}}>{f.dato}</div>
-          <div style={{font: `bold 52px ${FUERTE}`, marginTop: 6}}>{f.titulo.toUpperCase()}</div>
-        </div>
+      <div style={{position: "absolute", left: 70, top: 64, display: "flex", alignItems: "center", gap: 26, background: c0.carta, color: c0.letra, borderRadius: 60, padding: "24px 54px 24px 36px",
+        fontFamily: L, fontSize: 50, boxShadow: "0 6px 26px rgba(0,0,0,.32)", opacity: aparece, transform: `translateY(${(1 - aparece) * -30}px)`}}>
+        <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke={c0.chico} strokeWidth="2.6" strokeLinecap="round"><circle cx="10" cy="10" r="7" /><path d="M15.5 15.5L22 22" /></svg>
+        {(m.ciudad + (m.pais ? `, ${m.pais}` : "")).slice(0, Math.max(0, Math.round((n - 8) * 0.9)))}
       </div>
-      <div style={{position: "absolute", left: 0, right: 0, bottom: 90, textAlign: "center", opacity: lleno}}>
-        <span style={{background: t.papel, color: t.tinta, padding: "16px 54px", font: `bold 78px ${FUERTE}`, boxShadow: "0 18px 50px rgba(0,0,0,.4)"}}>
-          {m.ciudad.toUpperCase()}{m.pais ? `, ${m.pais.toUpperCase()}` : ""}
-        </span>
-      </div>
+      {f.dato || f.titulo ? <div style={{position: "absolute", left: 70, bottom: 74, background: c0.carta, color: c0.letra, borderRadius: 26, padding: "26px 48px", fontFamily: L, boxShadow: "0 6px 26px rgba(0,0,0,.32)", opacity: aparece}}>
+        {f.dato ? <div style={{fontSize: 118, fontWeight: 700, lineHeight: 1}}>{f.dato}</div> : null}
+        {f.titulo ? <div style={{fontSize: 46, color: c0.chico, marginTop: 8}}>{f.titulo}</div> : null}
+      </div> : null}
     </AbsoluteFill>);
 };
 

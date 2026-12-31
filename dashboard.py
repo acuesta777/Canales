@@ -873,7 +873,22 @@ def nuevo_collage(personaje):
             pass
     for c in (body.get("visible_clips") or []):      # clips que ya se ven en el grid
         usados.add(c)
-    libres = [f for d in ("yt", "google", "") for f in sorted((carpeta / "clips" / d).glob("*.mp4"))
+    # relleno del timeline nuevo: el reemplazo también es del protagonista, nunca un clip al azar (podía traer un carro o a otra persona)
+    import descripciones_cards
+    rechazado = descripciones_cards.ruta(carpeta, descripciones_cards.base(viejo + ".mp4"))
+    propio = None
+    if rechazado and rechazado.name.startswith(("medida_", "buscado_")) and not armar_relleno.es_de_riqueza(carpeta):
+        propio = armar_relleno.reemplazo_a_medida(carpeta, rechazado)
+
+    def listo(nombre):
+        try:
+            descripciones_cards.describir(carpeta, [nombre])
+        except Exception:
+            pass
+        return jsonify({"ok": True, "name": nombre, "descripcion": descripciones_cards.texto(carpeta, nombre, descripciones_cards.leer(carpeta))})
+    if propio and not viejo.startswith("collage_"):
+        return listo(propio)
+    libres = [carpeta / "clips" / propio] if propio else [f for d in ("yt", "google", "") for f in sorted((carpeta / "clips" / d).glob("*.mp4"))
               if not f.name.startswith(("foto_", "source_", "medida_", "buscado_", "collage_")) and f.name not in fuera and f.name not in usados]
     if not libres:
         return jsonify({"ok": False, "error": "sin clips de YouTube libres"})
@@ -887,7 +902,7 @@ def nuevo_collage(personaje):
         src = random.choice(libres)
         nombre = armar_relleno._fotograma(carpeta, src)
         if nombre:
-            return jsonify({"ok": True, "name": nombre})
+            return listo(nombre)
     es_lamina = "lamina" in marca or (not marca and (carpeta / "05-montaje" / "tramos.json").exists() and not side.exists())
     src = random.choice(libres)
     salida = fotos / f"collage_{src.stem}.mp4"
@@ -896,7 +911,7 @@ def nuevo_collage(personaje):
         k = int(marca.get("lamina", 3 * random.randint(0, 30) + 1))
         nombre = armar_relleno._collage(carpeta, src, k - k % 3 + 1)      # k%3==1: fuerza la lámina con fotos
         if nombre:
-            return jsonify({"ok": True, "name": nombre})
+            return listo(nombre)
     try:
         spec = marca["spec"]
     except Exception:
@@ -904,13 +919,13 @@ def nuevo_collage(personaje):
     if not salida.exists() and not collage_marcos.enmarcar(__import__("clip_estatico").animado(clip_texto.limpiar(src)), salida, spec, armar_relleno.alterar_para(clip_texto.limpiar(src)), tmp=fotos):
         return jsonify({"ok": False, "error": "no se pudo armar el collage"})
     salida.with_suffix(".json").write_text(json.dumps({"spec": spec, "clip": src.name}, ensure_ascii=False), encoding="utf-8")
-    return jsonify({"ok": True, "name": salida.name})
+    return listo(salida.name)
 
 
 def _reemplazo_cards(tipo, personaje, sid):
     """Corre reemplazos_cards.py como proceso aparte y devuelve su JSON."""
     r = subprocess.run([sys.executable, str(BASE_DIR / "reemplazos_cards.py"), str(BASE_DIR / personaje), tipo, str(sid)],
-                       capture_output=True, text=True, timeout=900, cwd=str(BASE_DIR))
+                       capture_output=True, text=True, timeout=1800, cwd=str(BASE_DIR))
     try:
         return json.loads(r.stdout.strip().splitlines()[-1])
     except Exception:
@@ -979,6 +994,12 @@ def mezcla_set(personaje):
 def rechazar_imagen_web(personaje):
     """Imagen web rechazada → otra candidata de la misma búsqueda (reemplazos_cards.py)."""
     return jsonify(_reemplazo_cards("web", personaje, int((request.json or {}).get("segment_id", 0))))
+
+
+@app.route("/api/riq/corregir_personas/<path:personaje>", methods=["POST"])
+def corregir_personas(personaje):
+    """Cambia de una vez las fotos web que son de otra persona con el mismo nombre (reemplazos_cards.py)."""
+    return jsonify(_reemplazo_cards("corregir", personaje, 0))
 
 
 @app.route("/api/riq/rechazar_plano/<path:personaje>", methods=["POST"])
@@ -1424,6 +1445,10 @@ def render_preview_api(personaje):
             ei = 0
             recycled_count_ia = 0  # conteo clips YT reciclados
 
+            import descripciones_cards
+            _desc = descripciones_cards.leer(carpeta)      # qué se ve en cada clip de relleno
+            descripciones_cards.al_dia(carpeta, [ef.name for ef in extra if ef.name in set(saved_order)])
+
             def _yt_seg(ef, t0, dur, is_rec):
                 info_e = footage.get(ef.name, {})
                 return {
@@ -1432,7 +1457,7 @@ def render_preview_api(personaje):
                     "t_start":     round(t0, 2),
                     "t_end":       round(t0 + dur, 2),
                     "duration":    round(dur, 2),
-                    "description": info_e.get("descripcion_es", ""),
+                    "description": info_e.get("descripcion_es") or descripciones_cards.texto(carpeta, ef.name, _desc),
                     "label":       ef.name,
                     "estado":      info_e.get("estado", "pendiente"),
                     "exists":      True,
@@ -1483,7 +1508,7 @@ def render_preview_api(personaje):
                     dur_e = min(5.0, _MAX_T - cursor_t)
                     segments.append(_yt_seg(ef, cursor_t, dur_e, is_recycled))
                     cursor_t += dur_e
-        return jsonify({"segments": segments, "recycled_count": recycled_count_ia, "recycled_names": [], "clips_order_saved": bool(footage.get("clips_order")), "audio_dur": round(_audio_dur, 1)})
+        return jsonify({"segments": segments, "recycled_count": recycled_count_ia, "recycled_names": [], "clips_order_saved": bool(json.loads((carpeta / "metadata.json").read_text(encoding="utf-8")).get("clips_order")) if (carpeta / "metadata.json").exists() else False, "audio_dur": round(_audio_dur, 1)})
 
     import re as _re
     def _clip_index(f):
@@ -2290,7 +2315,7 @@ def footage_page(personaje):
     .grid {{ grid-template-columns: repeat(2, 1fr) !important; gap: 8px; }}
     video {{ height: 100px !important; }}
     .card-body {{ padding: 6px; }}
-    .card-desc-es {{ display: none; }}
+    .card-desc-es {{ font-size: 11px; }}
     textarea {{ display: none; }}
   }}
   .card {{ background: #1a1a1a; border: 2px solid #333; border-radius: 10px; overflow: hidden; position: relative; }}
@@ -2356,6 +2381,7 @@ def footage_page(personaje):
   <button class="btn btn-gray" onclick="location.href='/'">← Dashboard</button>
   <button class="btn" style="background:#1a1a3a;color:#fff;border:1px solid #fff" onclick="const b=this;b.disabled=true;b.textContent='Guardando y abriendo…';fetch('/api/capcut/{personaje}',{{method:'POST'}}).then(r=>r.json()).then(j=>alert(j.mensaje)).catch(()=>alert('No se pudo exportar')).finally(()=>{{b.disabled=false;b.textContent='🎬 Abrir en CapCut'}})">🎬 Abrir en CapCut</button>
   <button class="btn" style="background:#1a1a3a;color:#4ecdc4;border:1px solid #4ecdc4" onclick="abrirModalAgregar()">＋ Agregar clips</button>
+  <button class="btn" style="background:#1a1a3a;color:#fbbf24;border:1px solid #fbbf24" onclick="corregirPersonas(this)">🔎 Corregir fotos equivocadas</button>
   <span id="clips-counter-pill" style="margin-left:auto;background:rgba(0,0,0,0.4);padding:4px 14px;border-radius:20px;font-size:13px;font-weight:700;border:1px solid #333"></span>
 </div>
 
@@ -2796,6 +2822,21 @@ async function aplicarMezcla() {{
 }}
 cargarMezcla();
 
+async function corregirPersonas(b) {{
+  // vuelve a buscar, con el parentesco, las fotos que no son de quien dice el audio; no gasta créditos
+  if (!confirm('Cambio las fotos de personas que no son, y pongo un texto en grande donde la foto de un objeto no se entiende. Tarda unos minutos y no gasta créditos. ¿Sigo?')) return;
+  const antes = b.textContent; b.disabled = true; b.textContent = 'Buscando… (unos minutos)';
+  try {{
+    const d = await (await fetch(`/api/riq/corregir_personas/${{PERSONAJE}}`, {{method: 'POST'}})).json();
+    if (d.error) alert('⚠ ' + d.error);
+    else {{
+      alert(`Fotos cambiadas: ${{d.cambiadas}}\\nTextos en grande: ${{d.textos}}` + (d.protagonista ? ` (en ${{d.protagonista}} va el protagonista porque no hay foto de esa persona)` : '') + (d.repetidas ? `\\nFotos repetidas, lejos una de otra: ${{d.repetidas}}` : '') + (d.sin_foto.length ? `\nSin foto buena, quedaron igual: ${{d.sin_foto.join(', ')}}` : ''));
+      if (d.cambiadas || d.textos) location.reload();
+    }}
+  }} catch (e) {{ alert('⚠ falló la corrección'); }}
+  b.disabled = false; b.textContent = antes;
+}}
+
 async function reemplazarCard(clip, tipo) {{
   // imagen web → otra candidata; plano animado → otro estilo del mismo momento (el servidor lo vuelve a renderizar)
   const sid = parseInt((clip.match(/(\d+)\.mp4$/) || [])[1]);
@@ -2809,6 +2850,7 @@ async function reemplazarCard(clip, tipo) {{
     }});
     const d = await r.json();
     if (!d.ok) {{ toast('⚠ ' + (d.error || 'no se pudo reemplazar'), '#b45309', 6000); return; }}
+    if (d.recargar) {{ location.reload(); return; }}
     const v = card.querySelector('video');
     if (v) {{
       const u = (v.dataset.src || v.getAttribute('src') || '').replace(/([?&])t=\d+/, '$1t=' + Date.now());
@@ -2855,6 +2897,7 @@ function buildYTCard(seg, segIdx, num) {{
           ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end !== undefined ? seg.t_end : seg.t_start + seg.duration)}}
         </div>
         ${{isCollage ? `<div style="font-size:12px;color:#fde68a;font-weight:700;margin:2px 0">${{name.startsWith('collage_fotograma_') ? 'Fotograma animado' : 'YT en collage'}}</div>` : ''}}
+        ${{seg.description ? `<div class="card-desc-es" style="${{seg.description.startsWith('⚠') ? 'color:#fbbf24' : ''}}">${{seg.description}}</div>` : ''}}
         ${{isRecycled ? `<div style="background:#7c2d00;color:#fed7aa;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin:2px 0;text-align:center;letter-spacing:0.5px">♻ CLIP REPETIDO</div>` : ''}}
         <div class="card-btns" style="margin-top:6px;display:flex;gap:4px">
           <button class="btn-re" onclick="rechazarYTClipUnified('${{name}}', ${{segIdx}}, ${{num}})">✗ Rechazar</button>
@@ -3009,6 +3052,8 @@ function _swapCard(cardEl, nuevoClip, segIdx, num, recycled, videoUrl) {{
   }}
   const lbl = cardEl.querySelector('.clip-label');
   if (lbl) lbl.textContent = nuevoClip;
+  const _des = cardEl.querySelector('.card-desc-es');
+  if (_des) {{ _des.textContent = (window._descNueva || {{}})[nuevoClip] || '⏳ Mirando qué se ve…'; _des.style.color = _des.textContent.startsWith('⚠') ? '#fbbf24' : ''; }}
   cardEl.id = `ytrow-${{nuevoClip}}`;
   cardEl.querySelector('.btn-re')?.setAttribute('onclick',
     `rechazarYTClipUnified('${{nuevoClip}}',${{segIdx}},${{num}})`);
@@ -3072,12 +3117,12 @@ async function rechazarYTClipUnified(clip, segIdx, num) {{
   // Pool: foto_c_ → solo foto_c_; foto_g_ → solo foto_g_; collage_ → solo collage_; YT normal → solo YT normal
   const isFotoC = clip.startsWith('foto_c_');
   const isFotoG = clip.startsWith('foto_g_');
-  const isCollage = clip.startsWith('collage_');
+  const isCollage = /^(collage|medida|buscado)_/.test(clip);      // lo arma el servidor
   const poolClips   = (_ytAllClips || []).filter(c =>
     c.estado !== 'rechazado' && c.name !== clip &&
     (isFotoC ? c.name.startsWith('foto_c_') :
      isFotoG ? c.name.startsWith('foto_g_') :
-     isCollage ? c.name.startsWith('collage_') :
+     isCollage ? c.name.startsWith(clip.startsWith('collage_') ? 'collage_' : 'medida_') :
      !c.name.startsWith('foto_') && !c.name.startsWith('collage_'))
   );
   // "frescos" = disponibles que NO han sido ya puestos como reemplazo en esta sesión
@@ -3094,14 +3139,14 @@ async function rechazarYTClipUnified(clip, segIdx, num) {{
 
   if (isCollage) {{
     // Collage rechazado: el servidor arma otro con el MISMO diseño y un clip de YT sin usar (no depende de cuántos sobren)
-    toast(`#${{num}} armando collage nuevo… (puede tardar hasta 40 s)`, '#92400e');
+    toast(`#${{num}} buscando otro clip… (puede tardar hasta 1 minuto)`, '#92400e');
     // la tarjeta se ve ocupada mientras tanto: así se nota que el clic funcionó
     let _vel = null;
     if (cardEl) {{
       cardEl.style.position = cardEl.style.position || 'relative';
       _vel = document.createElement('div');
       _vel.style.cssText = 'position:absolute;inset:0;background:#000b;color:#fbbf24;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;z-index:20;border-radius:inherit;text-align:center;padding:8px';
-      _vel.textContent = '⏳ armando collage nuevo…';
+      _vel.textContent = '⏳ buscando otro clip…';
       cardEl.appendChild(_vel);
     }}
     try {{
@@ -3111,7 +3156,7 @@ async function rechazarYTClipUnified(clip, segIdx, num) {{
       }});
       const dc = await rc.json();
       if (dc.ok) {{
-        reemplazoFast = dc.name;
+        reemplazoFast = dc.name; (window._descNueva = window._descNueva || {{}})[dc.name] = dc.descripcion || '';
         (_ytAllClips = _ytAllClips || []).push({{ name: dc.name, estado: 'pendiente' }});
       }} else {{
         toast(`⚠ #${{num}} no se pudo armar el collage: ${{dc.error || 'error'}}`, '#b45309');

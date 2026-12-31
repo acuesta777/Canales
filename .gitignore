@@ -43,3 +43,6 @@ __pycache__/
 .DS_Store
 /tmp/
 leer_texto
+
+# Cortes adelantados del video de referencia
+_precorte/

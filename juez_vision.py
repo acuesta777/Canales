@@ -25,7 +25,9 @@ Mira la imagen ({que}). Responde SOLO un JSON, sin texto extra:
 {{"ok": true|false, "motivo": "máx 12 palabras",
  "marca_agua": true|false,   // logo/rótulo de otro canal o cadena de TV visible
  "es_real": true|false,      // foto/video real, no ilustración ni IA
- "es_el_personaje": "si"|"no"|"no_se"}}
+ "es_el_personaje": "si"|"no"|"no_se",
+ "lujo": true|false,         // lo principal es un carro, reloj, yate, avión, mansión, dinero o ciudad, sin gente
+ "ilustra": "si"|"no"}}         // "si" SOLO si se ve algo concreto que la frase nombra (esa persona, lugar, objeto o acción). Si solo aparece el protagonista hablando, cantando o posando y la frase habla de otra cosa: "no". No cambia "ok"
 {regla}"""
 
 
@@ -118,24 +120,29 @@ def main():
     if not a.todos:
         cand = [r for r in cand if r.get("buscado") or (r.get("afinidad") is not None and r["afinidad"] < a.umbral)]
     if a.solo_buscados:
-        cand = [r for r in prop if r.get("buscado") and r.get("clip")]
+        # lo que se acaba de buscar está en _buscados.json: la propuesta se calculó ANTES y en un video nuevo aún no lo trae
+        bp = car / "clips" / "google" / "_buscados.json"
+        reg = json.load(open(bp)) if bp.exists() else {}
+        cand = [{**r, "clip": reg[str(round(r["inicio"]))]} for r in prop if str(round(r["inicio"])) in reg]
     cand = [r for r in cand if r["inicio"] < a.hasta][:a.max]
     print(f"Juez ({backend}): {len(cand)} candidatos")
 
     res_path = car / "05-montaje" / "juez_vision.json"
     res = json.load(open(res_path)) if res_path.exists() else {}
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="juez_"))
+    import armar_relleno
+    de_riqueza = armar_relleno.es_de_riqueza(car)
     rechazados = []
-    for n, r in enumerate(cand, 1):
+    def uno(n, r):
         clave_r = f"{round(r['inicio'])}"
-        if clave_r in res:
-            continue
         base = r["clip"]
+        if clave_r in res and res[clave_r].get("clip") == base:
+            return
         ruta = next((p for p in (car / "clips" / "google" / base, car / "clips" / base, car / "clips" / "fotos" / base) if p.exists()), None)
         if ruta is None:
             ruta = next(iter(car.rglob(base)), None)
         if ruta is None:
-            continue
+            return
         img = tmp / f"{clave_r}.jpg"
         try:
             que = montaje(ruta, img)
@@ -145,17 +152,26 @@ def main():
             v = juzgar_api(img, prompt, k) if backend == "api" else juzgar_cli(img, prompt)
         except Exception as e:
             print(f"  [{n}] {base}: error {e}")
-            continue
+            return
         if not v:
             print(f"  [{n}] {base}: sin respuesta")
-            continue
+            return
         v["clip"] = base
-        res[clave_r] = v
+        if v.get("lujo") and v.get("ilustra") != "si" and not de_riqueza:      # solo los arcos de riqueza llevan carros, relojes y yates de relleno
+            v["ok"], v["motivo"] = False, f"Objeto de lujo sin relación con la frase. {v.get('motivo', '')}"
+        with candado:
+            res[clave_r] = v
+            if not v.get("ok"):
+                rechazados.append((clave_r, base))
+            json.dump(res, open(res_path, "w"), ensure_ascii=False, indent=1)
         marca = "✅" if v.get("ok") else "❌"
         print(f"  [{n}/{len(cand)}] {marca} {base} {v.get('motivo','')}")
-        if not v.get("ok"):
-            rechazados.append((clave_r, base))
-        json.dump(res, open(res_path, "w"), ensure_ascii=False, indent=1)
+
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    candado = threading.Lock()
+    with ThreadPoolExecutor(4) as ex:      # cada juicio es una espera de red: 4 a la vez
+        list(ex.map(uno, range(1, len(cand) + 1), cand))
 
     if a.aplicar and rechazados:
         bp = car / "clips" / "google" / "_buscados.json"
@@ -166,6 +182,11 @@ def main():
                 b.pop(c)
             json.dump(b, open(bp, "w"), ensure_ascii=False, indent=1)
             print(f"Quitados {len(quitar)} clips buscados rechazados de _buscados.json")
+    if a.solo_buscados:
+        import conteo_clips
+        c = conteo_clips.de_juez({k: v for k, v in res.items() if str(v.get("clip", "")).startswith("buscado_")})
+        conteo_clips.anotar(car, **c)
+        print(f"Conteo: {c['de_verdad']} de {c['medidos']} clips medidos van de verdad con la frase")
     ok = sum(1 for v in res.values() if v.get("ok"))
     print(f"Resumen: {ok} ok / {len(res)} juzgados → {res_path}")
 

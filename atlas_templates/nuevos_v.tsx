@@ -5,32 +5,57 @@ import {loadFont} from "@remotion/google-fonts/Montserrat";
 const font = loadFont("normal", {weights: ["600", "900"], subsets: ["latin"]}).fontFamily;
 const clamp = {extrapolateLeft: "clamp", extrapolateRight: "clamp"} as const;
 
-// Mapa: países reales (Natural Earth, dominio público); se levantan los países de origen y destino
-export const Recorrido: React.FC<{origen: string; destino: string}> = ({origen, destino}) => {
+// Recorrido: el mismo aspecto de mapa real que el mapa con zoom de las fichas (día, noche o arena); la ruta azul se dibuja del origen al destino
+const MODOS = [
+  {agua: "#9fd3ea", orilla: "#bfe4f3", tierra: "#eceae4", sel: "#fbf9f4", borde: "#a9a6a0", texto: "#3c4043", halo: "#ffffff", pais: "#80868b", carta: "#ffffff", letra: "#202124", chico: "#5f6368", raya: "#d93025", ruta: "#1a73e8"},
+  {agua: "#17263c", orilla: "#1d3350", tierra: "#242f3e", sel: "#33435a", borde: "#5b6b82", texto: "#e8d3a8", halo: "#17212e", pais: "#8fa0b8", carta: "#202b3a", letra: "#ffffff", chico: "#b8c4d6", raya: "#e5533f", ruta: "#4d9bff"},
+  {agua: "#8cc6e6", orilla: "#b3dcef", tierra: "#e3d5b8", sel: "#f3e9d2", borde: "#a08f6c", texto: "#3b3222", halo: "#fbf6ea", pais: "#7a6a4a", carta: "#ffffff", letra: "#202124", chico: "#5f6368", raya: "#c5221f", ruta: "#1a5fd0"},
+];
+export const Recorrido: React.FC<{origen: string; destino: string; modo?: number}> = ({origen, destino, modo = 0}) => {
   const f = useCurrentFrame(); const {fps, durationInFrames: D} = useVideoConfig();
-  const t = interpolate(f, [18, D * 0.7], [0, 1], {...clamp, easing: Easing.inOut(Easing.cubic)});
-  const [a, b] = MAPA.puntos;
+  const m = MODOS[modo % MODOS.length];
+  const L = "Roboto, 'Helvetica Neue', Arial, sans-serif";
+  const mapa: {puntos: number[][]; paises: {d: string; marcado: boolean; n?: string; x?: number; y?: number}[]} = MAPA;
+  const t = interpolate(f, [26, D * 0.62], [0, 1], {...clamp, easing: Easing.inOut(Easing.cubic)});
+  const [a, b] = mapa.puntos;
   const c = [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - Math.abs(b[0] - a[0]) * 0.22 - 60];
-  const x = (1 - t) ** 2 * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0];
-  const y = (1 - t) ** 2 * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1];
-  const sube = interpolate(f, [8, 36], [0, 14], clamp);
-  const pin = (p: number[], nombre: string, desde: number) => {
-    const s = spring({frame: f - desde, fps, config: {damping: 11}});
-    return (<g transform={`translate(${p[0]} ${p[1]}) scale(${s})`}>
-      <path d="M0 0 C-8 -24 -36 -42 -36 -72 A36 36 0 1 1 36 -72 C36 -42 8 -24 0 0Z" fill="#e63946" />
-      <circle cy={-72} r={14} fill="#fff8ea" />
-      <text y={68} textAnchor="middle" fontFamily={font} fontWeight={900} fontSize={58} fill="#14213d" stroke="#fff8ea" strokeWidth={14} paintOrder="stroke">{nombre.toUpperCase()}</text>
+  const z = 1 + f * 0.0005;                      // la cámara se acerca muy despacio
+  const aparece = interpolate(f, [0, 12], [0, 1], clamp);
+  const cerca = Math.hypot(a[0] - b[0], a[1] - b[1]) < 260;      // dos lugares muy juntos: un nombre abajo y el otro arriba
+  const pin = (p: number[], nombre: string, desde: number, arriba = false) => {
+    const s = spring({frame: f - desde, fps, config: {damping: 10}});
+    return (<g transform={`translate(${p[0]} ${p[1]})`}>
+      <g transform={`scale(${s})`}>
+        <ellipse rx={26} ry={9} fill="#000" opacity={0.28} />
+        <path d="M0 0 C-5 -34 -44 -49 -44 -90 A44 44 0 1 1 44 -90 C44 -49 5 -34 0 0Z" fill="#ea4335" stroke="#b31412" strokeWidth={3} />
+        <circle cy={-90} r={16} fill="#7d0f0b" />
+      </g>
+      <text y={arriba ? -156 : 62} textAnchor="middle" fontFamily={L} fontWeight="bold" fontSize={56} opacity={interpolate(f, [desde + 4, desde + 14], [0, 1], clamp)}
+        fill={m.texto} stroke={m.halo} strokeWidth={10} strokeLinejoin="round" paintOrder="stroke">{nombre}</text>
     </g>);
   };
-  return (<AbsoluteFill style={{background: "#7FC4BE"}}><svg width={1920} height={1080}>
-    {MAPA.paises.map((p, i) => <path key={i} d={p.d} fill={["#E7D9C7", "#C9BEDA", "#D7B0A9", "#F2E6CF", "#B6B4D8"][i % 5]} stroke="#fff" strokeWidth={2} />)}
-    {MAPA.paises.filter((p) => p.marcado).map((p, i) => <g key={"m" + i}>
-      <path d={p.d} fill="#00000040" transform={`translate(8 ${10})`} />
-      <path d={p.d} fill="#f4a261" stroke="#fff" strokeWidth={4} transform={`translate(0 ${-sube})`} /></g>)}
-    <path d={`M${a} Q${c} ${b}`} fill="none" stroke="#14213d" strokeWidth={10} strokeLinecap="round" pathLength={1} strokeDasharray={`${t} 1`} />
-    {pin(a, origen, 4)}{pin(b, destino, D * 0.68)}
-    <circle cx={x} cy={y} r={22} fill="#ffb703" stroke="#14213d" strokeWidth={7} />
-  </svg></AbsoluteFill>);
+  const ruta = `M${a} Q${c} ${b}`;
+  const orden = [...mapa.paises.filter((p) => !p.marcado), ...mapa.paises.filter((p) => p.marcado)];
+  const buscado = `${origen} → ${destino}`;
+  return (<AbsoluteFill style={{background: m.agua}}>
+    <svg width={1920} height={1080} style={{position: "absolute", opacity: aparece}}>
+      <g transform={`translate(960 540) scale(${z}) translate(-960 -540)`}>
+        {mapa.paises.map((p, i) => <path key={"o" + i} d={p.d} fill="none" stroke={m.orilla} strokeWidth={26} strokeLinejoin="round" />)}
+        {orden.map((p, i) => <path key={i} d={p.d} fill={p.marcado ? m.sel : m.tierra} stroke={m.borde} strokeWidth={2} />)}
+        {mapa.paises.filter((p) => p.marcado).map((p, i) => <path key={"m" + i} d={p.d} fill="none" stroke={m.raya} strokeWidth={4} strokeDasharray="14 9" />)}
+        {mapa.paises.filter((p) => p.n).map((p, i) => <text key={"n" + i} x={p.x} y={p.y} textAnchor="middle" fontSize={p.marcado ? 44 : 32} fontFamily={L} fontWeight={500} letterSpacing={3}
+          fill={m.pais} stroke={m.halo} strokeWidth={6} paintOrder="stroke">{p.n}</text>)}
+        <path d={ruta} fill="none" stroke="#ffffff" strokeWidth={20} strokeLinecap="round" pathLength={1} strokeDasharray={`${t} 1`} opacity={t > 0 ? 0.95 : 0} />
+        <path d={ruta} fill="none" stroke={m.ruta} strokeWidth={12} strokeLinecap="round" pathLength={1} strokeDasharray={`${t} 1`} opacity={t > 0 ? 1 : 0} />
+        {pin(a, origen, 6)}{pin(b, destino, Math.round(D * 0.6), cerca)}
+      </g>
+    </svg>
+    <div style={{position: "absolute", left: 70, top: 64, display: "flex", alignItems: "center", gap: 26, background: m.carta, color: m.letra, borderRadius: 60, padding: "24px 54px 24px 36px",
+      fontFamily: L, fontSize: 50, whiteSpace: "pre", boxShadow: "0 6px 26px rgba(0,0,0,.32)", opacity: aparece, transform: `translateY(${(1 - aparece) * -30}px)`}}>
+      <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke={m.chico} strokeWidth="2.6" strokeLinecap="round"><circle cx="10" cy="10" r="7" /><path d="M15.5 15.5L22 22" /></svg>
+      {buscado.slice(0, Math.max(0, Math.round((f - 8) * 0.9)))}
+    </div>
+  </AbsoluteFill>);
 };
 
 // Comparación: dos cifras dichas en la frase, con la misma unidad

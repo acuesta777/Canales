@@ -106,10 +106,10 @@ registerRoot(() => <Composition id="Composition" component={MetroComp as any} du
         if pos == 4 and not 0.85 <= prop <= 1.2:
             pos = 0        # el círculo solo sirve si la foto es casi cuadrada
         par = dict(par, disposicion=pos, prop=round(prop, 4))
-    props = dict(par, titular=titular.strip(" .,;:"), cabecera=cabecera, foto="foto.jpg" if foto else "",
+    props = dict(par, grande=bool(seg.get("texto_grande")), titular=titular.strip(" .,;:"), cabecera=cabecera, foto="foto.jpg" if foto else "",
                  piel=piel or PIELES[seg["atlas_id"]], frames=round(float(seg.get("duration", 6.0)) * 30))
     r = subprocess.run(["npx", "remotion", "render", "index.tsx", "Composition", str(out_mp4), "--props=" + json.dumps(props),
-                        "--overwrite", "--muted", "--timeout=180000", "--scale=0.6666666666666666"], cwd=d, capture_output=True, text=True, timeout=600)
+                        "--overwrite", "--muted", "--bundle-cache=false", "--timeout=180000", "--scale=0.6666666666666666"], cwd=d, capture_output=True, text=True, timeout=600)
     if r.returncode:
         return False, r.stderr[-400:]
     return True, "piezas " + "-".join(str(par[k]) for k in OPCIONES)

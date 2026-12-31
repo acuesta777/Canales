@@ -94,6 +94,9 @@ def _visible(carpeta, seg):
     return _cifra(seg.get("covers_text", ""))   # sin composición a mano: el plano se hizo con esa frase
 
 
+LLENOS = ("#35",)      # Cine Negro: letrero arriba, foto al centro y sello abajo; ahí una cifra encima siempre tapa algo
+
+
 def poner(carpeta, video):
     carpeta, video = Path(carpeta).resolve(), Path(video).resolve()
     ruta = carpeta / "05-montaje" / "timeline.json"
@@ -113,8 +116,10 @@ def poner(carpeta, video):
     # sobre un plano o ficha sí se pinta, salvo que ya muestre ese mismo dato
     planos = [(x["start_seconds"], x["end_seconds"], _visible(carpeta, x)) for x in data.get("visual_timeline", [])
               if x.get("type") == "plano_animado" or x.get("ficha")]
+    llenos = [(x["start_seconds"], x["end_seconds"]) for x in data.get("visual_timeline", []) if x.get("type") == "plano_animado" and x.get("atlas_id") in LLENOS]
     encima = lambda n: [v for a, b, v in planos if n["t"] < b and n["fin"] > a]
-    nums = [n for n in data["numeros"] if n["t"] < dur - 0.5 and not any(_cifra(n["texto"]) & v for v in encima(n))]
+    nums = [n for n in data["numeros"] if n["t"] < dur - 0.5 and not any(_cifra(n["texto"]) & v for v in encima(n))
+            and not any(n["t"] < b and n["fin"] > a for a, b in llenos)]
     try:      # si un rótulo (abajo a la izquierda) ya dice esa cifra en ese momento, no se pinta también grande
         import rotulos
         nums = rotulos.numeros_sin_repetir(nums, rotulos.lista_rotulos(carpeta)[1] or [])

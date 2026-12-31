@@ -45,6 +45,48 @@ def cerrar_huecos(carpeta):
     return len(cambiados)
 
 
+def completar_planos(carpeta, recortados=()):
+    """Todo plano animado de la línea de tiempo acaba con su clip: dibuja los que falten y los `recortados` (cambió su duración).
+    El clip anterior se aparta y, si el nuevo no sale, vuelve: es más largo que el hueco y el render lo corta. Si no hay forma de dibujarlo, en su lugar va una foto del protagonista animada
+    (marca .respaldo: la próxima vez que se pase por aquí se vuelve a intentar el plano). Devuelve los que siguen sin nada."""
+    c = pathlib.Path(carpeta).resolve()
+    segs = json.loads((c / "05-montaje" / "timeline.json").read_text(encoding="utf-8"))["visual_timeline"]
+    mal = []
+    for s in (x for x in segs if x.get("type") == "plano_animado"):
+        sid = s["segment_id"]
+        mp4 = pathlib.Path(s.get("clip_path") or c / "03-imagenes" / f"plano_animado_{int(sid):02d}.mp4")
+        viejo = mp4.with_suffix(".mp4.anterior")
+        marca = mp4.with_suffix(".respaldo")
+        if mp4.exists() and not marca.exists() and (sid not in recortados or "ficha" in s):      # las fichas las dibuja fichas_datos.py; con la suya, más larga, basta
+            continue
+        if mp4.exists():
+            mp4.replace(viejo)
+        if "ficha" not in s:
+            subprocess.run([sys.executable, str(RAIZ / "generar_clips_remotion.py"), str(c), "--seg", str(sid), "--workers", "1"], cwd=RAIZ, capture_output=True, text=True)
+        nuevo = mp4.exists()
+        if nuevo:
+            marca.unlink(missing_ok=True)
+        if viejo.exists() and not nuevo:
+            viejo.replace(mp4)
+        elif viejo.exists():
+            (c / "_backup_planos").mkdir(exist_ok=True)
+            viejo.replace(c / "_backup_planos" / f"{mp4.stem}_{int(__import__('time').time())}.mp4")
+        print(f"  {'✓ plano dibujado de nuevo' if nuevo else '⚠ se queda el clip anterior' if mp4.exists() else '✗ sin clip'}: {sid}", flush=True)
+        if not mp4.exists():
+            try:      # un plano no puede parar el video entero
+                foto = foto_a_medida(c, int(sid), 99000 + int(sid) / 10, float(s["duration"]))
+                if foto:
+                    mp4.parent.mkdir(exist_ok=True)
+                    shutil.move(str(c / "clips" / foto), str(mp4))
+                    marca.write_text("foto del protagonista en lugar del plano")
+                    print(f"  ↪ {sid}: en su lugar va una foto del protagonista", flush=True)
+            except Exception as e:
+                print(f"  ⚠ {sid}: tampoco salió la foto de respaldo: {str(e)[:120]}", flush=True)
+        if not mp4.exists():
+            mal.append(sid)
+    return mal
+
+
 ALTERAR = "hflip,crop=iw*0.96:ih*0.96,scale=trunc(iw/0.96/2)*2:trunc(ih/0.96/2)*2,eq=saturation=1.06:brightness=0.02"
 def alterar_para(clip):
     """ALTERAR, pero sin voltear el clip si trae texto (subtítulos): volteado se leería al revés."""
@@ -117,10 +159,13 @@ def a_medida(carpeta, j, inicio, dur):
         import tele_referencia      # los tramos del referente que ya traen un televisor dibujado no se usan
         tele = tele_referencia.segundos(ref, carpeta, _tope if _tope <= 180 else None)
         trozos = [t for t in trozos if not tele_referencia.hay(tele, t * 8, t * 8 + 8)] or trozos
+        import letreros      # ni los que traen un letrero ajeno escrito encima
+        escrito = letreros.segundos(ref, carpeta)
+        trozos = [t for t in trozos if not letreros.hay(escrito, t * 8, t * 8 + 8)] or trozos
         random.Random(carpeta.name + "medida").shuffle(trozos)
         desde = trozos[j % len(trozos)] * 8 + random.Random(salida.name).uniform(0, max(8 - dur - 0.2, 0))
         movido = _sin_cambio_corto(carpeta, ref, desde, dur)
-        if not tele_referencia.hay(tele, movido, movido + dur):
+        if not tele_referencia.hay(tele, movido, movido + dur) and not letreros.hay(escrito, movido, movido + dur):
             desde = movido
         import clip_texto
         try:
@@ -134,6 +179,86 @@ def a_medida(carpeta, j, inicio, dur):
         except Exception:
             pass
     return salida.name
+
+
+def es_de_riqueza(carpeta):
+    """¿El arco de este video es de riqueza (su nombre lo dice: «Riqueza», «Riqueza + tragedia»)? Solo ahí van carros, relojes, yates y casas."""
+    import animaciones
+    c = pathlib.Path(carpeta)
+    m = json.loads((c / "metadata.json").read_text(encoding="utf-8")) if (c / "metadata.json").exists() else {}
+    txt = c / "05-montaje" / "arco.txt"
+    arco = str(m.get("arco") or (txt.read_text(encoding="utf-8") if txt.exists() else "")).split()
+    return not arco or "riqueza" in f"{animaciones.ARCOS.get(arco[0], '')} {arco[0]}".lower()
+
+
+def gente_a_medida(carpeta, inicio, dur):
+    """Como a_medida, pero en el tramo del video de referencia sale el protagonista (nunca carros, relojes, yates, ciudades ni otra gente) y no se repite.
+    None si ya no queda ninguno de ese largo: ese hueco lleva una foto del protagonista."""
+    import clip_texto, letreros, tramos_protagonista
+    salida = carpeta / "clips" / f"medida_gente_{int(inicio * 10):06d}_{int(dur * 10):03d}.mp4"
+    if salida.exists():
+        mirado, desde, largo = tramos_protagonista.origen(salida)
+        ref = tramos_protagonista._referencia(carpeta)
+        if not mirado or (tramos_protagonista.sale(mirado, desde, desde + largo - 0.2) is not False
+                          and not (ref and letreros.hay(letreros.segundos(ref, carpeta), desde, desde + largo))):
+            return salida.name
+        # cortado cuando el filtro no comprobaba quién sale ni si trae un letrero: se aparta (no se borra) y se corta otro
+        guardado = carpeta / "clips" / "_no_es_el_protagonista"
+        tramos_protagonista.olvidar(carpeta, salida.name)
+        guardado.mkdir(exist_ok=True)
+        for viejo in (salida, *(carpeta / "clips" / "fotos").glob(f"collage_*{salida.stem}.*")):
+            shutil.move(str(viejo), str(guardado / viejo.name))
+        (carpeta / "clips" / ".posters" / f"{salida.stem}.jpg").unlink(missing_ok=True)
+        for cartel in (carpeta / "clips" / ".posters").glob(f"collage_*{salida.stem}.jpg"):
+            cartel.unlink()
+    ref = tramos_protagonista._referencia(carpeta)
+    desde = tramos_protagonista.tramo(carpeta, dur + 0.2, salida.name) if ref else None
+    if desde is None:
+        return None
+    try:
+        filtro = clip_texto.filtro_referencia(ref, carpeta, "scale=-2:720")
+    except Exception:
+        filtro = "[0:v]scale=-2:720[o]"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{desde:.2f}", "-i", str(ref), "-t", f"{dur + 0.2:.2f}", "-an",
+                    "-filter_complex", filtro, "-map", "[o]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(salida)], check=True)
+    try:
+        clip_texto.tapar_en_sitio(salida, ref, carpeta)
+    except Exception:
+        pass
+    tramos_protagonista.anotar(carpeta, salida.name, desde, dur + 0.2)
+    return salida.name
+
+
+def reemplazo_a_medida(carpeta, rechazado):
+    """Botón «Rechazar» de una card de relleno: otro tramo donde sale el protagonista, del mismo largo; si no queda, una foto suya.
+    Los nombres empiezan en 900000 para no chocar con los de los huecos."""
+    dur = _segundos(rechazado) - 0.2
+    libre = next(n for n in range(900000, 1000000) if not list((carpeta / "clips").glob(f"medida_*_{n}_*.mp4")))
+    return gente_a_medida(carpeta, libre / 10, dur) or foto_a_medida(carpeta, libre - 900000, libre / 10, dur)
+
+
+def foto_a_medida(carpeta, n, inicio, dur):
+    """La foto número n del protagonista (se recorren todas antes de repetir), animada con el largo de su hueco; luego va en su marco."""
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+    import tempfile
+    from variantes_foto import DIRECCIONES, _fuentes
+    from zoompan_clip import make_zoompan
+    grandes, chicas = _fuentes(carpeta)
+    fotos = [*grandes, *chicas]
+    if not fotos:
+        return None
+    random.Random(carpeta.name + "foto_a_medida").shuffle(fotos)
+    foto = fotos[n % len(fotos)]
+    salida = carpeta / "clips" / f"medida_foto_{int(inicio * 10):06d}_{int(dur * 10):03d}.mp4"
+    if not salida.exists():
+        im = ImageOps.exif_transpose(Image.open(foto)).convert("RGB")
+        lienzo = ImageEnhance.Brightness(ImageOps.fit(im, (1920, 1080)).filter(ImageFilter.GaussianBlur(40))).enhance(0.55)
+        dentro = ImageOps.contain(im, (1920, 1080)) if im.width / im.height < 1.5 else ImageOps.fit(im, (1920, 1080), centering=(0.5, 0.15))
+        lienzo.paste(dentro, ((1920 - dentro.width) // 2, (1080 - dentro.height) // 2))
+        with tempfile.NamedTemporaryFile(suffix=".jpg") as tmp:
+            lienzo.save(tmp.name, quality=95)
+            make_zoompan(pathlib.Path(tmp.name), salida, round(dur + 0.2, 2), direction=DIRECCIONES[n % 8], zoom=1.12)   # suave: que no corte la cara
+    return salida.name if salida.exists() else None
 
 
 def _cortes_referencia(carpeta, ref):
@@ -188,6 +313,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
     import mezcla_relleno
     m = mezcla_relleno.ajustar(mezcla or mezcla_relleno.cargar(carpeta), bool(yt), bool(grandes), bool(chicas))
     plan = mezcla_relleno.horario(largo, m)
+    solo_gente, n_foto = not es_de_riqueza(carpeta), 0
     while len(orden) < largo:
         tipo = plan[len(orden)] if len(orden) < len(plan) else "yt"
         j0 = len(orden)
@@ -260,11 +386,17 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
         else:
             clip = colas["yt"].pop(0)
         if medidas and j < len(medidas) and not (_forz and tipo in ("collage", "fotograma")):
-            nuevo = None
-            if textos and j < len(textos) and inicios[j] >= REPETIR_DESDE:   # desde el min 15: video de banco, no el referente
-                import video_banco
-                nuevo = video_banco.clip(carpeta, inicios[j], medidas[j], textos[j])
+            # Desde el min 15 solo material suyo: 1 de cada 3 huecos lleva una foto y el resto clips; nunca video genérico de internet.
+            # En todo el video, si el arco no es de riqueza, del referente solo se usan tramos con gente (nada de carros, relojes ni yates).
+            nuevo = foto_a_medida(carpeta, n_foto, inicios[j], medidas[j]) if inicios[j] >= REPETIR_DESDE and j % 3 == 0 else None
+            if not nuevo:
+                nuevo = gente_a_medida(carpeta, inicios[j], medidas[j]) if solo_gente else a_medida(carpeta, j, inicios[j], medidas[j])
+            if not nuevo:
+                nuevo = foto_a_medida(carpeta, n_foto, inicios[j], medidas[j])
             clip = nuevo or a_medida(carpeta, j, inicios[j], medidas[j]) or clip
+            if clip.startswith("medida_foto_"):      # la foto siempre va en marco, con otro fondo y color cada vez
+                n_foto += 1
+                tipo = "collage"
         if tipo == "collage":
             k += 1
             if collage:
@@ -361,7 +493,7 @@ def _collage(carpeta, clip, k):
             tvs = 1 if armar_todo.es_prueba(carpeta) else 5      # 5 televisores en un video de ~40 min; en la prueba, 1
         except Exception:
             tvs = 5
-        specs = collage_marcos.plan(300, zlib.crc32(carpeta.name.encode()), televisores=tvs,
+        specs = collage_marcos.plan(300, zlib.crc32(carpeta.name.encode()), televisores=tvs, carpeta=carpeta,
                                     inicio=_primer_k(carpeta) + 1, saltar=lambda i: _usa_lamina(carpeta, i))
         salida.parent.mkdir(exist_ok=True)
         import clip_texto      # marca de agua y subtítulos quemados tapados con blur antes de enmarcar
@@ -644,8 +776,13 @@ if __name__ == "__main__":
         _ch = separar_planos(_d["visual_timeline"], [(x, y) for x, y, _t in _srt(c)])
         _tl.write_text(json.dumps(_d, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"Planos separados: {len(_ch)} recortados")
-        for _s in _ch:  # el clip se vuelve a generar con la duración nueva
-            (c / "03-imagenes" / f"plano_animado_{int(_s['segment_id']):02d}.mp4").unlink(missing_ok=True)
     print(f"Huecos cortos cerrados: {cerrar_huecos(c)}")
+    if _tl.exists() and (_mal := completar_planos(c, [_s["segment_id"] for _s in _ch])):
+        sys.exit(f"✗ No pude dibujar {len(_mal)} plano(s) animado(s): {_mal}")
     o = alternar(c)
+    try:      # qué se ve en cada clip, para leerlo en su card
+        import descripciones_cards
+        descripciones_cards.describir(c, o)
+    except Exception as e:
+        print(f"  ⚠ cards sin describir: {str(e)[:120]}")
     print(f"Relleno: {len(o)} clips en huecos ({sum(n.startswith('foto_') for n in o)} fotos)")

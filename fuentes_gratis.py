@@ -50,9 +50,18 @@ def wikimedia(termino, n=6):
 
 
 def ddg(termino, n=8):
+    """A veces responde vacío por ir muy seguido: se espera y se pregunta otra vez."""
+    for espera in (0, 3, 8):
+        __import__("time").sleep(espera)
+        if r := _ddg(termino, n):
+            return r
+    return []
+
+
+def _ddg(termino, n):
     cod = ("import json,sys\nfrom ddgs import DDGS\n"
            "r=DDGS().images(sys.argv[1], max_results=int(sys.argv[2]))\n"
-           "print(json.dumps([dict(url=x['image'],pagina=x.get('url',''),w=int(x.get('width') or 0),h=int(x.get('height') or 0)) for x in r]))")
+           "print(json.dumps([dict(url=x['image'],pagina=x.get('url',''),titulo=x.get('title',''),w=int(x.get('width') or 0),h=int(x.get('height') or 0)) for x in r]))")
     try:
         r = subprocess.run([str(RAIZ / ".venv_clip" / "bin" / "python"), "-c", cod, termino, str(n)],
                            capture_output=True, text=True, timeout=60)
@@ -92,11 +101,13 @@ def pixabay(termino, n=6):
                  licencia="Pixabay (libre)", pagina=x.get("pageURL", ""), titulo=_limpio(x.get("tags"))) for x in d.get("hits", [])]
 
 
+NUMERAL = "0123456789acdefghijklmnopqrstuvwxyz"      # un solo signo por candidata (los demás las buscan con _?); sin «b», que es la marca de Brave
 LADO_MAX = 2000      # lado mayor máximo de una imagen descargada
 
 
-def buscar(termino, destino, prefijo, n=6, personaje=""):
-    """Descarga hasta n candidatas a destino/<prefijo>_k.jpg. Devuelve [(ruta, fuente)]."""
+def buscar(termino, destino, prefijo, n=6, personaje="", exige=None):
+    """Descarga hasta n candidatas a destino/<prefijo>_k.jpg. Devuelve [(ruta, fuente)].
+    exige(título, página): si se da, solo entran las fotos cuya página habla de la persona buscada (validar_fotos.exigencia)."""
     from PIL import Image
     import io
     destino = pathlib.Path(destino); destino.mkdir(parents=True, exist_ok=True)
@@ -114,13 +125,15 @@ def buscar(termino, destino, prefijo, n=6, personaje=""):
         for i in range(max(map(len, listas), default=0)):
             yield from (l[i] for l in listas if i < len(l))
         if not out:
-            yield from ddg(termino, n + 4)
+            yield from ddg(termino, 60 if exige else n + 4)
 
     for c in candidatas():
         if c["url"] in vistas or vistas.add(c["url"]):
             continue
         if len(out) >= n:
             break
+        if exige and not exige(c.get("titulo", ""), c.get("pagina", "")):
+            continue
         try:
             datos = urllib.request.urlopen(urllib.request.Request(c["url"], headers=UA), timeout=20).read()
             if url_de_agencia(c["url"]) or archivo_de_agencia(datos):
@@ -130,7 +143,7 @@ def buscar(termino, destino, prefijo, n=6, personaje=""):
                 continue
             if max(im.size) > LADO_MAX:
                 im.thumbnail((LADO_MAX, LADO_MAX), Image.LANCZOS)      # el video es de 1920×1080: más píxeles solo hacen lento todo
-            ruta = destino / f"{prefijo}_{len(out)}.jpg"
+            ruta = destino / f"{prefijo}_{NUMERAL[len(out)]}.jpg"
             im.save(ruta, quality=90)
             # autor y licencia junto a la foto: creditos.py los usa para la descripción
             ruta.with_suffix(".json").write_text(json.dumps({k: c.get(k, "") for k in ("fuente", "autor", "licencia", "pagina", "titulo")},

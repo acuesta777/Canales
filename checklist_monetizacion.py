@@ -68,11 +68,6 @@ def revisar(carpeta, etapa="render"):
         out.append(("Sin muletillas de IA ni clichés de retención (máx. 2)", len(m) <= 2, ", ".join(sorted(set(m))) or "0"))
 
     if etapa == "render":
-        import verificar_voz
-        mp3 = c / f"{c.name}.mp3"
-        if mp3.exists():
-            malos = verificar_voz.revisar_tono(mp3)[1]
-            out.append(("La voz no cambia a otra", not malos, "ok" if not malos else ", ".join(f"{a // 60}:{a % 60:02d}" for a, _ in malos)))
         subprocess.run([sys.executable, str(RAIZ / "creditos.py"), str(c)], capture_output=True, timeout=300)
         out.append(("Licencias de fotos guardadas", (c / "licencias.txt").exists(), "licencias.txt" if (c / "licencias.txt").exists() else "falta licencias.txt"))
     return out

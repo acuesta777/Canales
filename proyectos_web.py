@@ -96,8 +96,11 @@ def carpeta(pid):
         sonido = {k: False for k in ("musica", "efectos") if e.get(k) is False}
         if sonido or (c / "sonido.json").exists():
             poner("sonido.json", json.dumps(sonido))
+    if not (c / "_proyecto.txt").exists():
+        (c / "_proyecto.txt").write_text(pid, encoding="utf-8")      # con esto el armado encuentra los clips cortados por adelantado
     __import__("entrevistas").llevar(pid, c)
     guardar(pid, "carpeta", info)
+    llevar_referencias(pid)
     if nueva and not (e.get("prueba") or e.get("corta")):
         _cortar_en_segundo_plano(c)
     return info["rel"]
@@ -117,6 +120,43 @@ def _cortar_en_segundo_plano(c):
                              stderr=subprocess.STDOUT, start_new_session=True)
     except Exception as ex:
         print("No pude arrancar el corte en segundo plano:", str(ex)[:150])
+
+
+def llevar_referencias(pid):
+    """Los videos de referencia elegidos en la página mandan siempre: se copian a metadata.json aunque la voz ya esté hecha
+    (antes, con la voz lista, quitar un video en la página no cambiaba nada y los clips seguían saliendo de los dos)."""
+    d = leer(pid)
+    info, refs = d.get("carpeta") or {}, referencias_web.lista(d.get("estado", {}).get("url", ""))
+    if not info.get("rel") or not refs:
+        return False
+    c = RAIZ / info["rel"]
+    f, estado = c / "metadata.json", c / "05-montaje" / "estado_armar.json"
+    if not f.exists():
+        return False
+    try:
+        if json.loads(estado.read_text(encoding="utf-8")).get("corriendo") and time.time() - estado.stat().st_mtime < 3600:
+            return False      # armando ahora mismo: se copia en el siguiente guardado
+    except Exception:
+        pass
+    antes = f.read_text(encoding="utf-8")
+    m = json.loads(antes)
+    nuevo_ = {"referencias": refs, "referencia_mp4": next((r for r in refs if r.lower().endswith(".mp4")), ""),
+              "referencia_url": next((r for r in refs if r.startswith("http")), "")}
+    if m.get("referencias") == refs and not m.get("url_referencia"):
+        return False
+    m.pop("url_referencia", None)
+    for k, v in nuevo_.items():
+        if v:
+            m[k] = v
+        else:
+            m.pop(k, None)
+    texto = json.dumps(m, ensure_ascii=False, indent=2)
+    f.write_text(texto, encoding="utf-8")
+    h = lambda t: hashlib.sha1(t.encode("utf-8")).hexdigest()
+    if info.get("huellas", {}).get("metadata.json") == h(antes):      # seguía como lo dejó la página: que siga contando como suyo
+        info["huellas"]["metadata.json"] = h(texto)
+        guardar(pid, "carpeta", info)
+    return True
 
 
 def api_carpeta(pid):
@@ -383,5 +423,13 @@ def vista():
 def api(pid):
     if request.method == "POST":
         guardar(pid, "estado", request.get_json() or {})
+        try:
+            llevar_referencias(pid)
+        except Exception as ex:      # guardar nunca falla por esto; se reintenta en el siguiente guardado
+            print("No pude copiar los videos de referencia:", str(ex)[:150])
+        try:
+            __import__("precorte").programar(pid)
+        except Exception as ex:
+            print("No pude adelantar el corte:", str(ex)[:150])
         return jsonify(ok=True)
     return jsonify(leer(pid))

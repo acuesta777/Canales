@@ -142,4 +142,4 @@ Reglas duras:
 La línea de tiempo se arma con `timeline_nuevo.py` (código corta los tramos de 3–8 s → IA etiqueta → reglas deciden el tipo). Documento completo:
 **`TIMELINE_NUEVO.md`**. Reglas duras: personas = imagen real (nunca Flow); Flow solo para COSAS y solo con los triggers que el usuario confirmó
 para ese arco (`reglas_triggers.py`, `CONFIRMADOS`); **al crear un arco, PREGUNTAR al usuario sus triggers de Flow, nunca copiarlos**; lugar = mapa con
-zoom; ningún plano pasa de 8 s; no repetir color ni estilo en el mismo video.
+zoom; ningún plano pasa de 8 s (fichas de lista/recorrido, 12 s); un estilo se puede repetir en el mismo video si cambian color, fondo y animación.

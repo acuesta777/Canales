@@ -85,25 +85,11 @@ def fondo(estilo, paleta, rng):
     return im.filter(ImageFilter.GaussianBlur(.8)) if estilo in ("peces", "escamas") else im
 
 
-def plan(n, semilla=0, televisores=5, inicio=0, saltar=None):
-    """n diseños. No se repite ninguna combinación fondo×paleta×marco hasta agotarlas; dos seguidos no comparten fondo, marco ni color."""
+def plan(n, semilla=0, televisores=5, inicio=0, saltar=None, carpeta=None):
+    """n diseños de marcos.py, más los televisores. Con `carpeta`, los que le tocan a los collages en el reparto de ese video."""
+    import marcos
     rng = random.Random(semilla)
-    combos = [(f, p, m) for f in FONDOS for p in PALETAS for m in MARCOS]
-    rng.shuffle(combos)
-    out, ult = [], None
-    pozo = combos[:]
-    while len(out) < n:
-        if not pozo:
-            pozo = combos[:]
-            rng.shuffle(pozo)
-        k = next((i for i, (f, p, m) in enumerate(pozo) if not ult or (f != ult[0] and p != ult[1] and m != ult[2])), None)
-        if k is None:
-            pozo = combos[:]
-            rng.shuffle(pozo)
-            continue
-        f, p, m = pozo.pop(k)
-        ult = (f, p, m)
-        out.append(dict(fondo=f, paleta=p, marco=m, escala=round(rng.uniform(.56, .80), 3), dx=rng.randint(-120, 120), dy=rng.randint(-30, 30), seed=rng.randint(0, 10 ** 6)))
+    out = marcos.para_video(carpeta, "collage", n) if carpeta else marcos.plan(n, semilla)
     if n >= 6:      # el televisor entra CINCO veces por video, bien separado (≥5 collages entre uno y otro), siempre distinto (madera, perillas, fondo, color)
         base = [3, 10, 17, 24, 31] if televisores >= 5 else [3, 10, 17, 24, 31][:max(televisores, 0)] if televisores <= 1 else [3, 10, 17, 24, 31][:televisores]
         # inicio: número del primer collage del video; saltar(i): turnos que no usan este diseño (láminas con fotos). Sin esto el televisor caía en un
@@ -120,6 +106,8 @@ def plan(n, semilla=0, televisores=5, inicio=0, saltar=None):
             vec = [out[k] for k in (i - 1, i + 1) if 0 <= k < n]
             fs = [f for f in FONDOS if all(f != v["fondo"] for v in vec)]
             ps = [p for p in PALETAS if all(p != v["paleta"] for v in vec)]
+            out[i].pop("variante", None)
+            out[i].pop("estilo", None)
             out[i].update(marco=TELEVISOR, fondo=rng.choice(fs), paleta=rng.choice(ps), escala=round(rng.uniform(.58, .66), 3))
     return out
 
@@ -341,6 +329,9 @@ def marco(spec):
 
 def enmarcar(src, dst, spec, filtro_clip="", tmp=None):
     """Clip + marco → clip 1920x1080 de la misma duración. `filtro_clip`: filtros previos del clip (anti-huella). True si salió."""
+    if "variante" in spec:      # diseños nuevos (marcos.py)
+        import marcos
+        return marcos.enmarcar(src, dst, spec, "", filtro_clip, tmp)
     src, dst = pathlib.Path(src), pathlib.Path(dst)
     tmp = pathlib.Path(tmp or dst.parent)
     tag = hashlib.md5(str(dst).encode()).hexdigest()[:8]

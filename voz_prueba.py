@@ -71,8 +71,7 @@ def preguntas_numeradas(guion):
 
 
 def generar(carpeta, voz, aj):
-    import tts_single, verificar_voz
-    verificar_voz.exigir = lambda *a, **k: None         # un audio de prueba corto no se compara contra el guion
+    import tts_single
     c = pathlib.Path(carpeta)
     guion = (c / f"{c.name}.txt").read_text(encoding="utf-8") if (c / f"{c.name}.txt").exists() else ""
     if not guion:
@@ -114,8 +113,7 @@ def recorte(guion, objetivo=5000):
 
 
 def cinco(carpeta, voz, aj):
-    import tts_single, verificar_voz, voz_opinion
-    verificar_voz.exigir = lambda *a, **k: None
+    import tts_single, voz_opinion
     carp = pathlib.Path(carpeta) / "_prueba_voz"
     texto = (carp / "cinco_texto.txt").read_text(encoding="utf-8")
     try:
@@ -275,6 +273,12 @@ def salir_cinco(pid):
     dest = c / "_backup" / f"resultado_prueba5_{time.strftime('%Y%m%d_%H%M%S')}"
     dest.mkdir(parents=True, exist_ok=True)
     n = c.name
+    # lo generado en la prueba (clips, imágenes, descargas de solo 3 min, videos de prueba) también sale: el video completo empieza limpio
+    import desde_cero
+    mp = c / "metadata.json"
+    exento = json.loads(mp.read_text(encoding="utf-8")).get("checklist_exento") if mp.exists() else None
+    desde_cero.apartar(c, dest, extra=("web_candidatas", *(f.name for f in c.glob(f"{n}_final*.mp4"))),
+                       quitar_meta=("checklist_exento",) if "prueba" in str(exento or "") else ())      # el permiso era solo para la prueba
     for nombre in (f"{n}.txt", f"{n}.mp3", f"{n}.srt", "05-montaje", "opinion_tramo.json", "_partes_voz", MARCA_PRUEBA):
         f = c / nombre
         if f.exists():
@@ -283,8 +287,11 @@ def salir_cinco(pid):
         if (c / "PASOS.md").exists():
             shutil.move(str(c / "PASOS.md"), str(dest / "PASOS.md"))
         shutil.move(str(orig / "PASOS.antes.md"), str(c / "PASOS.md"))
-    for f in orig.iterdir():
+    for f in list(orig.iterdir()):
         shutil.move(str(f), str(c / f.name))
+    log = pathlib.Path(motor_web.RAIZ) / "logs" / f"tts_{n}.log"      # el registro de la voz de prueba: si se queda, la página cree que la voz completa falló
+    if log.exists():
+        shutil.move(str(log), str(dest / log.name))
     motor_web.voz.pop(pid, None)
     return jsonify(error="")
 

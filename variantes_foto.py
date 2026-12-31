@@ -85,7 +85,7 @@ def _render_chicas(carpeta, chicas, pedidos):
         "<FotoRotativa fotos={f} k={K[i]} /></Sequence>)}</AbsoluteFill>;\n"
         f'registerRoot(() => <Composition id="C" component={{C}} durationInFrames={{{len(escenas) * 150}}} fps={{30}} width={{1920}} height={{1080}} />);\n')
     todo = trabajo / "todo.mp4"
-    subprocess.run(["npx", "remotion", "render", "index.tsx", "C", str(todo), "--overwrite", "--muted", "--scale=0.6666666666666666"],
+    subprocess.run(["npx", "remotion", "render", "index.tsx", "C", str(todo), "--overwrite", "--muted", "--bundle-cache=false", "--scale=0.6666666666666666"],
                    cwd=trabajo, check=True, capture_output=True)
     for i, (n, v) in enumerate(pedidos):
         destino = _ruta(carpeta, f"foto_{n:04d}_v{v}.mp4")

@@ -72,7 +72,7 @@ La IA (Claude haiku, suscripción; lotes de 30 tramos; caché en `05-montaje/eti
    («hijo de José Luis Rodríguez El Puma»). Gratis (Wikimedia/DuckDuckGo) → si ninguna sirve, **Brave** → si tampoco, **foto del protagonista**
    (`validar_fotos._brave_persona`); nunca un clip cualquiera.
 4. **Ningún plano pasa de 8 s; tramos de 3 a 8 s.**
-5. **No repetir color ni estilo en el mismo video** (fichas y planos): `temas_video.secuencia`, `agregar_planos` (estilo único), 22 diseños.
+5. **El estilo de un plano SÍ se puede repetir en el mismo video, con otros colores y otra animación** (pedido del usuario, 30-12-2026), y con 3 planos distintos en medio. Solo los de foto con frase (`timeline_nuevo.repetibles`); periódico, cine negro, cuaderno y mapas, una vez.
 6. **Lugar = plano de mapa con zoom** (no una tarjeta de texto).
 7. **Imágenes de Flow van en marco** con fondo/color/diseño distinto por imagen (`marco_flow.py`, `enmarcar_flow.py`, conectado a `render.py`).
 8. El ZIP de Flow se salta si todos los Flow del timeline ya tienen su imagen animada (`armar_todo.flow_listo`).
@@ -175,3 +175,59 @@ Lo hace `timeline_etiquetar.palabras_inventadas()` en el paso 2, para todos los 
 - Resultado en `05-montaje/validacion_visual.json`; se ve en la página de la cola («👁 Revisión visual») y en el log del render. Si una revisión falla, sale «sin revisar»: nunca se da por buena.
 - A mano: `python3 validador_visual.py <carpeta> [video.mp4]`. Todo local, sin créditos.
 - Límites: no lee letras muy pequeñas, borrosas o decoradas, ni juzga si la imagen encaja con el audio.
+
+## Búsquedas con identidad y texto en grande (2026-12-30)
+- `identidad.py`: ficha en `05-montaje/identidad.json` (nombre, apodo, oficio, tocayos), corregible a mano. La usan `validar_fotos.py`, `agregar_imagenes.py`, `web_relleno.py`, `clips_buscados.py`, `buscar_clip_yt.py`, `angulo_web.py`, `generar_clips_remotion.py` y `reemplazos_cards.py`.
+- Una foto de un familiar solo entra si su página nombra al protagonista y al familiar. No reconoce caras: mirar siempre el dashboard.
+- `plano_texto.py`: objeto sin foto clara → plano animado con el texto en grande (`texto_grande` en el segmento).
+- Dashboard: «🔎 Corregir fotos equivocadas» (`reemplazos_cards.corregir`) repasa todo; «✗ Rechazar» usa las mismas reglas en una card. Lo quitado va a `03-imagenes/_rechazados`.
+- El check list ya no incluye el tono de la voz.
+- **Sin probar todavía:** un armado nuevo completo con esto y los clips de YouTube por oficio.
+
+## Personas, rótulos y letreros ajenos (2026-12-31)
+- **Personas sin comprobar no salen** (`validar_fotos.py`): quien es «familiar» en un momento lo es en todo el video y se busca con su parentesco («Oswaldo hermano de…»). Si solo hay un nombre de pila o ninguno («madre del joven»), la página de la foto tiene que hablar también del protagonista; con nombre y apellido propios basta con que nombre a esa persona. Las fotos bajadas antes también pasan esta prueba. Sin foto comprobada va una foto del protagonista.
+- **Rótulo con el nombre de otra persona**: solo sobre una foto buscada para ella, con página que la confirme y que no sea una foto del protagonista solo (`rotulos.sin_nombre_ajeno`, caras en `05-montaje/caras_rotulos.json`). Si no, el rótulo no se pone. Fechas, cifras y el protagonista no cambian.
+- **Letreros escritos en el video ajeno** («¡Adiós al Puma!»): `letreros.py` lee el video de referencia (~45 s, una vez, `05-montaje/letreros.json`) y esos tramos no se cortan, ni en el relleno ni en los clips buscados. No cuentan el logo ni la franja de subtítulos si van en todo el video.
+- El relleno ya no repite un tramo que usó un clip buscado (`tramos_protagonista._buscados`). Si se acaban los tramos, va una foto del protagonista.
+
+## Marcos variados y rótulos que rotan (2026-12-31)
+- **`marcos.py` manda en todos los marcos** (imágenes web, Flow, fotogramas y collages de YT). 27 familias (foquitos, marquesina, guirnalda, trenza, cuerda, cadena, neón, madera, dorado, puntadas, estampilla, papel rasgado, telón…) y 11 fondos. La claqueta cambia de sitio: arriba, abajo, izquierda, derecha o abierta. Sustituye a los 3 marcos con barra arriba de `marco_flow.py`.
+- **Mismo marco con mismo fondo: máximo 2 por video, la segunda con otro color.** Hay un solo reparto por video (`marcos.para_video`), con turnos por uso, para que no se repitan entre ellos. Se mantienen los 5 televisores. Los foquitos parpadean.
+- Una card ya enmarcada conserva su diseño; solo las nuevas o cambiadas toman uno libre. Para ver todos: `python3 marcos.py --hoja salida.png foto.jpg`.
+- **Rótulos (`rotulos.py`)**: entran deslizándose (0,35 s), duran 4,5 s y se desvanecen (0,6 s). Rotan: abajo izquierda → abajo derecha → abajo centro → arriba centro (`LUGARES`). No se meten en un plano animado ni pisan al siguiente.
+- **Saltos de voz**: `verificar_voz.revisar_tono(mp3)` los encuentra (unos 6 s). En el Puma: 13:13–13:17 (con [sadness]) y 22:58–23:14 (sin ninguna etiqueta). Es fallo del motor de voz, no otra voz. El paso 9 lo avisa y deja regrabar (abajo).
+
+## Voz que cambia de tono: aviso y botón (paso 9, 2026-12-31)
+- `voz_rara.py` compara el tono de cada párrafo con el normal del video (unos segundos por video, `_regrabar/revision.json`). Se salta tu opinión. **Solo avisa**: no detiene nada; en el resumen de la cola sale con ⚠.
+- «🎙 Regrabar este párrafo»: manda SOLO ese texto a ai33, una vez, con la voz y velocidad del video y **sin etiqueta de emoción**. No reintenta. «✅ Usar el nuevo» lo pega; el audio de antes queda en `_backup/voz_antes_de_regrabar_*`.
+- El párrafo nuevo se ajusta a la misma duración del viejo y el mp3 conserva su fecha: subtítulos, línea de tiempo y planos siguen valiendo. Si no cabe (más de 15 % más largo), avisa y no lo pega.
+- Si el video ya estaba renderizado, hay que renderizarlo otra vez.
+- Probado en una copia con la grabación simulada; falta la primera grabación real.
+
+## La voz se graba en 2 partes (2026-12-31)
+- `voz_opinion.en_dos` corta el guion por la mitad, entre párrafos y sin separar una pregunta de su respuesta. Se mandan 2 envíos a ai33, uno detrás de otro, con la misma voz y velocidad (`_partes_voz/velocidad.txt`), y se unen con la pausa normal y el mismo volumen. Con tu opinión en medio ya eran 2 partes y así sigue.
+- Si falla la segunda, la primera queda guardada y no se vuelve a pagar. No se reintenta nada solo.
+- Apenas llega el audio se revisa el tono (`voz_rara.agudos`): aviso en pantalla y notificación en la Mac con los minutos, y también si una parte suena distinta de la otra. **Solo avisa.** Con los tiempos listos aparece el párrafo exacto y su botón.
+- No cambia: la prueba de 5 minutos (un envío) ni Dinastía (por bloques).
+
+## Disparadores directos (`disparadores.py`, 2026-12-31)
+
+Planos que salen por lo que DICE la frase; los detecta el código, no la IA. Se reparten antes de decidir el tipo de cada tramo, eligiendo los mejores de todo el video.
+
+| Plano | Qué lo dispara | Máx. |
+|---|---|---|
+| Diario Antiguo (periódico) | se habla de una noticia: prensa, radio, TV, redes, «anunciaron», «titular»… El titular sale de las palabras de esa frase y tiene que contar algo que pasó | 4 |
+| Mapa con zoom | se nombra una ciudad o un país (aspecto de mapa real: día, noche o arena) | 5, el mismo lugar 2 |
+| Año Gigante | un monto de dinero o un año | 4 |
+| Recorrido en Mapa / Mapa de Transporte | viaje con origen y destino en la misma frase | 1 y 1 |
+| Comparación (barras) | dos cifras de lo mismo enfrentadas en la frase | 1 |
+| Clase en Pizarrón | se cuentan cosas («dos verbos: …», «4 cosas»). Si hay ficha de lista de la IA, manda la lista | 2 |
+| Ficha de personaje | se nombra al protagonista con su oficio, en los primeros minutos | 1 |
+| Ficha de capítulo | cambio de etapa («hay que volver a…», «años después», «al final») | 3 |
+| Ficha de collage | cantidad con lo que cuenta («28 años de silencio») | 2 |
+| Plano Técnico / Topográfico / Collage de Archivo | casa con lugar o tamaño / llegar a la cima / infancia y comienzos | 1 cada uno |
+
+Reglas: Flow manda siempre; dos directos nunca van seguidos; un plano con disparador no se deja quitar el sitio por una ficha de la IA; lo apagado en la página de animaciones no sale.
+Colores de los planos (`variar._girar`): lo que caiga en verde o rosado pasa a azul, ladrillo o arena. Fondo de los planos con video: si el arco no es de riqueza, solo tomas con gente comprobada; si no hay, foto del protagonista.
+Año Gigante: lo que manda es el número; no importa que tape la cara, y la imagen de atrás va siempre oscura y casi sin color. Debajo se escribe la cantidad completa («MIL $», «MILLONES DE DISCOS»): `agregar_planos.unidad`.
+Recorrido en Mapa: mismo aspecto de mapa real que el mapa con zoom (día, noche, arena). Al cambiar una plantilla hay que cambiar también sus copias en `atlas_templates/variantes/<plantilla>/`.

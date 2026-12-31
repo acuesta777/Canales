@@ -35,7 +35,7 @@ def revisar_carpeta(c):
     v = validador(c)
     if v:
         filas = list(filas) + [("Validador de guion del pipeline (arco narrativo, gancho, re-anzuelos)", v[0], v[1])]
-    return [(p, bool(ok), str(d)) for p, ok, d in filas] + [("La voz no cambia a otra", None, "al grabar la voz"), ("Licencias de fotos guardadas", None, "antes del render")]
+    return [(p, bool(ok), str(d)) for p, ok, d in filas] + [("Licencias de fotos guardadas", None, "antes del render")]
 
 
 def revisar(guion, aporte, arco, personaje, opinion=True):
@@ -48,4 +48,4 @@ def revisar(guion, aporte, arco, personaje, opinion=True):
         (c / "metadata.json").write_text(json.dumps({"arco": arco.split(" ")[0], "personaje": personaje, "opinion": bool(opinion)}), encoding="utf-8")
         filas = checklist_monetizacion.revisar(c, "guion")
     out = [(p, None, DESPUES[p]) if p in DESPUES else (p, bool(ok), "apruébala abajo" if p.startswith("Tu opinión") and not aporte and opinion else str(d)) for p, ok, d in filas]
-    return out + [("La voz no cambia a otra", None, "al grabar la voz"), ("Licencias de fotos guardadas", None, "antes del render")]
+    return out + [("Licencias de fotos guardadas", None, "antes del render")]

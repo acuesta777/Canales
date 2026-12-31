@@ -18,12 +18,25 @@ def hay(carpeta):
     return d.is_dir() and any(f.suffix.lower() in EXTS for f in d.iterdir())
 
 
+def _nombre(carpeta, m):
+    return _norm(m.get("personaje") or re.sub(r"(_v\d+|_integrado|_arco\d+|_c\d{4}\w*)+$", "", carpeta.name).replace("_", " "))
+
+
+def dudosa(carpeta):
+    """La carpeta de donde saldrán las fotos si solo se parece en parte al personaje («maria» para María Félix); None si es exacta o ya hay fotos."""
+    carpeta = pathlib.Path(carpeta)
+    if hay(carpeta) or not (o := origen(carpeta)):
+        return None
+    m = json.loads((carpeta / "metadata.json").read_text(encoding="utf-8")) if (carpeta / "metadata.json").exists() else {}
+    return None if m.get("fotos_dir") or _norm(o.name) == _nombre(carpeta, m) else o
+
+
 def origen(carpeta):
     carpeta = pathlib.Path(carpeta)
     m = json.loads((carpeta / "metadata.json").read_text(encoding="utf-8")) if (carpeta / "metadata.json").exists() else {}
     if m.get("fotos_dir") and pathlib.Path(m["fotos_dir"]).is_dir():
         return pathlib.Path(m["fotos_dir"])
-    nombre = _norm(m.get("personaje") or re.sub(r"(_v\d+|_integrado|_arco\d+|_c\d{4}\w*)+$", "", carpeta.name).replace("_", " "))
+    nombre = _nombre(carpeta, m)
     if not nombre or not BASE.is_dir():
         return None
     carpetas = [d for d in BASE.iterdir() if d.is_dir()]
@@ -32,7 +45,7 @@ def origen(carpeta):
             return d
     for d in carpetas:                       # la carpeta tiene el nombre completo dentro, o al revés
         n = _norm(d.name)
-        if len(n) > 4 and (n in nombre or nombre in n):
+        if len(n) > 4 and (f" {n} " in f" {nombre} " or f" {nombre} " in f" {n} "):      # palabras enteras: «prueba» no es «pruebasem»
             return d
     return None
 

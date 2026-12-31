@@ -90,7 +90,7 @@ def secuencia(carpeta, n):
         if diseno(d)["css"] not in vistos_css:
             vistos_css.add(diseno(d)["css"])
             unicos.append(d)
-    n = min(max(n, 1), len(unicos))
+    pedidos, n = max(n, 1), min(max(n, 1), len(unicos))
     azar = random.Random(zlib.crc32(str(pathlib.Path(carpeta).resolve()).encode()))
     orden = [_clave(carpeta)]
     pool = [d for d in unicos if diseno(d)["css"] != diseno(orden[0])["css"]]
@@ -100,7 +100,8 @@ def secuencia(carpeta, n):
         sig = next((d for d in pool if d not in orden and d.split("@")[0] not in vistos), None) \
             or next(d for d in pool if d not in orden and d.split("@")[0] != orden[-1].split("@")[0])
         orden.append(sig)
-    return [diseno(d) for d in orden]
+    # más planos que diseños: se vuelve a empezar la vuelta (el mismo diseño reaparece a los 21 planos, con otra animación)
+    return [diseno(orden[i % len(orden)]) for i in range(pedidos)]
 
 
 def cuantos_frase(carpeta):
@@ -157,8 +158,12 @@ def titular(seg, carpeta, sin_oir):
 def piel_y_reparto(seg, carpeta):
     tl = pathlib.Path(carpeta) / "05-montaje" / "timeline.json"
     ids = [x.get("segment_id") for x in sorted(json.loads(tl.read_text())["visual_timeline"], key=lambda x: x["start_seconds"])
-           if x.get("type") == "plano_animado" and x.get("plano_tipo") == "frase" and "ficha" not in x]
+           if x.get("type") == "plano_animado" and x.get("plano_tipo") == "frase" and "ficha" not in x and not x.get("texto_grande")]
     n = ids.index(seg["segment_id"]) if seg["segment_id"] in ids else 0
+    if seg.get("texto_grande"):      # no corre la cuenta de los demás; toma un diseño lejos de los que tiene al lado
+        previos = [x for x in json.loads(tl.read_text())["visual_timeline"] if x["start_seconds"] < seg["start_seconds"]]
+        # cada uno con otro color que el texto grande anterior
+        n = sum(x.get("segment_id") in set(ids) for x in previos) + 11 + 4 * sum(bool(x.get("texto_grande")) for x in previos) + int(seg.get("vuelta", 0))
     v = secuencia(carpeta, max(len(ids), 1))       # un diseño distinto para cada plano de frase: no se repite fondo ni color
     t = v[n % len(v)]
     piel = dict(fondo=t["css"], tinta=t["tinta"] if t["panel"] else t["sobre"], acento=t["acento"], letra=t["letra"], adorno=t["adorno"],

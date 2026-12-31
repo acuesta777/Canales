@@ -161,6 +161,12 @@ INGLES = {"eastwood","hollywood","news","worth","dollar","baby","mission","rawhi
           "entertainment","parade","variety","juror","number","two","cry","pebble","beach","rising","river","times","productions",
           "instagram","valley","sun","fort","angeles","land","report","the","and","of","with"}
 
+def errores_web(texto):
+    """Direcciones de internet en el guion («13.cl», «trece punto ce ele», «Colombia.com»): en voz alta no se entienden."""
+    patron = r"(?:https?://|www\.)\S+|\b[\wáéíóúñ-]+\.(?:com|net|org|info|tv|cl|co|mx|ar|pe|ve|es|us|ec|uy)\b|\b[\wáéíóúñ]+ punto (?:com|net|org|info|tv|ce ele|ce o|eme equis|a erre|pe e|uve e|e ese)\b"
+    return [f"«{m.group()}»" for m in re.finditer(patron, texto, re.I)]
+
+
 def errores_ingles(texto):
     import re as _re
     errores = []

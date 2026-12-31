@@ -20,7 +20,7 @@ const FUENTE = (CARGA[(getInputProps() as any)?.piel?.letra] || CARGA.sans)();
 
 export type Piel = {fondo: string; panel?: string; tinta: string; acento: string; letra: string; adorno: string; filtro?: string; brillo?: boolean; marco?: string};
 export type Props = {titular: string; foto: string; cabecera: string; piel: Piel; frames: number; semilla: number;
-  prop?: number; entrada: number; disposicion: number; texto: number; camara: number; mov: number; remate: number};
+  prop?: number; grande?: boolean; entrada: number; disposicion: number; texto: number; camara: number; mov: number; remate: number};
 
 const lim = {extrapolateLeft: "clamp", extrapolateRight: "clamp"} as const;
 
@@ -105,11 +105,22 @@ export const MetroComp: React.FC<Props> = (p) => {
   const a0 = fps * 0.45, av = interpolate(f, [a0, Math.max(a0 + 8, n * 0.55)], [0, 1], lim);
   const d = p.disposicion, fila = d === 0 || d === 1 || d === 4, largo = p.titular.length;
   const tam = Math.round((largo > 26 ? 100 : largo > 16 ? 120 : 148) * (P.letra === "mano" ? 1.2 : P.letra === "mono" ? 0.82 : 1));
+  // solo texto: la letra más grande que quepa en el recuadro
+  const gigante = () => {
+    const ancho = (P.letra === "mano" || P.letra === "cartel" ? 0.5 : 0.68), pals = p.titular.split(" ");
+    for (let z = 420; z > 120; z -= 10) {
+      const cabe = Math.floor(1500 / (z * ancho)); let lineas = 1, u2 = 0;
+      for (const w of pals) { if (u2 && u2 + 1 + w.length > cabe) { lineas++; u2 = w.length; } else u2 += (u2 ? 1 : 0) + w.length; }
+      if (Math.max(...pals.map((w) => w.length)) <= cabe && lineas * z * 1.12 <= 660) return z;
+    }
+    return 120;
+  };
+  const letra = p.grande ? gigante() : tam;
   const golpe = spring({frame: f - a0, fps, config: {damping: 11}});
   const palabras = p.titular.split(" ");
   let i = 0;
   const titulo = (
-    <div style={{fontFamily: fam, fontSize: tam, lineHeight: 1.12, color: P.tinta, textAlign: "center", padding: "0 10px",
+    <div style={{fontFamily: fam, fontSize: letra, lineHeight: 1.12, color: P.tinta, textAlign: "center", padding: "0 10px",
       textShadow: P.brillo ? `0 0 24px ${P.acento}` : undefined,
       clipPath: p.texto === 2 ? `inset(-15% ${100 - av * 100}% -15% -5%)` : p.texto === 5 ? `inset(${50 - av * 60}% -10%)` : undefined,
       transform: p.texto === 3 ? `scale(${2.4 - 1.4 * golpe})` : undefined, opacity: p.texto === 3 ? Math.min(1, golpe) : 1}}>

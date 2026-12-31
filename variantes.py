@@ -165,5 +165,5 @@ def _hacer(arg):
 if __name__ == "__main__":
     import os, shutil, subprocess   # que el Mac no entre en reposo mientras trabaja
     if shutil.which("caffeinate"):
-        subprocess.Popen(["caffeinate", "-ims", "-w", str(os.getpid())])
+        __import__("despierto").mantener()
     main()

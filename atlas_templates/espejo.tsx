@@ -10,7 +10,7 @@ const _Espejo = ({children}: {children: any}) => {
       for (const h of Array.from(padre.children) as any[]) {
         const tag = h.tagName.toLowerCase();
         const texto = h instanceof HTMLElement && h.textContent!.trim() !== "";
-        if (["img", "video", "canvas", "text", "image", "foreignobject"].includes(tag)) derecho(h);
+        if (["img", "video", "canvas", "text", "image", "foreignobject"].includes(tag) || (h instanceof HTMLElement && h.style.backgroundImage.includes("url("))) derecho(h);   // también las fotos puestas como fondo
         else if (texto && (Array.from(h.children).some((c: any) => c.textContent.trim() && getComputedStyle(c).display.startsWith("inline")) ||(h.offsetWidth > 0 && h.offsetWidth < 1700) || Array.from(h.childNodes).some((n: any) => n.nodeType === 3 && n.textContent.trim()))) derecho(h);
         else ver(h);
       }

@@ -95,6 +95,8 @@ def _plantilla(nombre):
 # ── Prompts TSX completos del Atlas (un componente listo para render) ─────────
 # Cada función recibe el segmento y retorna el TSX completo parametrizado
 def build_tsx(seg, bg_filename=None, foto_filename=None, carpeta=None):
+    if seg.get("texto_grande"):      # una cosa nombrada sin foto clara: el plano muestra solo esa palabra, en grande
+        seg = {**seg, "covers_text": seg["texto_grande"]}
     if seg.get("atlas_id") in ("V04", "V05", "V06"):
         import planos_nuevos
         return planos_nuevos.codigo(seg, max(90, min(300, int(seg.get("duration", 6.0) * 30))),
@@ -560,13 +562,15 @@ def asegurar_fotos(carpeta, maximo=5):
     if fotos_personaje.traer_fotos(carpeta):
         return True
     from PIL import Image
+    import identidad      # nombre + apodo + oficio: sin eso trae a un tocayo
+    ficha = identidad.ficha(carpeta)
     nombre = _nombre_personaje(carpeta)
     destino = carpeta / "fotos_protagonista"
     n = 0
     try:
         key = (Path.home() / ".brave_key").read_text().strip()
         url = "https://api.search.brave.com/res/v1/images/search?" + urllib.parse.urlencode(
-            {"q": nombre, "count": 20, "safesearch": "strict"})
+            {"q": identidad.completo(ficha), "count": 40, "safesearch": "strict"})
         req = urllib.request.Request(url, headers={"X-Subscription-Token": key, "Accept": "application/json"})
         resultados = json.load(urllib.request.urlopen(req, timeout=30))["results"]
     except Exception as e:
@@ -575,6 +579,8 @@ def asegurar_fotos(carpeta, maximo=5):
     for r in resultados:
         if n >= maximo:
             break
+        if not identidad.es_de_el(ficha, r.get("title"), r.get("url")):
+            continue
         try:
             req = urllib.request.Request(r["properties"]["url"], headers={"User-Agent": "Mozilla/5.0"})
             datos = urllib.request.urlopen(req, timeout=20).read(15_000_000)
@@ -920,7 +926,7 @@ def _tsx_topografico(seg, carpeta, duration_f):
             etapas.append(m.group(1).capitalize())
     if len(etapas) < 2:
         etapas = [t.strip().capitalize() for t in _re.split(r"[,;:.]", covers) if 1 <= len(t.split()) <= 3 and len(t.strip()) <= 18]
-    m = _re.search(r"(el|la) (más|mejor|único|única) \w+", covers, _re.I)
+    m = _re.search(r"(el|la) (más|mejor|único|única)(?: (?!(?:de|del|en|que|y|a)\b)\w+)?", covers, _re.I)
     props = dict(titulo=nombre, subtitulo="El recorrido", campamentos=etapas[:4],
                  cumbre=m.group(0) if m else "La cima")
     props["foto"] = _foto(seg, carpeta)
@@ -1200,6 +1206,13 @@ def _video_plano(seg, carpeta, segundos):
     fuera = set(meta.get("clips_order", [])) | set(meta.get("deleted_yt_clips", {})) | set(meta.get("rejected_yt_clips", {}))
     fuera |= {n for k, v in usados.items() if k != str(seg["segment_id"]) for n in v}
     clips = [f for f in sorted((carpeta / "clips").glob("*.mp4")) if not f.name.startswith("foto_") and f.name not in fuera]
+    import armar_relleno
+    if not armar_relleno.es_de_riqueza(carpeta):      # sin carros, relojes ni yates detrás del plano: solo tomas en que se comprobó que sale gente; si no hay, su foto
+        import tramos_protagonista as tp
+        def gente(c):
+            mirado, desde, largo = tp.origen(c)
+            return bool(mirado) and all(any(abs(t - x) <= tp.PASO for x in mirado.get("segundos", [])) for t in range(int(desde), int(desde + largo) + 1)) and tp.sale(mirado, desde, desde + largo) is not False
+        clips = [c for c in clips if gente(c)]
     if not clips:
         return _foto(seg, carpeta)
     elegidos, total, i = [], 0.0, seg["segment_id"] % len(clips)
@@ -1231,7 +1244,7 @@ def forma_cifra(carpeta, seg):
         cifras = [seg]
     k, antes = zlib.crc32(carpeta.name.encode()), None
     for x in cifras:
-        formas = (0, 1, 2, 3, 4, 5) if unidad(x.get("covers_text", "")) else (0, 1, 2, 4)
+        formas = (0, 1, 2, 3, 4, 5) if _re.search(r"\$|PESOS|EUROS", unidad(x.get("covers_text", ""))) else (0, 1, 2, 4)
         forma = formas[k % len(formas)]
         if forma == antes:
             k += 1
@@ -1263,7 +1276,7 @@ def _tsx_vidrush(seg, carpeta, duration_f):
             im = Image.open(fotos[(seg["segment_id"] + k) % len(fotos)]).convert("RGB")
             im.save(public / destino, quality=92)
         idea = seg.get("frase") or _frases_cortas(covers)[0]
-        idea = __import__("textwrap").shorten(idea, 24, placeholder="").upper()
+        idea = _re.sub(r"(\s+(en|de|del|a|al|con|por|para|y|que|el|la|los|las|un|una|su|sus|desde|hasta))+$", "", __import__("textwrap").shorten(idea, 24, placeholder=""), flags=_re.I).upper()
         comp, props = "Collage", dict(
             izq=dict(foto="a.jpg", arriba=partes[0], grande=partes[-1], abajo=anio.group(0) if anio else ""),
             der=dict(foto="b.jpg", arriba=partes[-1], grande=partes[0], abajo=idea))
@@ -1308,7 +1321,7 @@ def _huella_plano(seg):
     un clip viejo con el mismo segundo y duración parecida se reusaba aunque mostrara OTRO texto."""
     import hashlib
     base = json.dumps([seg.get("covers_text", ""), seg.get("atlas_id", ""), seg.get("atlas_style", ""), seg.get("plano_tipo", ""),
-                       seg.get("ia_prompt", "")], ensure_ascii=False)
+                       seg.get("ia_prompt", ""), *([seg["variante"]] if seg.get("variante") else []), *([seg["texto_grande"], seg.get("vuelta", 0)] if seg.get("texto_grande") else [])], ensure_ascii=False)
     return hashlib.sha1(base.encode()).hexdigest()[:16]
 
 
@@ -1356,11 +1369,12 @@ def _render_segment(seg, carpeta, key):
 
     import plano_piezas, temas_video        # foto + frase: diseño propio de este video
     if temas_video.aplica(seg, carpeta, plano_piezas.PIELES):
-        foto, _ = _pick_foto(seg, carpeta, seg_dir / "public")
-        if foto:
+        solo = seg.get("texto_grande")
+        foto = None if solo else _pick_foto(seg, carpeta, seg_dir / "public")[0]
+        if foto or solo:
             piel, reparto = temas_video.piel_y_reparto(seg, carpeta)
-            ok, info = plano_piezas.render(seg, carpeta, out_mp4, seg_dir / "public" / foto,
-                                           temas_video.titular(seg, carpeta, sin_oir) or _frases_cortas(seg.get("covers_text", ""))[0], piel=piel, reparto=reparto)
+            ok, info = plano_piezas.render(seg, carpeta, out_mp4, None if solo else seg_dir / "public" / foto,
+                                           solo or temas_video.titular(seg, carpeta, sin_oir) or _frases_cortas(seg.get("covers_text", ""))[0], piel=piel, reparto=reparto)
             if ok:
                 return True, seg_id, info
             print(f"  [SEG {seg_id:02d}] ⚠ diseño propio falló, va la plantilla de siempre: {info}")
@@ -1416,11 +1430,13 @@ def _render_segment(seg, carpeta, key):
     tsx = build_tsx(seg, bg_filename, foto_filename, carpeta)
     from variar import capa, en_espejo, entrada, plano_fuerte, variar, version        # cada video, sus colores y su textura
     giro, camara = version(seg.get("variante") or carpeta.name)
+    if atlas_id == "V04":      # mapa de aspecto real: sus colores (agua azul, pin rojo) no se giran
+        giro = 0
     import random as _az   # colores y textura fijos por video; la cámara y la entrada se sortean en cada plano
     from variar import CAMARAS, ENTRADAS
     tsx = variar(tsx, giro, _az.randrange(len(CAMARAS)), gris=seg.get("atlas_id") == "#26", lado=_az.randrange(len(ENTRADAS)), fuerte=plano_fuerte(carpeta, seg_id),
                  revelado=(_TURNO.k + int(_SEMILLA, 16)) % 5 if atlas_id in ("#26", "#10") else None,
-                 textura=capa(seg.get("variante") or carpeta.name),
+                 textura=None if atlas_id == "V04" else capa(seg.get("variante") or carpeta.name),
                  espejo=en_espejo(seg.get("variante") or carpeta.name, seg_id, atlas_id))
     (seg_dir / "Composition.tsx").write_text(tsx)
 
@@ -1458,8 +1474,10 @@ registerRoot(RemotionRoot);
     else:
         return False, seg_id, "render_timeout"
     if result.returncode != 0:
-        print(f"  [SEG {seg_id:02d}] ✗ render error:\n{result.stderr[-400:]}")
-        return False, seg_id, "render_error"
+        lento = "sin avanzar" in result.stderr or "el navegador no abrió" in result.stderr      # el aviso de versiones de Remotion tapaba la causa de verdad
+        causa = [l.strip() for l in result.stderr.splitlines() if _re.search(r"error|failed|cannot|exception", l, _re.I) and not _re.search(r"Type errors|Failed renders|hooks not", l)]
+        print(f"  [SEG {seg_id:02d}] ✗ " + ("no avanzaba (Mac muy cargado)" if lento else " | ".join(causa[-3:])[:400] or result.stderr[-400:]))
+        return False, seg_id, "render_error (lento)" if lento else "render_error"
 
     size_kb = out_mp4.stat().st_size // 1024
     return True, seg_id, f"{size_kb}KB"
@@ -1556,6 +1574,8 @@ def main():
     print(f"\n{'='*60}")
     print(f"  Listos: {ok_count}/{len(segs)}")
     print(f"{'='*60}\n")
+    if len(segs) - ok_count > len(segs) / 3:      # uno suelto no detiene el video; si faltan muchos, algo anda mal y el paso no puede salir en verde
+        sys.exit(f"✗ Faltan {len(segs) - ok_count} de {len(segs)} planos animados")
 
 if __name__ == "__main__":
     main()

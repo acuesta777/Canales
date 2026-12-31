@@ -101,7 +101,7 @@ def vista():
             cola_noche.poner(r, estado="pendiente", detalle="Se vuelve a hacer")
             aviso = "Puesto otra vez en pendiente: pulsa Correr"
         elif q := request.form.get("quitar"):
-            cola_noche.guardar([v for v in cola if v["carpeta"] != q or v["estado"] == "corriendo"])
+            cola_noche.quitar(q)
             aviso = "Quitado de la cola"
         elif (rel := request.form.get("pack")) in listas:
             try:
@@ -124,6 +124,8 @@ def vista():
         elif (p := request.form.get("procesar")):
             if not any(v["carpeta"] == p and v["estado"] == "pendiente" for v in cola):
                 aviso = "Ese video ya no está pendiente"
+            elif falta := cola_noche.espera(cola_noche.RAIZ / p):
+                aviso = "Todavía se está haciendo su línea de tiempo: espera unos minutos" if falta == "linea" else "Ese video está en rojo: mira en la grilla del paso 10 qué le falta"
             elif any(v["estado"] == "corriendo" for v in cola):
                 aviso = "La cola está corriendo ahora: espera a que termine para procesar otro"
             else:
@@ -132,6 +134,8 @@ def vista():
                 aviso = f"Procesando solo {p}. Te aviso con una notificación al terminar."
         elif request.form.get("accion") == "correr" and not any(v["estado"] == "pendiente" for v in cola):
             aviso = "No hay videos pendientes"
+        elif request.form.get("accion") == "correr" and all(cola_noche.espera(cola_noche.RAIZ / v["carpeta"]) in ("zip", "falta") for v in cola if v["estado"] == "pendiente"):
+            aviso = "Todos los pendientes están en rojo: mira en la grilla del paso 10 qué les falta"
         elif request.form.get("accion") == "correr":
             with open(cola_noche.RAIZ / "logs" / "cola_noche.log", "a") as log:   # proceso propio: sigue aunque se cierre la página
                 subprocess.Popen([sys.executable, str(cola_noche.RAIZ / "cola_noche.py"), "correr"], cwd=cola_noche.RAIZ, stdout=log, stderr=log, start_new_session=True)
@@ -144,6 +148,8 @@ def vista():
         v["lleva"] = cola_noche.duracion(time.time() - v["inicio_seg"]) if v["estado"] == "corriendo" and v.get("inicio_seg") else ""
     for v in cola:
         v["avance"] = avance(v) if v["estado"] == "corriendo" else []
+        if v["estado"] == "pendiente" and (falta := cola_noche.espera(cola_noche.RAIZ / v["carpeta"])):
+            v["detalle"] = "Haciendo su línea de tiempo…" if falta == "linea" else "🔴 Falta su ZIP de Flow (se procesa en la grilla del paso 10)" if falta == "zip" else "🔴 Le falta algo (míralo en la grilla del paso 10)"
         v["visual"] = validador_visual.leer_aviso(cola_noche.RAIZ / v["carpeta"]) if v["estado"] in ("listo", "falló") else []
     for v in cola:
         c = cola_noche.RAIZ / v["carpeta"]

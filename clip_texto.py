@@ -54,6 +54,12 @@ def puede_voltear(clip):
     Caché: <carpeta del clip>/_voltear.json (cambia si cambia el archivo)."""
     import re
     clip = pathlib.Path(clip)
+    try:
+        import tramos_protagonista
+        if tramos_protagonista.con_letras(clip):
+            return False
+    except Exception:
+        pass
     cache_p = clip.parent / "_voltear.json"
     try:
         st = clip.stat()
