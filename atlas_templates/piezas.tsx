@@ -152,7 +152,11 @@ export const MetroComp: React.FC<Props> = (p) => {
     `scale(1.14) translateY(${4 - 8 * e}%)`, `scale(${1.05 + 0.04 * Math.sin(f / 16)}) rotate(${Math.sin(f / 22) * 1.5}deg)`][p.mov];
   const forma = p.foto ? [undefined, "circle(48% at 50% 50%)", "polygon(4% 0, 100% 3%, 96% 100%, 0 97%)"][p.disposicion % 5 === 4 ? 1 : p.remate % 2 ? 2 : 0] : undefined;
   // con la proporción de la foto, el recuadro toma su forma: sin franjas de relleno ni recortes
-  const maxW = fila ? (d === 4 ? 780 : 900) : 1500, maxH = fila ? 788 : 520;
+  // título encima o debajo de la foto: la foto cede el sitio de sus renglones, para que el título no quede pegado al borde del papel
+  const porLinea = Math.floor(1540 / (letra * (P.letra === "mano" || P.letra === "cartel" ? 0.5 : 0.64)));
+  let lineas = 1, van = 0;
+  for (const w of palabras) { if (van && van + 1 + w.length > porLinea) { lineas++; van = w.length; } else van += (van ? 1 : 0) + w.length; }
+  const maxW = fila ? (d === 4 ? 780 : 900) : 1500, maxH = fila ? 788 : Math.min(520, 788 - 48 - 66 - lineas * letra * 1.12 - 24);
   const ancho = p.prop ? Math.min(maxW, maxH * p.prop) : 0;
   const medida: React.CSSProperties = p.prop ? {flex: "0 0 auto", width: ancho, height: ancho / p.prop, alignSelf: "center"} : {flex: "1 1 0", alignSelf: "stretch"};
   const foto = p.foto ? (

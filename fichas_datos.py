@@ -415,6 +415,9 @@ def render(carpeta):
                       letra=(letra + 2 * i) % 7, lado=1 if (h // 15 + i) % 2 else -1)
             tm.update(css=t["css"], fondo=t["base"], sobre=t["sobre"], papel=t["papel"], tinta=t["tinta"], acento=t["acento"], suave=t["acento"])
             temas.append(tm)
+    import estilos      # el estilo copiado de un canal pinta también las fichas
+    temas = json.loads(estilos.pintar(json.dumps(temas), carpeta))
+    estilos.fotos_en_gris(trabajo / "public", carpeta)
     shutil.copy2(RAIZ / "atlas_templates" / "fichas.tsx", trabajo)
     shutil.copy2(BASE / "package.json", trabajo)
     (trabajo / "node_modules").symlink_to(BASE / "node_modules")

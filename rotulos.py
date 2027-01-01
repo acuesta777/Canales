@@ -168,6 +168,8 @@ def sin_nombre_ajeno(carpeta, segmentos, rots):
         """Nombres de otra persona que lleva el rótulo; vacío si es una fecha, una cifra o el protagonista."""
         texto = r["texto"] if r["titulo"] in ("SU PADRE", "SU MADRE", "SE CASÓ CON") else r["titulo"]
         w = {x for x in identidad.llano(texto).split() if x not in suyo and len(x) > 2}
+        if r.get("de") == "otra" and not r.get("persona"):      # «53 AÑOS, EDAD AL MORIR», «LA MADRE»: dato de otra persona
+            return w | {"(dato de otra persona)"}
         return w if r.get("persona") or (r.get("persona") is None and w & conocidos) else set()
 
     def debajo(r, w):
@@ -270,6 +272,7 @@ def poner(carpeta, video, en_pantalla=None):
             grupos.setdefault((r["titulo"], r["texto"], lugar), []).append(f"between(t,{r['t']},{r['fin']})")
         for i, ((titulo, texto_r, lugar), cuando) in enumerate(grupos.items()):
             _dibujar(titulo, texto_r, ancho, f"{tmp}/{i}.png")
+            __import__("estilos").rotulo(f"{tmp}/{i}.png", carpeta)
             cmd += ["-i", f"{tmp}/{i}.png"]
             grafo.append(f"[{prev}][{i + 1}:v]overlay={lugar}:enable='{'+'.join(cuando)}'[v{i}]")
             prev = f"v{i}"
@@ -281,6 +284,7 @@ def poner(carpeta, video, en_pantalla=None):
             frena = f"pow(max(0,1-(t-{r['t']})/{entra:.2f}),2)"
             x, y = (f"{x}+({lado})*W/20*{frena}", y) if lado else (x, f"{y}{'-' if y == 'H/14' else '+'}H/20*{frena}")
             _dibujar(r["titulo"], r["texto"], ancho, f"{tmp}/t{j}.png", True)
+            __import__("estilos").rotulo(f"{tmp}/t{j}.png", carpeta)
             cmd += ["-loop", "1", "-framerate", "30", "-t", f"{dura:.2f}", "-i", f"{tmp}/t{j}.png"]
             grafo.append(f"[{n + j + 1}:v]format=rgba,fade=t=in:st=0:d={entra:.2f}:alpha=1,fade=t=out:st={dura - sale:.2f}:d={sale:.2f}:alpha=1,setpts=PTS+{r['t']}/TB[r{j}]")
             grafo.append(f"[{prev}][r{j}]overlay=x='{x}':y='{y}':eof_action=pass:enable='between(t,{r['t']},{r['fin']})'[w{j}]")

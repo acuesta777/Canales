@@ -17,7 +17,7 @@ try:        # arcos creados o medidos en la pestaña «Validar arco»
             MINUTOS[_k] = int(_f["minutos"])
 except Exception:
     pass
-CONECTADOS = {"1", "2", "8", "12"}          # arcos que pasan por cerrar_timeline.py
+CONECTADOS = {"1", "2", "8", "12", "14"}          # arcos que pasan por cerrar_timeline.py
 
 
 def nombres():

@@ -22,8 +22,10 @@ TIPOS = {
                               "regla": "El gancho ancla al momento exacto del fallecimiento conocido (fecha y, si se sabe, hora), con una frase que despierte la pregunta del video."},
     "escena_operativo": {"nombre": "escena del operativo", "regla": "El gancho abre con la escena más dramática del operativo (puerta, arresto) o la perspectiva de alguien afectado."},
     "tres_cosas": {"nombre": "resumen en una frase de 3 cosas", "regla": "El gancho resume en una frase 3 cosas concretas que se van a ver, dice quién es y cierra con una frase que enganche."},
+    "pregunta_explicaciones": {"nombre": "testigo, pregunta y explicaciones",
+                               "regla": "El gancho abre con un testigo real (alguien que estuvo cerca de la decisión, con su nombre) en una escena con fecha y lugar donde ve la conducta que nadie entiende. Nunca se inventa un testigo. Dice qué no encaja, hace la pregunta del título (¿Por qué…?) y enseguida propone de dos a cuatro explicaciones posibles, sin resolverlas. Cierra con el puente «para entender…, hay que volver a [fecha, lugar]». Todo dentro del primer 5 % del guion."},
 }
-ARCO_TIPO = {"2": "promesas_afirmativas", "5": "momento_fallecimiento", "7": "crisis_presente", "8": "escena_operativo", "10": "lista_rafaga", "11": "tres_cosas"}
+ARCO_TIPO = {"2": "promesas_afirmativas", "5": "momento_fallecimiento", "7": "crisis_presente", "8": "escena_operativo", "10": "lista_rafaga", "11": "tres_cosas", "14": "pregunta_explicaciones"}
 
 
 def tipo(arco):
@@ -76,6 +78,11 @@ def verificar(arco, guion):
         num = re.findall(r"(?im)^(?:\[\w+\]\s*)?n[úu]mero (?:uno|dos|tres|cuatro):\s*¿[^?\n]+\?", guion[:6000])
         exp = re.findall(r"(?im)^\[confusion\]\s*n[úu]mero (?:uno|dos|tres|cuatro):\s*¿", guion[:6000])
         return ("✅" if len(num) >= 4 and len(exp) >= 4 else "❌", f"Gancho ({nombre}): {len(num)} de 4 preguntas «Número uno: ¿…?», {len(exp)} con [confusion]")
+    if t == "pregunta_explicaciones":
+        ini = guion[:max(2500, len(guion) * 7 // 100)]
+        pq, n, puente = bool(re.search(r"¿[^?]*por qu[eé]\b", ini, re.I)), len(re.findall(r"¿[^?]+\?", ini)), bool(re.search(PUENTE, ini, re.I))
+        return ("✅" if pq and n >= 3 and puente else "❌",
+                f"Gancho ({nombre}): pregunta «¿Por qué…?» {'sí' if pq else 'NO'}, {n} preguntas al inicio (mín. 3: la del título y dos explicaciones) y puente «para entender…, hay que volver a…» {'sí' if puente else 'NO'}")
     if t == "lista_rafaga":
         n = len(re.findall(r"millones", guion[:1200], re.I))
         return ("✅" if n >= 3 else "❌", f"Gancho ({nombre}): {n} precios en los primeros 1.200 caracteres (mín. 3)")

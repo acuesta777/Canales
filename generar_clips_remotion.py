@@ -599,6 +599,61 @@ def asegurar_fotos(carpeta, maximo=5):
     return n > 0
 
 
+FOTO_PERIODICO = (1.86, 1.06, 0.836, 1.93)      # ancho/alto del recuadro de la foto en cada página: clásica, tabloide, recorte y portada
+
+
+def _pagina_periodico(seg, carpeta):
+    """Página de periódico que toca: van rotando dentro del video, y al dibujar un plano otra vez le sale la misma."""
+    import zlib
+    return (_turno(seg, carpeta) + zlib.crc32(Path(carpeta).name.encode())) % len(FOTO_PERIODICO)
+
+
+def recorte_con_cara(tam, cara, proporcion):
+    """Recorte (x0, y0, x1, y1) de esa proporción con la cabeza ENTERA y aire arriba. None si en esta foto no cabe.
+    cara: x, y, ancho, alto (de 0 a 1, desde arriba a la izquierda)."""
+    W, H = tam
+    x, y, w, h = cara[0] * W, cara[1] * H, cara[2] * W, cara[3] * H
+    ancho = min(W, H * proporcion)
+    alto = ancho / proporcion
+    if alto < 1.75 * h:      # pelo + cara + barbilla no caben en el recuadro
+        return None
+    if h < 0.3 * alto:       # cara chica: se acerca, sin bajar de 480 px de ancho
+        alto = min(alto, max(h / 0.34, 480 / proporcion))
+        ancho = alto * proporcion
+    pelo = y - 0.45 * h
+    x0 = min(max(x + w / 2 - ancho / 2, 0), W - ancho)
+    y0 = min(max(pelo - max(0.06 * alto, (alto - 1.75 * h) * 0.3), 0), H - alto)
+    if y + h * 1.05 > y0 + alto or pelo < y0 - 0.12 * h and y0 > 0 or x < x0 or x + w > x0 + ancho:
+        return None
+    return tuple(int(v) for v in (x0, y0, x0 + ancho, y0 + alto))
+
+
+def _foto_periodico(seg, carpeta, fotos, destino):
+    """Foto del periódico, ya recortada a la medida de su página con la cabeza entera. False si ninguna sirve (o no se pudieron mirar las caras)."""
+    from PIL import Image
+    import zlib
+    proporcion = FOTO_PERIODICO[_pagina_periodico(seg, carpeta)]
+    try:
+        r = subprocess.run([str(Path(__file__).resolve().parent / "leer_caras"), *map(str, fotos)], capture_output=True, text=True, timeout=120, check=True).stdout
+    except Exception as e:
+        print(f"  ⚠ periódico: no pude mirar las caras ({str(e)[:80]}); la foto va con el recorte de antes")
+        return False
+    buenas = []
+    for linea in r.splitlines():
+        ruta, _, cajas = linea.partition("\t")
+        caras = sorted((tuple(map(float, c.split(","))) for c in cajas.split(";") if c), key=lambda c: -c[2])
+        if not caras or len(caras) > 1 and caras[0][2] < 2 * caras[1][2]:
+            continue
+        with Image.open(ruta) as im:
+            if im.width >= 480 and (corte := recorte_con_cara(im.size, caras[0], proporcion)):
+                buenas.append((ruta, corte))
+    if not buenas:
+        return False
+    ruta, corte = buenas[(_turno(seg, carpeta) * 5 + zlib.crc32(Path(carpeta).name.encode())) % len(buenas)]
+    Image.open(ruta).convert("RGB").crop(corte).save(destino, quality=93)
+    return True
+
+
 def _pick_foto(seg, carpeta, public_dir):
     """Elige foto del protagonista (round-robin por segmento) y la copia a public/ como jpg."""
     from PIL import Image
@@ -621,6 +676,10 @@ def _pick_foto(seg, carpeta, public_dir):
     fotos.sort(key=score)
     # el recuadro del diario es apaisado (~1.9:1): una foto cuadrada o vertical queda con la cara cortada
     if seg.get("atlas_id") == "#26":
+        nombre = f"foto_seg{seg.get('segment_id', 0):02d}.jpg"
+        if _foto_periodico(seg, carpeta, fotos, public_dir / nombre):
+            return nombre, "50% 50%"
+
         def apaisada(f):
             try:
                 w, h = Image.open(f).size
@@ -668,13 +727,14 @@ def _periodico_props(seg, carpeta, foto, pos):
 
 def _tsx_diario(seg, foto_filename, carpeta, duration_f):
     import json as _json
-    tpl = _plantilla("diario_26.tsx")
+    tpl = _plantilla("diario_26.tsx") + (TEMPLATES_DIR / "diario_26_mas.tsx").read_text()
     pos = seg.get("_pos_foto", "50% 0%")
     props = _periodico_props(seg, carpeta, foto_filename, pos)
-    props["diseno"] = (getattr(_TURNO, "k", 0) + int(_SEMILLA, 16)) % 5
+    props["diseno"] = 0
+    props["pagina"] = _pagina_periodico(seg, carpeta)
     return (tpl + "\n\nconst PROPS = " + _json.dumps(props, ensure_ascii=False) + ";\n"
             f"export const FPS = 30;\nexport const DURACION_F = {duration_f};\n"
-            "export const MetroComp: React.FC = () => <Periodico26 {...PROPS} />;\n")
+            "export const MetroComp: React.FC = () => <PeriodicoVario {...PROPS} />;\n")
 
 
 def _cuaderno_props(seg):
@@ -1316,12 +1376,14 @@ def sin_oir(titular, texto):
     return [w for w in plano(titular) if w[:5] not in oidas]
 
 
-def _huella_plano(seg):
+def _huella_plano(seg, carpeta):
     """Qué dice y cómo se ve este plano. El nombre del clip solo lleva el segundo de inicio: sin esto, al rehacer el timeline
     un clip viejo con el mismo segundo y duración parecida se reusaba aunque mostrara OTRO texto."""
     import hashlib
     base = json.dumps([seg.get("covers_text", ""), seg.get("atlas_id", ""), seg.get("atlas_style", ""), seg.get("plano_tipo", ""),
-                       seg.get("ia_prompt", ""), *([seg["variante"]] if seg.get("variante") else []), *([seg["texto_grande"], seg.get("vuelta", 0)] if seg.get("texto_grande") else [])], ensure_ascii=False)
+                       seg.get("ia_prompt", ""), *([seg["variante"]] if seg.get("variante") else []), *(["paginas_v2"] if seg.get("atlas_id") == "#26" else []), *([seg["texto_grande"], seg.get("vuelta", 0)] if seg.get("texto_grande") else [])], ensure_ascii=False)
+    look = __import__("estilos").look(carpeta)      # si cambia el estilo copiado, el plano se dibuja de nuevo
+    base += json.dumps(look, sort_keys=True) if look else ""
     return hashlib.sha1(base.encode()).hexdigest()[:16]
 
 
@@ -1329,7 +1391,7 @@ def render_segment(seg, carpeta, key):
     ok, seg_id, info = _render_segment(seg, carpeta, key)
     if ok:
         try:
-            (carpeta / "03-imagenes" / f"plano_animado_{seg_id:02d}.huella").write_text(_huella_plano(seg))
+            (carpeta / "03-imagenes" / f"plano_animado_{seg_id:02d}.huella").write_text(_huella_plano(seg, carpeta))
         except Exception:
             pass
     return ok, seg_id, info
@@ -1344,7 +1406,7 @@ def _render_segment(seg, carpeta, key):
     seg_dir   = carpeta / "_trabajo" / f"seg{seg_id:02d}" / "remotion"
 
     _hf = out_mp4.with_suffix(".huella")
-    if out_mp4.exists() and not (_hf.exists() and _hf.read_text().strip() == _huella_plano(seg)):
+    if out_mp4.exists() and not (_hf.exists() and _hf.read_text().strip() == _huella_plano(seg, carpeta)):
         print(f"  ↻ SEG {seg_id}: el clip guardado no es de este texto/estilo → se renderiza de nuevo", flush=True)
         _bk = carpeta / "_backup_planos"; _bk.mkdir(exist_ok=True)
         out_mp4.rename(_bk / f"{out_mp4.stem}_{int(__import__('time').time())}.mp4")
@@ -1372,6 +1434,7 @@ def _render_segment(seg, carpeta, key):
         solo = seg.get("texto_grande")
         foto = None if solo else _pick_foto(seg, carpeta, seg_dir / "public")[0]
         if foto or solo:
+            __import__("estilos").fotos_en_gris(seg_dir / "public", carpeta)
             piel, reparto = temas_video.piel_y_reparto(seg, carpeta)
             ok, info = plano_piezas.render(seg, carpeta, out_mp4, None if solo else seg_dir / "public" / foto,
                                            solo or temas_video.titular(seg, carpeta, sin_oir) or _frases_cortas(seg.get("covers_text", ""))[0], piel=piel, reparto=reparto)
@@ -1432,13 +1495,19 @@ def _render_segment(seg, carpeta, key):
     giro, camara = version(seg.get("variante") or carpeta.name)
     if atlas_id == "V04":      # mapa de aspecto real: sus colores (agua azul, pin rojo) no se giran
         giro = 0
+    import estilos as _est
+    con_estilo = _est.look(carpeta) is not None
+    if con_estilo and atlas_id != "V04":      # el estilo copiado manda: sus colores en lugar del giro propio del video
+        tsx = _est.pintar(tsx, carpeta)
+        giro = 0
     import random as _az   # colores y textura fijos por video; la cámara y la entrada se sortean en cada plano
     from variar import CAMARAS, ENTRADAS
     tsx = variar(tsx, giro, _az.randrange(len(CAMARAS)), gris=seg.get("atlas_id") == "#26", lado=_az.randrange(len(ENTRADAS)), fuerte=plano_fuerte(carpeta, seg_id),
                  revelado=(_TURNO.k + int(_SEMILLA, 16)) % 5 if atlas_id in ("#26", "#10") else None,
-                 textura=None if atlas_id == "V04" else capa(seg.get("variante") or carpeta.name),
+                 textura=None if atlas_id == "V04" else 0 if con_estilo else capa(seg.get("variante") or carpeta.name),
                  espejo=en_espejo(seg.get("variante") or carpeta.name, seg_id, atlas_id))
     (seg_dir / "Composition.tsx").write_text(tsx)
+    _est.fotos_en_gris(seg_dir / "public", carpeta)
 
     # 3. index.tsx
     (seg_dir / "index.tsx").write_text(f'''import {{registerRoot}} from "remotion";

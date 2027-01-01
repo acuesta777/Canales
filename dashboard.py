@@ -878,7 +878,7 @@ def nuevo_collage(personaje):
     rechazado = descripciones_cards.ruta(carpeta, descripciones_cards.base(viejo + ".mp4"))
     propio = None
     if rechazado and rechazado.name.startswith(("medida_", "buscado_")) and not armar_relleno.es_de_riqueza(carpeta):
-        propio = armar_relleno.reemplazo_a_medida(carpeta, rechazado)
+        propio = armar_relleno.reemplazo_a_medida(carpeta, rechazado, body.get("t"))
 
     def listo(nombre):
         try:
@@ -964,7 +964,8 @@ def rotulos_get(personaje):
         _d, lst = rotulos.lista_rotulos(BASE_DIR / personaje)
     except Exception as e:
         return jsonify({"rotulos": [], "numeros": [], "error": str(e)[:120]})
-    nums = rotulos.numeros_sin_repetir(_d.get("numeros") or [], lst or [])      # la cifra grande no se repite si un rótulo ya la dice
+    import numeros
+    nums = rotulos.numeros_sin_repetir(numeros.sin_pisar(_d.get("numeros") or [], _d), lst or [])      # la cifra grande no se repite si un rótulo ya la dice
     nums = [{"t": n["t"], "fin": n["fin"], "texto": n.get("texto", ""), "unidad": n.get("unidad", "")} for n in nums]
     return jsonify({"rotulos": [{"t": r["t"], "fin": r["fin"], "titulo": r.get("titulo", ""), "texto": r.get("texto", "")} for r in (lst or [])], "numeros": nums})
 
@@ -2346,6 +2347,7 @@ def footage_page(personaje):
   #toast.show {{ opacity: 1; }}
   .render-block {{ background: #3d1b00; border: 1px solid #f44336; border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; font-size: 13px; color: #ff9800; display: none; }}
   .render-ok {{ background: #1b3d1b; border-color: #4caf50; color: #4caf50; }}
+  {__import__('estilos').css(BASE_DIR / personaje)}
 </style>
 </head>
 <body>

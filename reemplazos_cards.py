@@ -84,6 +84,8 @@ def textos(carpeta, sids):
     for s in tl["visual_timeline"]:
         if s["segment_id"] in sids:
             viejo = dict(s)
+            if s.get("type") == "plano_animado":      # los planos recién hechos no siempre traen su ruta escrita
+                viejo.setdefault("clip_path", str(carpeta / "03-imagenes" / f"plano_animado_{s['segment_id']:02d}.mp4"))
             if plano_texto.convertir(carpeta, tl, s):
                 viejos[viejo["segment_id"]] = viejo; nuevos.append(s)
                 if viejo.get("type") == "plano_animado":
@@ -128,7 +130,7 @@ def personas(carpeta, solo=None):
     import agregar_imagenes as ag, validar_fotos as vf
     from generar_clips_remotion import _nombre_personaje
     carpeta = pathlib.Path(carpeta).resolve()
-    if subprocess.run(["pgrep", "-f", f"(armar_todo|render).py.*{carpeta.name}"], capture_output=True).stdout:
+    if not __import__("os").environ.get("REVISION_ARMANDO") and subprocess.run(["pgrep", "-f", f"(armar_todo|render).py.*{carpeta.name}"], capture_output=True).stdout:
         return {"ok": False, "error": "este video se está armando o renderizando; espera a que termine"}
     tl_p, tl = _cargar(carpeta)
     segs, nombre = tl["visual_timeline"], _nombre_personaje(carpeta)

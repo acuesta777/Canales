@@ -6,6 +6,7 @@ from flask import Response, abort, redirect, render_template_string, request
 
 import cola_noche
 import pack_subida
+import revision_web
 import validador_visual
 
 PAGINA = """<!doctype html><meta charset=utf-8><title>Cola</title>
@@ -17,7 +18,7 @@ button.s{background:#25304f;padding:4px 10px;font-size:13px}table{width:100%;bor
 <p>{% for valor, texto in [("", "Todos"), ("pendiente", "⏳ Pendientes"), ("corriendo", "⚙️ En proceso"), ("listo", "✅ Procesados"), ("falló", "❌ Con error")] %}<button type=button class=s data-estado="{{valor}}">{{texto}} ({{ (cola|selectattr("estado", "equalto", valor)|list if valor else cola)|length }})</button> {% endfor %}</p>
 <table><tr><th>Video</th><th>Estado</th><th>Inicio</th><th>Fin</th><th>Duración</th><th>Dashboard</th><th>Pack de subida</th><th>Subir al canal</th><th>Log</th><th></th></tr>
 {% for v in cola %}<tr data-fila="{{v.estado}}"{% if v.estado=='falló' %} class=mal{% endif %}><td>{{v.carpeta}}<br><small>en cola {{v.agregado}}</small></td>
-<td>{{ {'pendiente':'⏳','corriendo':'⚙️','listo':'✅','falló':'❌'}[v.estado] }} {{ 'procesado' if v.estado=='listo' else v.estado }}<br><small>{{v.detalle}}</small>{% for l in v.avance %}<br><small style="color:#8fd18f">{{l}}</small>{% endfor %}{% if v.visual %}<details><summary><small>👁 Revisión visual</small></summary>{% for l in v.visual %}<small>{{l}}</small><br>{% endfor %}</details>{% endif %}</td>
+<td>{{ {'pendiente':'⏳','corriendo':'⚙️','listo':'✅','falló':'❌'}[v.estado] }} {{ 'procesado' if v.estado=='listo' else v.estado }}<br><small>{{v.detalle}}</small>{% for l in v.avance %}<br><small style="color:#8fd18f">{{l}}</small>{% endfor %}{% if v.revision %}<br><a href="/revision/{{v.revision.id}}">👁 {{v.revision.cuenta}}</a>{% endif %}{% if v.visual %}<details><summary><small>👁 Revisión visual</small></summary>{% for l in v.visual %}<small>{{l}}</small><br>{% endfor %}</details>{% endif %}</td>
 <td>{{v.inicio or "—"}}</td><td>{{v.terminado or "—"}}</td><td>{{v.duracion or ("va "+v.lleva if v.lleva else "—")}}</td>
 <td>{% if v.estado in ('listo','falló') %}<a href="http://localhost:5001/aprobar/{{v.carpeta}}/" target=_blank>Consultar dashboard →</a>{% else %}<small>al procesar</small>{% endif %}</td>
 <td>{% if v.pack %}<button type=button class=s onclick="document.getElementById('p{{loop.index}}').showModal()">📋 Ver y copiar</button>
@@ -150,6 +151,7 @@ def vista():
         v["avance"] = avance(v) if v["estado"] == "corriendo" else []
         if v["estado"] == "pendiente" and (falta := cola_noche.espera(cola_noche.RAIZ / v["carpeta"])):
             v["detalle"] = "Haciendo su línea de tiempo…" if falta == "linea" else "🔴 Falta su ZIP de Flow (se procesa en la grilla del paso 10)" if falta == "zip" else "🔴 Le falta algo (míralo en la grilla del paso 10)"
+        v["revision"] = revision_web.de_video(v["carpeta"])
         v["visual"] = validador_visual.leer_aviso(cola_noche.RAIZ / v["carpeta"]) if v["estado"] in ("listo", "falló") else []
     for v in cola:
         c = cola_noche.RAIZ / v["carpeta"]

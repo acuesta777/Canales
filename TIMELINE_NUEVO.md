@@ -72,7 +72,7 @@ La IA (Claude haiku, suscripción; lotes de 30 tramos; caché en `05-montaje/eti
    («hijo de José Luis Rodríguez El Puma»). Gratis (Wikimedia/DuckDuckGo) → si ninguna sirve, **Brave** → si tampoco, **foto del protagonista**
    (`validar_fotos._brave_persona`); nunca un clip cualquiera.
 4. **Ningún plano pasa de 8 s; tramos de 3 a 8 s.**
-5. **El estilo de un plano SÍ se puede repetir en el mismo video, con otros colores y otra animación** (pedido del usuario, 30-12-2026), y con 3 planos distintos en medio. Solo los de foto con frase (`timeline_nuevo.repetibles`); periódico, cine negro, cuaderno y mapas, una vez.
+5. **El estilo de un plano SÍ se puede repetir en el mismo video, con otros colores y otra animación** (pedido del usuario, 30-12-2026), y con 3 planos distintos en medio. Solo los de foto con frase (`timeline_nuevo.repetibles`); cine negro, cuaderno y mapas, una vez. El periódico sale hasta 4 veces, cada una con otra página (ver abajo).
 6. **Lugar = plano de mapa con zoom** (no una tarjeta de texto).
 7. **Imágenes de Flow van en marco** con fondo/color/diseño distinto por imagen (`marco_flow.py`, `enmarcar_flow.py`, conectado a `render.py`).
 8. El ZIP de Flow se salta si todos los Flow del timeline ya tienen su imagen animada (`armar_todo.flow_listo`).
@@ -186,6 +186,10 @@ Lo hace `timeline_etiquetar.palabras_inventadas()` en el paso 2, para todos los 
 
 ## Personas, rótulos y letreros ajenos (2026-12-31)
 - **Personas sin comprobar no salen** (`validar_fotos.py`): quien es «familiar» en un momento lo es en todo el video y se busca con su parentesco («Oswaldo hermano de…»). Si solo hay un nombre de pila o ninguno («madre del joven»), la página de la foto tiene que hablar también del protagonista; con nombre y apellido propios basta con que nombre a esa persona. Las fotos bajadas antes también pasan esta prueba. Sin foto comprobada va una foto del protagonista.
+- **Periódico: 4 páginas distintas que van rotando** (31-12-2026; `atlas_templates/diario_26_mas.tsx`, `_pagina_periodico`): clásica, tabloide negro, recorte sobre la mesa y portada con ejemplares detrás. Con el tope de 4 por video, ninguna se repite.
+- **Foto del periódico con la cabeza entera**: `leer_caras` encuentra la cara y `recorte_con_cara` recorta a la medida de cada página; la foto donde no cabe la cabeza se descarta. Si no se pueden leer las caras, va el encuadre hacia arriba de siempre.
+- **La cifra grande no va sobre planos llenos de texto** (`numeros.sin_pisar`, render y dashboard): fichas de capítulo, personaje, pregunta y cita, periódico, pizarrón, Año Gigante y Cine Negro.
+- Caras de todas las fotos: `caras_todas.swift` (lo usa `encuadrar_fotos.py`; `caras.swift` es de `fichas_datos.py`, otro formato).
 - **Rótulo con el nombre de otra persona**: solo sobre una foto buscada para ella, con página que la confirme y que no sea una foto del protagonista solo (`rotulos.sin_nombre_ajeno`, caras en `05-montaje/caras_rotulos.json`). Si no, el rótulo no se pone. Fechas, cifras y el protagonista no cambian.
 - **Letreros escritos en el video ajeno** («¡Adiós al Puma!»): `letreros.py` lee el video de referencia (~45 s, una vez, `05-montaje/letreros.json`) y esos tramos no se cortan, ni en el relleno ni en los clips buscados. No cuentan el logo ni la franja de subtítulos si van en todo el video.
 - El relleno ya no repite un tramo que usó un clip buscado (`tramos_protagonista._buscados`). Si se acaban los tramos, va una foto del protagonista.
@@ -231,3 +235,16 @@ Reglas: Flow manda siempre; dos directos nunca van seguidos; un plano con dispar
 Colores de los planos (`variar._girar`): lo que caiga en verde o rosado pasa a azul, ladrillo o arena. Fondo de los planos con video: si el arco no es de riqueza, solo tomas con gente comprobada; si no hay, foto del protagonista.
 Año Gigante: lo que manda es el número; no importa que tape la cara, y la imagen de atrás va siempre oscura y casi sin color. Debajo se escribe la cantidad completa («MIL $», «MILLONES DE DISCOS»): `agregar_planos.unidad`.
 Recorrido en Mapa: mismo aspecto de mapa real que el mapa con zoom (día, noche, arena). Al cambiar una plantilla hay que cambiar también sus copias en `atlas_templates/variantes/<plantilla>/`.
+
+## Revisión de planos ANTES del render (`revision_planos.py`, 31-12-2026)
+
+Última etapa de armar («Revisar y corregir planos», `armar_todo.py`), a mano y en la cola. Ya no corre después del render.
+
+1. Saca un fotograma de cada clip ya hecho (dos en los tramos de video) y sabe qué letrero irá encima.
+2. Dos agentes buscan fallos, CLIP busca fotos repetidas y otro agente comprueba cada marca en grande. Solo cuenta lo confirmado.
+3. Corrige en el acto: relleno → otra foto o tramo; letrero de otra persona → se quita; plano animado → otro estilo o la frase en grande; foto de internet → otra. Las imágenes de Flow no las cambia: avisa.
+4. Vuelve a mirar solo lo cambiado, hasta 2 vueltas. Nunca frena. Copia del timeline y metadata de antes en `05-montaje/revision/<fecha>/antes_*`.
+
+La misma foto a menos de 2 minutos se cambia; más lejos solo se anota.
+De raíz: `fotos_reparto.py` da siempre la foto que menos ha salido (y acercada cuando vuelve); `rotulos_ia.py` dice de quién es cada dato (`de`) y `rotulos.py` quita los de otra persona sobre el protagonista; en `piezas.tsx` la foto cede sitio al título.
+Página: `/revision` (también enlazada en `/cola`). Historial: `config/revisiones/`. «No es un fallo» enseña al revisor a no marcarlo otra vez.

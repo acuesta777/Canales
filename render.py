@@ -941,18 +941,24 @@ def main():
 
         if plano_animado_blocks:  # cada card con sus cuadros exactos, para que no se corra el audio
             fps = eval(str(ref_fps))
+            import estilos as _look
             t = 0.0
             for k, (seg, line) in enumerate(zip(timeline, concat_lines)):
                 d = seg[2]
                 n = round((t + d) * fps) - round(t * fps)
+                aspecto = _look.filtro(char_folder, seg[1] if pathlib.Path(str(seg[1])).name.startswith(("plano_animado_", "ficha_")) else None)     # el estilo copiado llega a todo
                 t += d
                 exacto = tmp_dir / f"exacto_{k:05d}.mp4"
                 run([FFMPEG, "-hide_banner", "-loglevel", "error", "-nostdin", "-i", line[6:-1],
-                     "-vf", f"scale={ref_w}:{ref_h},setsar=1,fps={ref_fps},tpad=stop_mode=clone:stop_duration=3",
+                     "-vf", f"scale={ref_w}:{ref_h},setsar=1,fps={ref_fps},tpad=stop_mode=clone:stop_duration=3" + (f",{aspecto}" if aspecto else ""),
                      "-frames:v", str(n), "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
                      "-pix_fmt", "yuv420p", "-video_track_timescale", "30000", "-an", "-y", str(exacto)])
                 concat_lines[k] = f"file '{exacto}'"
 
+        aspecto_final = "scale=iw:ih"
+        if not plano_animado_blocks:      # sin planos no hubo paso por card: el estilo copiado se aplica aquí
+            import estilos as _look
+            aspecto_final = _look.filtro(char_folder) or aspecto_final
         concat_file = tmp_dir / "concat.txt"
         concat_file.write_text("\n".join(concat_lines) + "\n")
 
@@ -980,7 +986,7 @@ def main():
                 "-t", str(audio_dur),
                 "-filter_complex", filter_complex,
                 "-map", "0:v", "-map", "[salida]",
-                "-vf", "scale=iw:ih",
+                "-vf", aspecto_final,
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
                 "-pix_fmt", "yuv420p",
                 "-fps_mode", "cfr",
@@ -998,7 +1004,7 @@ def main():
                 "-t", str(audio_dur),
                 "-map", "0:v", "-map", "1:a",
                 "-af", volumen,
-                "-vf", "scale=iw:ih",
+                "-vf", aspecto_final,
                 "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
                 "-pix_fmt", "yuv420p",
                 "-fps_mode", "cfr",

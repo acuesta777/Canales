@@ -37,6 +37,7 @@ RANGOS_CHARS = {
     "8":  (28000, 44000),  # Arco Última Hora      → 30:18 – 47:37  (9 slots)
     "9":  (22000, 36000),  # Arco Dinastía         → 23:48 – 38:57  (8 slots)
     "10": (21000, 33000),  # Arco Riqueza+Trag     → 22:43 – 35:42  (7 slots)
+    "14": (32000, 40000),  # Arco ¿Por qué lo hizo? → ~36,000 aprobados
 }
 MIN_DIFF_CHARS = 2000  # Diferencia mínima entre dos videos del mismo canal+arco (últimos 5)
 SLOT_SIZE = 2000       # Tamaño de cada "cubo" de duración — ~2 minutos de diferencia

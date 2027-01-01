@@ -218,9 +218,20 @@ def _escribir(d):
                    "Añade contenido NUEVO de la ficha y del documento (más escenas, datos con su fuente, giros, cliffhangers), sin repetir lo ya dicho ni rellenar con frases vacías.")
                 + (f"\nTAMAÑO OBJETIVO POR BLOQUE (la suma es la meta):\n{por_bloque}\n" if por_bloque else "")
                 + " Conserva el orden, la estructura aprobada y las reglas. Devuelve el guion COMPLETO.", SISTEMA, 2400 if minutos > 40 else 1200))
+        auto = None
+        import revisor_espectador
+        if revisor_espectador.AUTOMATICO and not d.get("actual", "").strip():      # guion nuevo: se lee solo como espectador y se aplican los arreglos seguros; si falla, el guion sigue igual
+            estado["fase"] = "Leyéndolo como espectador y arreglando lo flojo"
+            auto = {"original": estado["guion"], "hechos": []}
+            try:
+                estado["guion"], auto["hechos"], _ = revisor_espectador.arreglar_solo(estado["guion"], d["personaje"], canal, d.get("arco"), meta * .9)
+            except Exception as ex:
+                auto["error"] = str(ex)[:150]
+            auto["nuevo"] = estado["guion"]
         estado["fase"] = "Pensando tu aporte"
         estado["aporte"] = sugerir(estado["guion"]) if d.get("opinion", True) else ""
         if d.get("proyecto"):   # queda en el proyecto aunque se cierre la página
+            proyectos_web.guardar(d["proyecto"], "espectador_auto", auto)
             proyectos_web.guardar(d["proyecto"], "generado", {"n": int(time.time()), "guion": estado["guion"], "aporte": estado["aporte"]})
             import pasos_web
             c = pathlib.Path(__file__).resolve().parent / proyectos_web.carpeta(d["proyecto"])

@@ -373,6 +373,16 @@ def flow_o_aviso(c):
 FALTA = {}      # imágenes de Flow que todavía no están
 
 
+def revisar_planos(c):
+    """Mira cada plano ya hecho y cambia los que salieron mal, ANTES del render (revision_planos.py). Es una ayuda: si falla, el armado sigue."""
+    if not correr("revision_planos.py", c, "--corregir"):
+        print("  ⚠ no se pudieron revisar los planos; quedan como están")
+    return True
+
+
+REVISAR = "Revisar y corregir planos"
+
+
 def pasos_armar(c):
     rel = c.relative_to(RAIZ)
     def seguidos(*pasos):  # una tarea de varios pasos, en orden
@@ -398,6 +408,7 @@ def pasos_armar(c):
          ("Planos animados", lambda: correr("generar_clips_remotion.py", rel))],
         [("Llenar huecos", lambda: correr("armar_relleno.py", c))],
         [("Kit visual del video", kit("--aplicar"))],
+        [(REVISAR, lambda: revisar_planos(c))],
     ]
 
 

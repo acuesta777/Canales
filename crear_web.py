@@ -89,6 +89,7 @@ for(const b of bs)b.onclick=e=>{e.preventDefault();ver(b.dataset.op)};ver('video
 <label>Guion (puedes corregirlo aquí)</label><textarea id=borrador placeholder="Aquí aparece el guion"></textarea><small id=cuenta></small>
 </div>
 <div class=caja><h3><i>7</i>Validar, check list, tu aporte y semáforo (pasos 5.2 a 5.4)</h3>
+{{ espectador|safe }}
 {% for k, n, t, b in pasos if k == "validar" %}<label>{{n}} · {{t}} <span id="m_{{k}}"></span></label><button type=button data-h="{{k}}">{{b}}</button> <button type=button data-a="{{k}}">✅ Aprobar</button> <span id="f_{{k}}"></span><textarea class=paso id="t_{{k}}"></textarea>{% endfor %}
 <label>5.3 · Check list antidesmonetización</label><button type=button id=revisar style="display:none">✅ Revisar check list</button><small>Se revisa sola cada vez que el guion cambia.</small><div id=lista_chk></div>
 <label>Tu aporte (te sugiero uno al escribir el guion; cámbialo con tus palabras y apruébalo)</label><textarea id=aporte placeholder="Aparece después del guion"></textarea>
@@ -224,7 +225,7 @@ function foto(){const e={aplicado,virales:[...document.querySelectorAll('.viral'
 const salvar=()=>fetch('/proyecto/'+PID,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(foto())});
 function cargarGenerado(g){
   if(!g||!g.n||g.n===aplicado)return;aplicado=g.n;$('borrador').value=g.guion||'';
-  if(g.aporte){$('aporte').value=g.aporte;$('apruebo').checked=false}armar();voces();salvar();revisar()}
+  if(g.aporte){$('aporte').value=g.aporte;$('apruebo').checked=false}armar();voces();salvar();revisar();if(window.mirarEspectador)mirarEspectador()}
 function marcar(n,v){const r=[...document.querySelectorAll('[name='+n+']')].find(x=>x.value===v);if(r){r.checked=true;r.dispatchEvent(new Event('change'))}}
 var dir='';
 function ponerDir(r){dir=r||'';$('dir').textContent=dir?'📂 '+dir+' ·':''}
@@ -299,7 +300,7 @@ $('aprobar').onclick=async()=>{
   const r=await json('/estructura/'+PID+'?aprobar=1',{texto:$('estructura').value});$('fase3').textContent=r.error?'⛔ '+r.error:'✅ Estructura aprobada y guardada';if(!r.error)revisar()};
 async function mirarPasos(){
   const s=await json('/paso/'+PID);
-  document.querySelectorAll('[data-h]').forEach(b=>{const k=b.dataset.h,va=s.corriendo.includes(k);
+  document.querySelectorAll('button[data-h]').forEach(b=>{const k=b.dataset.h,va=s.corriendo.includes(k);
     b.disabled=va;const t=$('t_'+k);if(s.textos[k]&&t.dataset.v!==s.textos[k]&&!va){t.value=t.dataset.v=s.textos[k]}
     if(va)$('f_'+k).textContent='⏳ Trabajando (puede tardar varios minutos)…';else if(s.errores[k])$('f_'+k).textContent='⛔ '+s.errores[k];else if($('f_'+k).textContent.startsWith('⏳'))$('f_'+k).textContent='Revísalo y aprueba'});
   {const ap=document.querySelector('[data-a=validar]'),hecho=!!s.validar_aprobado;if(ap){ap.disabled=!!hecho;ap.title=hecho?'Ya está aprobado y el guion no cambió desde la validación':''}
@@ -547,7 +548,8 @@ document.querySelectorAll('[data-h=angulo],[data-a=angulo],#proponer,#aprobar').
 [['paso23 summary b',' 🔒 la app lo hace sola'],['#fase3',' 🔒 la app lo hace sola']].forEach(([q,t])=>{const e=document.querySelector(q.startsWith('#')?q:'#'+q);if(e&&!e.textContent.includes('🔒'))e.textContent+=t});
 
 document.getElementById('titulo').addEventListener('change',e=>{if(e.target.value.trim()){okT.disabled=false;okT.click()}});
-</script>"""
+</script>
+<script src="/espectador.js"></script>"""
 
 
 def vista():
@@ -557,7 +559,7 @@ def vista():
             return redirect("/crear?p=" + proyectos_web.nuevo())
         # sin nada (menú): vuelve al que tenías abierto en esta pestaña; si no había, en blanco
         return "<script>location.replace('/crear?p='+(sessionStorage.crearPid||'nuevo'))</script>"
-    return render_template_string(PAGINA, arcos=animaciones.ARCOS, minutos_arco=animaciones.MINUTOS, canales=canales_web.canales(), registro=canales_web.registro(), panel_angulo=angulo_web.PANEL, pid=pid, pasos=pasos_web.PASOS, numeros={p[0]: p[1] for p in pasos_web.PASOS}, nichos=proyectos_web.NICHOS, fichas=estilos.todos(), palabras=escritor_guion.PALABRAS_MIN,
+    return render_template_string(PAGINA, espectador=__import__("revisor_espectador").CAJA, arcos=animaciones.ARCOS, minutos_arco=animaciones.MINUTOS, canales=canales_web.canales(), registro=canales_web.registro(), panel_angulo=angulo_web.PANEL, pid=pid, pasos=pasos_web.PASOS, numeros={p[0]: p[1] for p in pasos_web.PASOS}, nichos=proyectos_web.NICHOS, fichas=estilos.todos(), palabras=escritor_guion.PALABRAS_MIN,
                                   angulos={c: canales_web.leer(c)["angulo"] for c in canales_web.canales()},
                                   voces=voz_web.VOCES, fijas=voz_web.asignadas(), clave=voz_web.con_clave())
 

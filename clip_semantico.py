@@ -71,6 +71,12 @@ def matriz(textos, rutas):
     return json.loads(r.stdout.strip().splitlines()[-1])
 
 
+def parecidas(rutas, minimo):
+    """Parejas de imágenes casi iguales: [(i, j, parecido)], las más parecidas primero."""
+    r = subprocess.run([str(PY), __file__, "parecidas"], input=json.dumps(dict(rutas=rutas, minimo=minimo)), capture_output=True, text=True, check=True)
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
 _servidor, _turno = None, __import__("threading").Lock()
 
 
@@ -102,6 +108,16 @@ if __name__ == "__main__":
     elif a[1] == "buscar":
         for k, v in buscar(a[2], a[3], int(a[4]) if len(a) > 4 else 10):
             print(f"{v:.3f} {k}")
+    elif a[1] == "parecidas":
+        from PIL import Image
+        m, pre, _, torch = _modelo()
+        p = json.loads(sys.stdin.read())
+        with torch.no_grad():
+            v = torch.cat([m.encode_image(torch.stack([pre(Image.open(f).convert("RGB")) for f in p["rutas"][i:i + 32]])) for i in range(0, len(p["rutas"]), 32)])
+            v = v / v.norm(dim=-1, keepdim=True)
+            s = (v @ v.T).tolist()
+        n = len(s)
+        print(json.dumps(sorted(((i, j, round(s[i][j], 4)) for i in range(n) for j in range(i + 1, n) if s[i][j] >= p["minimo"]), key=lambda x: -x[2])))
     elif a[1] in ("imagenes", "servidor"):      # servidor: una línea de pedidos → una línea «R [...]»; termina cuando se cierra la entrada
         from PIL import Image
         m, pre, tok, torch = _modelo()

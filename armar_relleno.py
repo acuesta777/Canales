@@ -229,16 +229,17 @@ def gente_a_medida(carpeta, inicio, dur):
     return salida.name
 
 
-def reemplazo_a_medida(carpeta, rechazado):
+def reemplazo_a_medida(carpeta, rechazado, cuando=None):
     """Botón «Rechazar» de una card de relleno: otro tramo donde sale el protagonista, del mismo largo; si no queda, una foto suya.
     Los nombres empiezan en 900000 para no chocar con los de los huecos."""
     dur = _segundos(rechazado) - 0.2
     libre = next(n for n in range(900000, 1000000) if not list((carpeta / "clips").glob(f"medida_*_{n}_*.mp4")))
-    return gente_a_medida(carpeta, libre / 10, dur) or foto_a_medida(carpeta, libre - 900000, libre / 10, dur)
+    return gente_a_medida(carpeta, libre / 10, dur) or foto_a_medida(carpeta, libre - 900000, libre / 10, dur, cuando)
 
 
-def foto_a_medida(carpeta, n, inicio, dur):
-    """La foto número n del protagonista (se recorren todas antes de repetir), animada con el largo de su hueco; luego va en su marco."""
+def foto_a_medida(carpeta, n, inicio, dur, cuando=None):
+    """La foto del protagonista que menos ha salido en todo el video (fotos_reparto.py), animada con el largo de su hueco; luego va en su marco.
+    Si ya salió, vuelve acercada a la cara. cuando: segundo real del hueco (en los reemplazos, `inicio` es solo un número para el nombre)."""
     from PIL import Image, ImageEnhance, ImageFilter, ImageOps
     import tempfile
     from variantes_foto import DIRECCIONES, _fuentes
@@ -247,17 +248,22 @@ def foto_a_medida(carpeta, n, inicio, dur):
     fotos = [*grandes, *chicas]
     if not fotos:
         return None
-    random.Random(carpeta.name + "foto_a_medida").shuffle(fotos)
-    foto = fotos[n % len(fotos)]
+    import fotos_reparto
     salida = carpeta / "clips" / f"medida_foto_{int(inicio * 10):06d}_{int(dur * 10):03d}.mp4"
     if not salida.exists():
+        cuando = inicio if cuando is None and inicio < 90000 else cuando
+        foto, veces = fotos_reparto.elegir(carpeta, fotos, cuando, salida.name)
         im = ImageOps.exif_transpose(Image.open(foto)).convert("RGB")
+        if veces % 2:
+            im = fotos_reparto.de_cerca(foto, im) or im
         lienzo = ImageEnhance.Brightness(ImageOps.fit(im, (1920, 1080)).filter(ImageFilter.GaussianBlur(40))).enhance(0.55)
         dentro = ImageOps.contain(im, (1920, 1080)) if im.width / im.height < 1.5 else ImageOps.fit(im, (1920, 1080), centering=(0.5, 0.15))
         lienzo.paste(dentro, ((1920 - dentro.width) // 2, (1080 - dentro.height) // 2))
         with tempfile.NamedTemporaryFile(suffix=".jpg") as tmp:
             lienzo.save(tmp.name, quality=95)
             make_zoompan(pathlib.Path(tmp.name), salida, round(dur + 0.2, 2), direction=DIRECCIONES[n % 8], zoom=1.12)   # suave: que no corte la cara
+        if salida.exists():
+            fotos_reparto.anotar(carpeta, salida.name, foto, cuando)
     return salida.name if salida.exists() else None
 
 

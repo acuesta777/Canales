@@ -94,7 +94,19 @@ def _visible(carpeta, seg):
     return _cifra(seg.get("covers_text", ""))   # sin composición a mano: el plano se hizo con esa frase
 
 
-LLENOS = ("#35",)      # Cine Negro: letrero arriba, foto al centro y sello abajo; ahí una cifra encima siempre tapa algo
+# Planos que ya tienen texto grande arriba o al centro, justo donde iría la cifra: ahí no se pinta otra encima.
+LLENOS = ("#35", "#26", "#13", "V02")      # Cine Negro, periódico, pizarrón y Año Gigante
+FICHAS_LLENAS = ("capitulo", "personaje", "pregunta", "cita")
+
+
+def _lleno(seg):
+    return seg.get("atlas_id") in LLENOS or (seg.get("ficha") or {}).get("tipo") in FICHAS_LLENAS
+
+
+def sin_pisar(nums, data):
+    """Quita las cifras que caerían encima de un plano que ya está lleno de texto (lo usan el render y el dashboard)."""
+    llenos = [(x["start_seconds"], x["end_seconds"]) for x in data.get("visual_timeline", []) if _lleno(x)]
+    return [n for n in nums if not any(n["t"] < b and n["fin"] > a for a, b in llenos)]
 
 
 def poner(carpeta, video):
@@ -116,10 +128,8 @@ def poner(carpeta, video):
     # sobre un plano o ficha sí se pinta, salvo que ya muestre ese mismo dato
     planos = [(x["start_seconds"], x["end_seconds"], _visible(carpeta, x)) for x in data.get("visual_timeline", [])
               if x.get("type") == "plano_animado" or x.get("ficha")]
-    llenos = [(x["start_seconds"], x["end_seconds"]) for x in data.get("visual_timeline", []) if x.get("type") == "plano_animado" and x.get("atlas_id") in LLENOS]
     encima = lambda n: [v for a, b, v in planos if n["t"] < b and n["fin"] > a]
-    nums = [n for n in data["numeros"] if n["t"] < dur - 0.5 and not any(_cifra(n["texto"]) & v for v in encima(n))
-            and not any(n["t"] < b and n["fin"] > a for a, b in llenos)]
+    nums = [n for n in sin_pisar(data["numeros"], data) if n["t"] < dur - 0.5 and not any(_cifra(n["texto"]) & v for v in encima(n))]
     try:      # si un rótulo (abajo a la izquierda) ya dice esa cifra en ese momento, no se pinta también grande
         import rotulos
         nums = rotulos.numeros_sin_repetir(nums, rotulos.lista_rotulos(carpeta)[1] or [])
@@ -132,6 +142,7 @@ def poner(carpeta, video):
         for i, n in enumerate(nums):
             png = f"{tmp}/{i}.png"
             _dibujar(n["texto"], n["unidad"], ancho, png)
+            __import__("estilos").rotulo(png, carpeta)
             posicion = "0:H-h-H/20"
             if encima(n):   # sobre un plano: más chica y arriba, para no tapar lo escrito
                 from PIL import Image

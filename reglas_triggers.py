@@ -35,8 +35,20 @@ FLOW["2"] = "funeral accident hospital illness poverty".split()      # lo dijo e
 FLOW["4"] = FLOW["3"]
 FLOW["9"] = FLOW["riqueza"]
 
+# Arco 14 «¿Por qué lo hizo?»: los cuatro tipos que aprobó el usuario (2026-12-31). Nunca personas, accidentes ni funerales.
+VALIDOS["14"] = "objeto_recordado interior_vacio carta_telefono ambiente_epoca".split()
+FLOW["14"] = list(VALIDOS["14"])
 
-CONFIRMADOS = {"2"}      # arcos cuyos triggers de Flow ya dijo el usuario (el resto de la tabla es provisional)
+# Qué significa cada trigger nuevo, para la IA que etiqueta los tramos (los de una palabra conocida se explican solos)
+EXPLICA = {
+    "objeto_recordado": "el tramo nombra un objeto concreto: una silla de ruedas, una maleta, unas gafas, un sombrero, un vaso; muestra SOLO ese objeto",
+    "interior_vacio": "el tramo ocurre en un cuarto o recinto cerrado: habitación, pasillo, camerino, oficina, salón de fiesta; muéstralo VACÍO, de su época",
+    "carta_telefono": "el tramo habla de una carta, un telegrama, un sobre, un contrato, un guion o una llamada; muestra el papel de lejos, sin texto que se lea, o el teléfono",
+    "ambiente_epoca": "el tramo describe con palabras el clima, la noche o una calle, puerto, estación o carretera SIN nombre propio; muéstralo vacío, de su época",
+}
+
+
+CONFIRMADOS = {"2", "14"}      # arcos cuyos triggers de Flow ya dijo el usuario (el resto de la tabla es provisional)
 
 # Flow = COSAS, nunca personas: si el prompt trae gente, ese segmento va con imagen real
 PERSONAS = r"\b(person|people|man|men|woman|women|boy|girl|child|children|figure|figures|silhouette|silhouettes|mourners?|crowd|doctors?|nurses?|patients?|hands?|couple|family|singer|actor|actress|worker|workers|persona|gente|hombre|mujer)\b"

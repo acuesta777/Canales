@@ -124,7 +124,8 @@ def estructura(pid):
         return jsonify(error=str(ex)[:300])
 
 
-GENERADORES = {"1": "riqueza", "2": "riqueza", "5": "tragedia", "6": "traicion", "7": "legado", "8": "ultimahora", "9": "dinastia", "10": "riqueza_tragedia", "12": "cosecha", "13": "privado"}
+GENERADORES = {"1": "riqueza", "2": "riqueza", "5": "tragedia", "6": "traicion", "7": "legado", "8": "ultimahora", "9": "dinastia", "10": "riqueza_tragedia", "12": "cosecha", "13": "privado",
+               "14": "riqueza"}      # el 14 tiene su Flow confirmado: usa timeline_nuevo.py
 
 
 def elegir_estilo(c, e):

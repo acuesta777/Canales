@@ -4,7 +4,7 @@ from urllib.parse import quote, urlsplit
 
 from flask import Flask, Response, abort, redirect, render_template_string, request, send_from_directory, jsonify
 
-import validar_arco_web, angulo_web, animaciones, clonar_estilo, estilos, historial_visual, parametros_guion, canales_web, cola_web, panel_web, consumo_web, crear_web, voz_web, proyectos_web, referencias_web, motor_web, pasos_web, seguimiento_web, grupos_web, ideas_web, mis_canales_web, miniaturas_ref
+import revision_web, revisor_espectador, validar_arco_web, angulo_web, animaciones, clonar_estilo, estilos, historial_visual, parametros_guion, canales_web, cola_web, panel_web, consumo_web, crear_web, voz_web, proyectos_web, referencias_web, motor_web, pasos_web, seguimiento_web, grupos_web, ideas_web, mis_canales_web, miniaturas_ref
 
 RAIZ = pathlib.Path(__file__).resolve().parent
 LOG = RAIZ / "logs" / "clonar_estilo.log"
@@ -33,7 +33,7 @@ button{background:#6d4cff;border:0;cursor:pointer}.g{display:grid;grid-template-
 .c{border:2px solid #25304f;border-radius:14px;overflow:hidden;background:#121728;display:block;cursor:pointer}.c:has(input:checked){border-color:#2fd39a}
 .c img{width:100%;aspect-ratio:16/9;object-fit:cover}.c div{padding:12px}small{color:#9aa3bd;display:block;margin-top:6px}a{color:#8fb7ff}.a{background:#1d2b22;padding:10px;border-radius:8px}</style>
 <h1>Estilos clonados</h1>
-<p><a href="/guion">✍ Antes de escribir</a> · <a href="/validar-arco">🔎 Validar arco</a> · <a href="/canales">📺 Canales</a> · <a href="/cola">🌙 Cola</a> · <a href="/seguimiento">👁 Seguimiento</a> · <a href="/grupos">🗂 Grupos</a> · <a href="/animaciones">⚙ Animaciones por arco</a> · <a href="/historial">📊 Historial por canal</a></p>
+<p><a href="/guion">✍ Antes de escribir</a> · <a href="/validar-arco">🔎 Validar arco</a> · <a href="/canales">📺 Canales</a> · <a href="/cola">🌙 Cola</a> · <a href="/revision">👁 Revisión</a> · <a href="/seguimiento">👁 Seguimiento</a> · <a href="/grupos">🗂 Grupos</a> · <a href="/animaciones">⚙ Animaciones por arco</a> · <a href="/historial">📊 Historial por canal</a></p>
 <form method=post action=/clonar><input name=url size=60 placeholder="https://www.youtube.com/@canal" required> <button {{'disabled' if corriendo}}>Clonar canal</button></form>
 {% if corriendo or log %}<pre class=a>{{ 'Clonando… (unos minutos)\n' if corriendo }}{{log}}</pre>{% endif %}
 {% if aviso %}<p class=a>{{aviso}}</p>{% endif %}
@@ -118,6 +118,9 @@ app.add_url_rule("/validar-arco/analizar", "validar_arco_analizar", view_func=va
 app.add_url_rule("/validar-arco/aplicar", "validar_arco_aplicar", view_func=validar_arco_web.aplicar, methods=["POST"])
 app.add_url_rule("/validar-arco/redactar", "validar_arco_redactar", view_func=validar_arco_web.redactar, methods=["POST"])
 app.add_url_rule("/validar-arco/guardar-archivo", "validar_arco_guardar", view_func=validar_arco_web.guardar_archivo, methods=["POST"])
+app.add_url_rule("/espectador.js", "espectador_js", view_func=revisor_espectador.guion_js)
+app.add_url_rule("/espectador/<pid>", "espectador", view_func=revisor_espectador.api, methods=["GET", "POST"])
+app.add_url_rule("/espectador/<pid>/<accion>", "espectador_accion", view_func=revisor_espectador.api, methods=["POST"])
 app.add_url_rule("/guion", "guion", view_func=parametros_guion.vista, methods=["GET", "POST"])
 
 
@@ -127,6 +130,9 @@ app.add_url_rule("/canales", "canales", view_func=canales_web.vista, methods=["G
 
 
 app.add_url_rule("/precorte/<pid>", "precorte", view_func=__import__("precorte").vista)
+app.add_url_rule("/revision", "revision", view_func=revision_web.lista)
+app.add_url_rule("/revision/<rid>", "revision_una", view_func=revision_web.una, methods=["GET", "POST"])
+app.add_url_rule("/revision/<rid>/<nombre>", "revision_imagen", view_func=revision_web.imagen)
 app.add_url_rule("/cola", "cola", view_func=cola_web.vista, methods=["GET", "POST"])
 app.add_url_rule("/miniaturas", "miniaturas", view_func=miniaturas_ref.vista, methods=["GET", "POST"])
 app.add_url_rule("/mis-canales", "mis_canales", view_func=mis_canales_web.vista, methods=["GET", "POST"])

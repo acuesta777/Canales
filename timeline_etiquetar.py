@@ -19,6 +19,7 @@ LOTE = 30
 
 def _pregunta(nombre, alias, flow, lote):
     import momentos_planos
+    from reglas_triggers import EXPLICA
     desc = "; ".join(f"{k} = {v[0]}" for k, v in momentos_planos.MOMENTOS.items())
     return (
         f"Video documental sobre {nombre}" + (f" (apodo: {', '.join(alias)})" if alias else "") + ". Abajo, tramos numerados del guion narrado.\n"
@@ -34,7 +35,7 @@ def _pregunta(nombre, alias, flow, lote):
         f"busqueda (lo que escribirías en Google Imágenes para hallar la foto REAL; de un familiar usa «relación de {nombre}» o su nombre propio + {nombre}), "
         "REGLA DE busqueda: usa SOLO lo que ese tramo NOMBRA con sus palabras; nunca adelantes ni adivines algo que el texto no dice "
         "(si dice «una sigla de tres letras» NO pongas ADN; si es solo pregunta o transición, que=idea y busqueda vacía). "
-        f"escena (SOLO si el tramo describe una de estas escenas específicas: {', '.join(flow)}; si no, \"\"), "
+        f"escena (SOLO si el tramo describe una de estas escenas específicas: {', '.join(f'{k} ({EXPLICA[k]})' if k in EXPLICA else k for k in flow)}; si no, \"\"), "
         "prompt (solo con escena: prompt en inglés que empieza con «Cinematic hyperrealistic photo of» y describe SOLO COSAS, lugares u objetos; "
         "NUNCA personas, siluetas, manos ni multitudes; termina con «cinematic lighting, no text, no letters, no faces visible, 16:9»).\n"
         f"MOMENTO (para elegir un plano animado; cada tramo tiene uno o ninguno): {desc}.\n"

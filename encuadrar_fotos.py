@@ -20,7 +20,7 @@ def main(carpeta):
     for i, f in enumerate(fotos):
         t = tmp / f"{i}.jpg"
         Image.open(f).convert("RGB").save(t); m[str(t)] = f
-    r = subprocess.run(["swift", str(AQUI / "caras.swift")] + list(m), capture_output=True, text=True)
+    r = subprocess.run(["swift", str(AQUI / "caras_todas.swift")] + list(m), capture_output=True, text=True)
     caras = json.loads(r.stdout)
     salida = c / "fotos_encuadradas"
     shutil.rmtree(salida, ignore_errors=True); salida.mkdir()
