@@ -13,9 +13,10 @@ MAX_SEGUIDOS = 2      # sensibles seguidos
 
 # Tono de cada arco. Los que no están son neutros (riqueza, mujer, porqué vive así, elenco, legado, dinastía).
 TONO_ARCO = {"5": "tragedia", "6": "traición", "8": "escándalo", "10": "tragedia"}
-NEUTROS = "1 Riqueza, 2 La Mujer, 3 Porque Vive Así, 4 Detrás de Cámaras, 7 Legado, 9 Dinastía"
+ARCOS_NEUTROS = {"1", "2", "3", "4", "7", "9", "14"}      # decididos; un arco nuevo va aquí o en TONO_ARCO (lo revisa checklist_arco.py)
+NEUTROS = "1 Riqueza, 2 La Mujer, 3 Porque Vive Así, 4 Detrás de Cámaras, 7 Legado, 9 Dinastía, 14 ¿Por qué lo hizo?"
 # Un título puede volver sensible un arco neutro.
-PALABRAS = r"muri|muerte|falleci|funeral|tragedia|enferm|hospital|cancer|arrest|captur|preso|carcel|allan|traicion|infiel|escandal|denunci|abuso"
+PALABRAS = r"muri|\bmori(?:a|r)|muerte|falleci|funeral|tragedia|enferm|hospital|cancer|arrest|captur|preso|carcel|allan|traicion|infiel|escandal|denunci|abuso"
 
 
 def sin_tildes(t):
@@ -30,7 +31,8 @@ def main():
     ap.add_argument("--titulo", default="")
     a = ap.parse_args()
 
-    videos = json.loads(HISTORIAL.read_text(encoding="utf-8"))["videos"] if HISTORIAL.exists() else []
+    import historial
+    videos = historial.con_los_de_la_app(json.loads(HISTORIAL.read_text(encoding="utf-8"))) if HISTORIAL.exists() else []
     del_nicho = [v for v in videos if v.get("canal") == a.canal or v.get("canal_yt") == a.canal_yt and a.canal_yt]
     propios = [v for v in del_nicho if a.canal_yt and v.get("canal_yt") == a.canal_yt]
     usados = propios if len(propios) >= 5 else del_nicho

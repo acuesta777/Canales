@@ -153,6 +153,9 @@ Puma: 11 planos, 7 con estilo de la tabla + 4 fichas. El relleno deja huecos par
 - Sin cifras repetidas: si un rótulo (abajo a la izquierda) ya dice una cifra («53 AÑOS / EDAD DEL FALLECIDO») en el mismo momento en que `numeros.py` pintaría esa cifra grande, se quita la cifra grande y queda el rótulo (`rotulos.numeros_sin_repetir`, usado en `numeros.poner` y en el dashboard). Las cards del dashboard muestran también las cifras grandes que sí quedan («▶ cifra a los M:SS»).
 - Marco «televisor» (`collage_marcos.py`, `_televisor`): televisor de tubo dibujado con código (madera oscura, pantalla redonda con brillo y viñeta, perillas, rejilla, antena, patas). No está en la rotación normal: `plan(n, semilla, televisores=5)` lo pone 5 veces en un video de ~40 min (separados, nunca en el primer collage, cada uno distinto en madera, perillas, fondo y color); `armar_relleno` pasa `televisores=1` cuando el video es prueba. Los collages de reemplazo suelto (`plan(1)`) nunca lo usan.
 - Fotograma animado (`fotograma_animado.py`): tipo de relleno nuevo, `fotograma` en la mezcla (`mezcla_relleno.TIPOS`, defecto 10 %). Toma el fotograma más nítido de un clip YT (limpio, sin negros ni quemados), le aplica el anti-huella y lo anima con zoom 1.5 + paneo (`zoompan_clip`). Sale como `clips/fotos/collage_fotograma_<clip>.mp4` (+ `.json` con `"fotograma": true`); en el dashboard se ve como «🎞 FOTOGRAMA ANIMADO». Rechazarlo da otro fotograma. El panel «Mezcla del relleno» (dashboard y página de aprobación) lo muestra con su %.
+- **Foto o video** (2027-01-01, `clip_movimiento.py`): mide si en el clip se mueve alguien una vez descontado el zoom y el paneo (fotos ≈ 0; video > 0,8). El fotograma animado sale SOLO de clips que ya son una foto, y ese clip no se vuelve a usar; si al turno le toca un video de verdad, se queda como video y el fotograma pasa al próximo clip-foto. Igual en el botón «Rechazar».
+- **De 1 clip, hasta 3 planos** (2027-01-01, `tramos_protagonista.repetido`): solo cuando se acaban los tramos nuevos, un clip del protagonista vuelve a salir en una forma que no haya usado (collage, normal y, la última, una foto suya animada), más de cerca y a 5 min o más de las otras veces. Primero los que menos han salido. Si su primera salida fue una foto animada, no se repite. La forma de cada uno queda en `clips/_tramos_formas.json`.
+- **De qué habla la voz en cada card** (2027-01-01, `frases_cards.py`): línea amarilla «🎙 …» en todas las cards del dashboard, resumen de 4 a 10 palabras de lo que se oye en ese tramo (Haiku, con los tramos de alrededor como contexto); al tocarla sale la frase exacta. Se calcula al final del armado y, si falta, el dashboard la pide en segundo plano. Caché: `05-montaje/frases_cards.json`.
 - Clips quietos: `clip_estatico.py` anima como foto los clips que son una foto con zoom (poco movimiento Y el último fotograma = el primero con zoom/paneo); un video con poco movimiento (entrevista) no se toca. Corre en collages y en `armar_relleno.animar_estaticos`.
 - Fichas de lista y recorrido (`fichas_datos.alargar_listas`): pueden durar hasta 12 s. Duran hasta que el audio dice el último dato (Whisper) + lo que tarda en decirlo, tapando los huecos de relleno de al lado (sus `medida_<inicio>_<dur>` salen de `clips_order`). En el recorrido, la línea llega a cada punto cuando el audio lo dice y se mueve todo el tiempo de la ficha (`atlas_templates/fichas.tsx`, `f.tiempos`); no se anima rápido y queda quieta.
 
@@ -183,6 +186,16 @@ Lo hace `timeline_etiquetar.palabras_inventadas()` en el paso 2, para todos los 
 - Dashboard: «🔎 Corregir fotos equivocadas» (`reemplazos_cards.corregir`) repasa todo; «✗ Rechazar» usa las mismas reglas en una card. Lo quitado va a `03-imagenes/_rechazados`.
 - El check list ya no incluye el tono de la voz.
 - **Sin probar todavía:** un armado nuevo completo con esto y los clips de YouTube por oficio.
+
+## Qué clips del video de referencia se usan (2027-01-01; manda sobre lo de antes)
+
+- **Casilla «🚫 Filtrar clips que contengan»** (paso 10 de la app; `metadata.json` → `filtrar_clips`). Apagada por defecto: no se filtra ningún objeto en ningún arco. Encendida: el juez de imágenes mira el video de referencia una vez (`05-montaje/clips_filtrados.json`) y quita solo lo escrito. También vale para los clips buscados y el botón «Rechazar».
+- **Cuándo:** el corte empieza al elegir el video de referencia (`precorte.py`) y corta todo, sin filtrar. Al crear la carpeta (`armar_todo.py cortar`) y al guardar la casilla (`armar_todo.py analizar`) se adelanta el análisis del video. El filtro se aplica en «Llenar huecos», que es el mismo paso a mano y en la cola. Si la casilla cambia después de armar, la cola vuelve a armar y la página pide «Repartir planos otra vez» (`filtro_usado` en metadata.json).
+- **Orden por hueco** (`armar_relleno.gente_a_medida`): tramo nuevo del protagonista → otro tramo del video (lugar o cosa; 1 de cada 3 huecos empieza por ahí) → uno suyo ya usado una vez, a 5 min o más y acercado (`tramos_protagonista.repetido`) → foto. Desde el min 15 solo suyos y 1 de cada 3 huecos es foto.
+- **Protagonista** = vale de lado, con gafas, de joven o de lejos. Solo se descarta el tramo cuya cara principal es claramente de otro.
+- **Letreros:** los logos o paredes de un evento ya no cuentan como letrero ajeno; solo el texto puesto por el editor.
+- Arcos de riqueza: tramos al azar, salvo que se escriba algo en la casilla.
+- Prueba (Puma, 162 huecos): de 68 clips y 94 fotos a 141 clips y 21 fotos.
 
 ## Personas, rótulos y letreros ajenos (2026-12-31)
 - **Personas sin comprobar no salen** (`validar_fotos.py`): quien es «familiar» en un momento lo es en todo el video y se busca con su parentesco («Oswaldo hermano de…»). Si solo hay un nombre de pila o ninguno («madre del joven»), la página de la foto tiene que hablar también del protagonista; con nombre y apellido propios basta con que nombre a esa persona. Las fotos bajadas antes también pasan esta prueba. Sin foto comprobada va una foto del protagonista.
@@ -248,3 +261,74 @@ Recorrido en Mapa: mismo aspecto de mapa real que el mapa con zoom (día, noche,
 La misma foto a menos de 2 minutos se cambia; más lejos solo se anota.
 De raíz: `fotos_reparto.py` da siempre la foto que menos ha salido (y acercada cuando vuelve); `rotulos_ia.py` dice de quién es cada dato (`de`) y `rotulos.py` quita los de otra persona sobre el protagonista; en `piezas.tsx` la foto cede sitio al título.
 Página: `/revision` (también enlazada en `/cola`). Historial: `config/revisiones/`. «No es un fallo» enseña al revisor a no marcarlo otra vez.
+
+## Corte por temas: reglas para asignar los planos (las dicta el usuario; EN DISEÑO, aún sin programar)
+Corte en prueba: `timeline_temas.py` (tema → subtema → pedazo de 3 a 8 s, con detalle, búsqueda y validador). La app todavía usa el corte de antes. Van en orden de prioridad:
+
+1. **Personas, lo primero** (2027-01-01). Si la voz habla de una persona (las hijas, la esposa, el hermano…), en ese pedazo sale ESA persona. De dónde se saca, en este orden:
+   1. un clip de YouTube donde salga ella (analizando los clips);
+   2. si no hay, una imagen web suya;
+   3. si tampoco, cualquier clip de YouTube al azar.
+   **Orden entre personas (2027-01-01): primero el PROTAGONISTA y después solo su gente CERCANA** (hijos, hermanos, esposas y exesposas). El abogado, el representante y otros conocidos
+   de paso NO se buscan: no se van a encontrar y no importan para la historia; ese pedazo sigue con las demás reglas. Si alguien cercano no tiene foto comprobada, sale el protagonista sin rótulo.
+   **SOLO cuando se dice el nombre (2027-01-01):** la foto de una persona sale únicamente si la voz dice su nombre, su apodo o su parentesco con el protagonista («José Luis Rodríguez», «El Puma»,
+   «el hijo del Puma», «las hijas del cantante»). «El cantante», «el joven» o «él» NO cuentan: todo el video habla de él y su foto lo recargaría. Esos pedazos quedan para las demás reglas.
+   Si se nombra al protagonista y a un cercano, va la foto donde salen los dos.
+2. **Cosas y sitios que se pueden ver, después de las personas** (2027-01-01; las ciudades y países van en el punto 5). Si la voz habla de algo que se puede ver (una mansión, un carro, una cartera, un hospital…), en ese pedazo se muestra ESO.
+   **Siempre relacionadas con el PROTAGONISTA (2027-01-01):** su casa, su carro, su yate, su reloj, el hospital donde estuvo, la cárcel donde estuvo preso. Si la cosa es de otro (el carro del abogado), NO va.
+   Qué se identifica: casas (mansión, rancho, apartamento), transporte (carro, yate, avión), objetos de valor (cartera, reloj, joyas) y sitios donde le pasó algo (hospital, cárcel, iglesia, cementerio, hotel).
+   Tiene que ser real en la historia, no una forma de hablar («suena a puerta cerrada»).
+   **Nada de objetos genéricos (2027-01-01, corregido por el usuario):** solo cosas como las de sus ejemplos (mansión, carro, cartera, hospital). NO se ilustran micrófonos, cámaras, celulares, estudios de televisión,
+   mesas, periódicos ni cajas de ADN porque la frase los mencione. Si el guion no nombra nada de ese tipo, este paso queda VACÍO y los pedazos siguen libres (así quedó en el Puma).
+   Mismo orden: clip de YouTube donde se vea → imagen web → imagen de Flow (punto 3) → si no aparece nada, cualquier clip de YouTube al azar (no pasa nada).
+3. **Flow, solo si no se encontró ni en clips ni en la web** (2027-01-01).
+   - NO: imágenes genéricas (un documento…) ni al protagonista: nunca se va a parecer. Tampoco a otra persona real (misma razón).
+   - SÍ: una escena concreta de lo que cuenta la voz, aunque lleve una persona cualquiera («un niño jugando al fútbol»), sin cara en primer plano (CLAUDE.md).
+   - **Doble validación:** (a) no se encontró ni en clips ni en la web Y (b) esa escena está entre los disparadores de Flow confirmados de ese arco (`reglas_triggers.py`).
+     Si falta una de las dos, NO se genera el prompt: clip de YouTube al azar. Ejemplo: no hay foto de la mansión, pero «mansión» no es disparador del arco → no hay prompt.
+4. **Clip de YouTube: normal o en collage** (2027-01-01). Se mantiene la mezcla del usuario (80 % collage / 20 % normal), pero se elige por el clip, no al azar:
+   - Normal (pantalla completa): muestra justo lo que dice la voz, se mueve de verdad, se ve nítido y limpio, o es un momento fuerte.
+   - Collage: relleno al azar, foto con zoom, borroso, vertical, con letreros, o frase de paso.
+   - Nunca dos normales seguidos. Si hay más buenos que el 20 %, van normales los que mejor cuadran con la voz. Un clip repetido sale en otra forma.
+5. **Lugares geográficos, después de personas y cosas** (2027-01-01). Dos casos, según lo que cuente la voz:
+   - **Un lugar solo** (ciudad, país o región): **Mapa con zoom**, y solo ese. Ejemplo: el video abre con «Bogotá, Colombia».
+   - **Un cambio de lugar** (viaje, mudanza, gira): un plano de **recorrido**: Recorrido en Mapa, Mapa de Transporte, Recorrido continuo (3 ciudades o más) o ficha de recorrido.
+     Ejemplo: «vivió en Venezuela y se mudó para España». Nunca un recorrido para un lugar solo.
+   Un hospital o una mansión no son lugar geográfico: punto 2.
+6. **Montos y años, después de los lugares** (2027-01-01). Si la voz dice una cantidad de dinero o un año, sale **Año Gigante** con esa cifra.
+   - **Si la frase habla del PROTAGONISTA y trae un año o un monto, gana el año o el monto** (confirmado por el usuario). Detrás va una foto del protagonista, oscura y apagada, para que resalte la cifra.
+   - Con otra persona (hijas, esposa, hermano…) sigue mandando el punto 1: sale la persona.
+   - Supuesto, avisado al usuario: con un lugar pasa igual, el mapa le gana al protagonista.
+7. **Noticias, después de montos y años** (2027-01-01). Si la voz cuenta algo que se publicó o salió en un medio, o cualquier hecho que pueda ser una noticia (una muerte, una demanda, una boda, un anuncio…), sale el plano animado **Diario Antiguo**.
+   **Una respuesta o la versión de alguien NO es noticia (2027-01-01):** «no hablo de eso» o «habló de un infarto, según su propia versión» no van en periódico. Tampoco un titular que adelante lo que se revela después.
+   - Solo hechos que cuenta el guion, con el nombre de la persona y el titular de ese hecho; nunca una noticia inventada.
+
+**Sin límites por video** (pedido del usuario, 2027-01-01): mapas, recorridos, Año Gigante y Diario Antiguo salen todas las veces que la voz lo pida, sin tope ni segundos de separación. A cambio, cada vez cambia el estilo (diseño, color, fondo y animación).
+Se mantiene lo acordado en el plan: no se repite el mismo plano dentro de un mismo subtema. Al programarlo, quitar `TOPE` y `SEP_IGUAL` (`disparadores.py`) solo para el corte por temas.
+8. **Plano Técnico** (2027-01-01, confirmado). Casa, mansión o finca con su lugar o su tamaño: primero se muestra la mansión (punto 2). El Plano Técnico sale si no se encuentra foto ni clip, o para variar cuando ya se mostró la mansión; eso lo decide la app.
+9. **Los demás planos, después de las noticias** (el usuario dijo que sí a aplicarlo), en este orden: ficha de personaje (presenta al protagonista) · ficha de capítulo (cambia de etapa) · ficha de collage (cantidad con lo que cuenta) · Collage de Archivo (infancia, comienzos, recuerdos) · Mapa Topográfico (llegó a la cima).
+10. **Gráfico Editorial, con prioridad** (2027-01-01). Todo lo que se pueda dibujar con una línea que sube o baja va con este plano, antes que Año Gigante: «pasó de un contrato de 100 a un millón», ventas, fortuna, deudas, fama que sube o se cae.
+   - Le gana a montos y años (punto 6) y a noticias (punto 7); personas que no son el protagonista, cosas y lugares siguen antes.
+   - Comparación (barras) queda para dos cifras de cosas o personas distintas («él ganaba 100 y ella un millón»).
+   - POR HACER en la plantilla (`editorial_09.tsx`): hoy la curva es fija, siempre sube igual y no escribe las cifras. Tiene que empezar y terminar en las cifras que dice la voz, y poder bajar.
+11. **Todo lo que se pueda enumerar: Cuaderno con Birome** (2027-01-01), justo después de las noticias y antes de los planos del punto 9. La Clase en Pizarrón ya no es para enumerar: punto 13.
+12. **Pared de Post-its** (2027-01-01), justo después del Cuaderno con Birome. El usuario no dijo para qué frases; se usa como hoy (`momentos_planos.py`): cuando la voz repite una frase textual que alguien dijo. POR CONFIRMAR.
+   **Corregido (2027-01-01):** lleva IMÁGENES (hasta 5 fotos), no papelitos de texto. Va cuando la voz junta varias cosas o personas de la historia en una frase, o hace un repaso de ellas, y se llena con fotos del PERSONAJE. Las frases textuales ya no van aquí: pasan a los planos de texto (Tipografía Cinética y Campo de Flujo: usuario, 2027-01-01). Campo de Flujo solo muestra UNA palabra de hasta 12 letras; la frase entera va en Tipografía Cinética.
+13. **Clase en Pizarrón: todo lo que se pueda poner a manera de explicación** (2027-01-01), después de la Pared de Post-its. La voz explica qué es algo, qué significa, cómo funciona o por qué pasa.
+   **Criterio (2027-01-01):** la frase enseña algo que vale para cualquiera, no solo para esta historia: qué es algo, qué significa una palabra, cómo funciona o por qué. No cuentan los hechos, las citas, las preguntas ni las opiniones. Si la explicación queda partida en dos pedazos o repite una cercana, no va.
+
+Prueba de estas reglas (sin programar en la app): `python3 timeline_planos.py <corte.json> <salida.json>`. Personas y cosas: dentro de un subtema, si ya se mostraron y hay otro plano posible, va ese otro; si no, salen otra vez con otra imagen.
+
+14. **Misterio, golpe fuerte y pregunta, al final** (2027-01-01, confirmado): solo donde encajen, en lo que quedaba en clip, y **cada plano libre sale al menos una vez** si hay dónde.
+    - Golpe fuerte: Página de Manga, Arcade Vectorial, Cartel de Neón · Misterio: Cine Negro, Cámara Térmica, Teatro de Sombras · Pregunta: Brillo Tech, Synthwave.
+    - **Mínimo una vez (usuario, 2027-01-01):** Origami, Tinta Sumi-e, Cámara Térmica, Cartel de Neón, Synthwave y Arcade Vectorial; el que no encontró sitio sale una vez después del minuto 10. Tinta Sumi-e lleva foto y nombre del protagonista: solo en frases sobre él, nunca junto a una muerte.
+    - Reflexión (la agregué yo para los tres planos sin uso): Acuarela, Origami, Arte de Hilos.
+    - Para variar los demás: mostrar texto → Tipografía Cinética, Campo de Flujo · cifra → Año Gigante, Terminal de Fósforo, Carta Estelar, Etiqueta de Color (solo precios) · enumerar → Birome, Afiche Bauhaus · explicar → Pizarrón, Ciencia Vectorial.
+    - Estos de ambiente nunca van pegados a otro plano animado: siempre un clip o una imagen a cada lado.
+
+15. **Relleno** (2027-01-01; `timeline_relleno.py`, función `asignar()`, vale para cualquier personaje; aún sin conectar a la app): lo que queda libre lleva clips de YouTube, collages, fotos web y fotogramas. Solo asigna.
+    - La IA empareja la descripción de cada frase con la de cada clip o foto; el código reparte en varias pasadas y lo que quedó mal se vuelve a preguntar solo con lo que le sirve.
+    - `confunde()`: nada de gente contenta, besos ni fiesta en una muerte; el protagonista joven no sale cuando se habla de otro joven; su pareja no sale donde se habla de otra mujer; la foto de una ciudad solo si se nombra la ciudad o se da la noticia de la muerte.
+    - Cantando solo si la frase habla de su carrera, el público o la música (baja mucho en la elección, no está prohibido).
+    - Un clip hasta 3 veces y una foto hasta 2, siempre en otra forma y a 5 minutos o más. Nunca dos normales ni dos fotos seguidas.
+    - Por cada video se pasa `otros` (nombres del reparto), `mujer` y `aspecto` del protagonista. Falta probarlo con otro personaje.

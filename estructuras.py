@@ -88,7 +88,8 @@ def guardar(carpeta):
     lista.append({"video": f"{c.parent.name}/{c.name}", "canal": canal_de(c), "codigo_canal": _codigo(canal_de(c)), "fecha": str(historial.date.today()), "base": base_de(c), "gancho": base_de(c, "Gancho"), "cierre": base_de(c, "Cierre"), "bloques": bloques})
     pasar_a_metadata(c)
     meta = json.loads((c / "metadata.json").read_text(encoding="utf-8")) if (c / "metadata.json").exists() else {}
-    lista[-1].update({k: meta[k] for k in ("variante_arco8", "titulo_formula") if meta.get(k)}, nicho=meta.get("nicho") or __import__('nombres').nicho(c))
+    lista[-1].update({k: meta[k] for k in ("variante_arco8", "titulo_formula") if meta.get(k)}, nicho=meta.get("nicho") or __import__('nombres').nicho(c),
+                     formula={k: meta[k] for k in ("arco", "personaje", "hook", "variante_orden", "titulo_formula", "datos_clave", "pregunta") if meta.get(k)})     # aunque se borre la carpeta, el historial recuerda la fórmula
     data["estructuras"] = lista
     historial.guardar(data)
     return True

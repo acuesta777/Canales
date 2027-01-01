@@ -11,6 +11,10 @@ LLM = (r"cabe destacar|es de resaltar|en el contexto de|de manera significativa|
        r"papel (?:crucial|fundamental)|huella imborrable|un antes y un después|aquí es donde todo")
 COLOQUIAL = r"lo que pasa es que|lo que llama la atención|en ese entonces|pa' ese tiempo|le fue de maravilla|y mira que|lo que nadie esperaba|ahí fue cuando"
 
+NOTAS = (r"\bno (?:he |hemos )?(?:encontr[éeamo]+\w*|podido (?:confirmar|verificar|comprobar))|\byo no he visto|\bno encontr[éeamo]\w*|"
+         r"\bno hay (?:hechos nuevos|evidencia concluyente|un puente documentado|un (?:solo )?documento|informaci[oó]n suficiente)|\b(?:no|s[ií]) (?:se (?:ha |pudo )?)?confirm(?:ó|ado)\b|\bno (?:hay|se (?:encuentran|tienen)) (?:datos|pruebas)\b|\bhay que ser justos?\b|\bnadie puede juzgar\b")
+DUDAS = r"\b(?:condicional|verific\w+|confirm\w+|desmentid\w+|sin pruebas?|no está probado|documentos?|se desconoce)\b"
+
 
 def revisar(carpeta, etapa="render"):
     """Devuelve [(punto, cumple, detalle)]."""
@@ -32,10 +36,9 @@ def revisar(carpeta, etapa="render"):
     out.append(("Sin párrafo de aclaración sobre fuentes", n(aviso) == 0, str(n(aviso))))
     if not (c / f"{c.name}.mp3").exists():     # antes de grabar, en todos los arcos; tu párrafo de opinión no cuenta
         narrador = " ".join(guion.split()).replace(" ".join(leer(c / "opinion.md").split()) or "\0", " ")
-        notas = re.findall(r"\bno (?:he |hemos )?(?:encontr[éeamo]+\w*|podido (?:confirmar|verificar|comprobar))|\byo no he visto|\bno encontr[éeamo]\w*|"
-                           r"\bno hay (?:hechos nuevos|evidencia concluyente|un puente documentado|un (?:solo )?documento|informaci[oó]n suficiente)|\b(?:no|s[ií]) (?:se (?:ha |pudo )?)?confirm(?:ó|ado)\b|\bno (?:hay|se (?:encuentran|tienen)) (?:datos|pruebas)\b|\bhay que ser justos?\b|\bnadie puede juzgar\b", narrador, re.I)
+        notas = re.findall(NOTAS, narrador, re.I)
         out.append(("El guion no narra la investigación («se rumora» o se quita)", not notas, ", ".join(sorted(set(notas))[:4]) or "0"))
-        dudas = len(re.findall(r"\b(?:condicional|verific\w+|confirm\w+|desmentid\w+|sin pruebas?|no está probado|documentos?|se desconoce)\b", narrador, re.I))
+        dudas = len(re.findall(DUDAS, narrador, re.I))
         out.append(("Cuenta una historia, no una verificación (máx. 6 dudas)", dudas <= 6, str(dudas)))
     voz = " ".join(re.sub(r"\[[^\]]*\]", " ", guion).split())
     detalle = (r"\d|\b(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|lunes|martes|mi[eé]rcoles|jueves|viernes|"

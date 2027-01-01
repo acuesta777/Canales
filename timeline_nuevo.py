@@ -43,6 +43,8 @@ def dar_tiempo(tramos):
             sig["inicio"] = t["fin"]; sig["dur"] = round(sig["fin"] - sig["inicio"], 2)
     return tramos
 
+from no_noticia import no_es_noticia
+
 
 def _ids_estilos():
     """nombre del estilo → id del Atlas (para la tabla de momentos_planos.py)."""
@@ -124,6 +126,8 @@ def estilos_por_momento(carpeta, tramos):
                 continue            # un recorrido necesita dos lugares que existan en el mapa; si no, otro estilo del momento
             if aid == "V06" and not __import__("planos_nuevos").comparacion(t["texto"]):
                 continue            # la Comparación necesita dos cifras dichas; sin ellas sale vacía: otro estilo del momento
+            if aid == "#26" and no_es_noticia(t["texto"]):
+                continue            # una respuesta o la versión de alguien no es noticia
             if aid and aid not in malos and aid not in cerca and (aid in varias or not (usados[aid] or aid in fijos)):
                 propio = nombre in momentos_planos.estilos_de(t["momento"])
                 opciones.append((usados[aid] + (0 if propio else 1.5), len(opciones), aid, nombre))

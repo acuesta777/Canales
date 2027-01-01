@@ -26,7 +26,7 @@ Mira la imagen ({que}). Responde SOLO un JSON, sin texto extra:
  "marca_agua": true|false,   // logo/rótulo de otro canal o cadena de TV visible
  "es_real": true|false,      // foto/video real, no ilustración ni IA
  "es_el_personaje": "si"|"no"|"no_se",
- "lujo": true|false,         // lo principal es un carro, reloj, yate, avión, mansión, dinero o ciudad, sin gente
+ {filtro}
  "ilustra": "si"|"no"}}         // "si" SOLO si se ve algo concreto que la frase nombra (esa persona, lugar, objeto o acción). Si solo aparece el protagonista hablando, cantando o posando y la frase habla de otra cosa: "no". No cambia "ok"
 {regla}"""
 
@@ -130,13 +130,16 @@ def main():
     res_path = car / "05-montaje" / "juez_vision.json"
     res = json.load(open(res_path)) if res_path.exists() else {}
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="juez_"))
-    import armar_relleno
-    de_riqueza = armar_relleno.es_de_riqueza(car)
+    import tramos_protagonista
+    filtro = tramos_protagonista.filtro(car)      # casilla «Filtrar clips que contengan» del paso 10; vacía = no se filtra nada
+    linea = f'"filtrado": true|false,     // se ve claramente, como parte importante de la imagen, algo de esto: {filtro}' if filtro else ""
     rechazados = []
     def uno(n, r):
         clave_r = f"{round(r['inicio'])}"
         base = r["clip"]
-        if clave_r in res and res[clave_r].get("clip") == base:
+        if clave_r in res and res[clave_r].get("clip") == base and res[clave_r].get("filtro", "") == filtro:
+            if not res[clave_r].get("ok"):      # ya se había rechazado: que tampoco entre esta vez
+                rechazados.append((clave_r, base))
             return
         ruta = next((p for p in (car / "clips" / "google" / base, car / "clips" / base, car / "clips" / "fotos" / base) if p.exists()), None)
         if ruta is None:
@@ -147,7 +150,7 @@ def main():
         try:
             que = montaje(ruta, img)
             es_foto = base.startswith(("foto_", "foto_g_"))
-            prompt = PROMPT.format(texto=r["texto"][:300], personaje=pers, que=que,
+            prompt = PROMPT.format(texto=r["texto"][:300], filtro=linea, personaje=pers, que=que,
                                    regla=REGLA_PROTAGONISTA if es_foto else REGLA_GENERAL)
             v = juzgar_api(img, prompt, k) if backend == "api" else juzgar_cli(img, prompt)
         except Exception as e:
@@ -156,9 +159,9 @@ def main():
         if not v:
             print(f"  [{n}] {base}: sin respuesta")
             return
-        v["clip"] = base
-        if v.get("lujo") and v.get("ilustra") != "si" and not de_riqueza:      # solo los arcos de riqueza llevan carros, relojes y yates de relleno
-            v["ok"], v["motivo"] = False, f"Objeto de lujo sin relación con la frase. {v.get('motivo', '')}"
+        v["clip"], v["filtro"] = base, filtro
+        if filtro and v.get("filtrado") and not es_foto:
+            v["ok"], v["motivo"] = False, f"Contiene algo que pediste filtrar. {v.get('motivo', '')}"
         with candado:
             res[clave_r] = v
             if not v.get("ok"):

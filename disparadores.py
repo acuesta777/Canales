@@ -22,6 +22,7 @@ TOPE = {"Diario Antiguo": 4, "Clase en Pizarrón": 2, "ficha capitulo": 3, "fich
 MISMO_LUGAR = 300
 DUR = 4.5                                                                 # menos que esto no da tiempo a leerlo
 
+from no_noticia import no_es_noticia
 # nombres de periódicos y portales (con mayúscula: «el tiempo» o «el mundo» normales no cuentan). Un programa de TV no es prensa.
 DIARIOS = (r"(?:El (?:Universal|Tiempo|Universo|Colombiano|Nacional|Pa[íi]s|Mundo|Espectador|Heraldo|Comercio|Clar[íi]n|Imparcial|Nuevo Herald|Diario|Sol de M[ée]xico|Financiero|Mercurio|Peruano)"
            r"|La (?:Naci[óo]n|Prensa|Jornada|Vanguardia|Rep[úu]blica|Tercera|Opini[óo]n|Raz[óo]n)|Infobae|Exc[ée]lsior|Milenio|[ÚU]ltimas Noticias|Listín Diario|Diario Libre"
@@ -140,7 +141,7 @@ def candidatos(t, paises, quien=None):
     persona = t["que"] == "persona"
     medio = re.search(DIARIOS, x)
     papel, noti = re.search(PAPEL, x, re.I), re.search(NOTICIA, x, re.I)
-    if (medio or papel or noti) and (tt := titular(x))[0]:
+    if (medio or papel or noti) and not no_es_noticia(x) and (tt := titular(x))[0]:
         ti, entero = tt
         noticia = re.search(r"\bNO\b|\b(?!JOSÉ\b|ANDRÉ\b|QUÉ\b|DESPUÉ|CAFÉ\b)\w{2,}(?:[ÓÉ]|ARON|IERON)\b", ti)      # el titular cuenta algo que pasó («rompió el silencio»)
         out.append((3 + 2 * bool(re.search(r"\btitular|portada|primera plana", x, re.I)) + bool(medio) + len(ti) / 32 - 2 * ("?" in x) - 3 * (not entero) - 2.6 * (not noticia), "Diario Antiguo",

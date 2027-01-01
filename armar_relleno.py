@@ -191,15 +191,22 @@ def es_de_riqueza(carpeta):
     return not arco or "riqueza" in f"{animaciones.ARCOS.get(arco[0], '')} {arco[0]}".lower()
 
 
-def gente_a_medida(carpeta, inicio, dur):
-    """Como a_medida, pero en el tramo del video de referencia sale el protagonista (nunca carros, relojes, yates, ciudades ni otra gente) y no se repite.
-    None si ya no queda ninguno de ese largo: ese hueco lleva una foto del protagonista."""
+def clips_elegidos(carpeta):
+    """¿Los tramos del video de referencia se eligen por lo que se ve? En los arcos de riqueza van al azar, salvo que el usuario haya escrito algo que filtrar."""
+    import tramos_protagonista
+    return not es_de_riqueza(carpeta) or bool(tramos_protagonista.filtro(carpeta))
+
+
+def gente_a_medida(carpeta, inicio, dur, cuando=None, primero="el", forma="collage", solo=False):
+    """Como a_medida, pero eligiendo por lo que se ve: un tramo nuevo del protagonista; si no queda, otro del video (un lugar, una cosa); si tampoco,
+    uno suyo ya usado, a 5 min o más, más de cerca y en otra forma (collage, normal o foto animada; tramos_protagonista.repetido). Desde el minuto 15, solo suyos. Nunca lo que el usuario pidió filtrar (casilla del paso 10).
+    primero="otro": empieza por los que no son de él. None si no hay nada: ese hueco lleva una foto del protagonista."""
     import clip_texto, letreros, tramos_protagonista
     salida = carpeta / "clips" / f"medida_gente_{int(inicio * 10):06d}_{int(dur * 10):03d}.mp4"
     if salida.exists():
         mirado, desde, largo = tramos_protagonista.origen(salida)
         ref = tramos_protagonista._referencia(carpeta)
-        if not mirado or (tramos_protagonista.sale(mirado, desde, desde + largo - 0.2) is not False
+        if not mirado or (tramos_protagonista.clase(mirado, tramos_protagonista.filtrados(carpeta), desde, desde + largo - 0.2)
                           and not (ref and letreros.hay(letreros.segundos(ref, carpeta), desde, desde + largo))):
             return salida.name
         # cortado cuando el filtro no comprobaba quién sale ni si trae un letrero: se aparta (no se borra) y se corta otro
@@ -212,13 +219,22 @@ def gente_a_medida(carpeta, inicio, dur):
         for cartel in (carpeta / "clips" / ".posters").glob(f"collage_*{salida.stem}.jpg"):
             cartel.unlink()
     ref = tramos_protagonista._referencia(carpeta)
-    desde = tramos_protagonista.tramo(carpeta, dur + 0.2, salida.name) if ref else None
+    if not ref:
+        return None
+    cuando = inicio if cuando is None else float(cuando)
+    clases = ["el"] if REPETIR_DESDE <= cuando < 90000 else ["otro", "el"] if primero == "otro" else ["el", "otro"]
+    desde = next((x for k in clases if (x := tramos_protagonista.tramo(carpeta, dur + 0.2, salida.name, k)) is not None), None)
+    escala = "scale=-2:720"
+    if desde is None:
+        otra = tramos_protagonista.repetido(carpeta, dur + 0.2, cuando, salida.name, forma, solo)
+        desde = otra[0] if otra else None
+        escala = "crop=iw/1.18:ih/1.18:(iw-ow)/2:(ih-oh)*0.2,scale=-2:720"      # la segunda vez, más de cerca
     if desde is None:
         return None
     try:
-        filtro = clip_texto.filtro_referencia(ref, carpeta, "scale=-2:720")
+        filtro = clip_texto.filtro_referencia(ref, carpeta, escala)
     except Exception:
-        filtro = "[0:v]scale=-2:720[o]"
+        filtro = f"[0:v]{escala}[o]"
     subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{desde:.2f}", "-i", str(ref), "-t", f"{dur + 0.2:.2f}", "-an",
                     "-filter_complex", filtro, "-map", "[o]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", str(salida)], check=True)
     try:
@@ -226,15 +242,17 @@ def gente_a_medida(carpeta, inicio, dur):
     except Exception:
         pass
     tramos_protagonista.anotar(carpeta, salida.name, desde, dur + 0.2)
+    tramos_protagonista.anotar_cuando(carpeta, salida.name, cuando)
+    tramos_protagonista.anotar_forma(carpeta, salida.name, *((otra[1], True) if escala != "scale=-2:720" else (forma, False)))
     return salida.name
 
 
-def reemplazo_a_medida(carpeta, rechazado, cuando=None):
+def reemplazo_a_medida(carpeta, rechazado, cuando=None, forma="collage"):
     """Botón «Rechazar» de una card de relleno: otro tramo donde sale el protagonista, del mismo largo; si no queda, una foto suya.
     Los nombres empiezan en 900000 para no chocar con los de los huecos."""
     dur = _segundos(rechazado) - 0.2
     libre = next(n for n in range(900000, 1000000) if not list((carpeta / "clips").glob(f"medida_*_{n}_*.mp4")))
-    return gente_a_medida(carpeta, libre / 10, dur) or foto_a_medida(carpeta, libre - 900000, libre / 10, dur, cuando)
+    return gente_a_medida(carpeta, libre / 10, dur, cuando, forma=forma, solo=True) or foto_a_medida(carpeta, libre - 900000, libre / 10, dur, cuando)
 
 
 def foto_a_medida(carpeta, n, inicio, dur, cuando=None):
@@ -309,6 +327,15 @@ def _segundos(f):
                                           "-of", "csv=p=0", str(f)]))
 
 
+def _filtrado(carpeta, buscado):
+    """¿El clip buscado salió de un tramo que tiene algo de la casilla «Filtrar clips que contengan»? (Además lo mira el juez de los clips buscados.)"""
+    import tramos_protagonista as tp
+    if not tp.filtro(carpeta):
+        return False
+    d, desde, dur = tp.origen(pathlib.Path(carpeta) / "clips" / "google" / buscado)
+    return bool(d) and any(desde - 1 <= t <= desde + min(dur, 6) + 1 for t in tp.filtrados(carpeta))
+
+
 def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, collage=True, tipos_out=None, mezcla=None, inicios=None, medidas=None, duraciones=None, textos=None):
     """Relleno en partes iguales: YT normal, foto con zoompan, YT dentro del collage, foto con diseño.
 
@@ -319,7 +346,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
     import mezcla_relleno
     m = mezcla_relleno.ajustar(mezcla or mezcla_relleno.cargar(carpeta), bool(yt), bool(grandes), bool(chicas))
     plan = mezcla_relleno.horario(largo, m)
-    solo_gente, n_foto = not es_de_riqueza(carpeta), 0
+    solo_gente, n_foto, debe = clips_elegidos(carpeta), 0, 0      # debe: fotogramas animados que esperan un clip que sea una foto
     while len(orden) < largo:
         tipo = plan[len(orden)] if len(orden) < len(plan) else "yt"
         j0 = len(orden)
@@ -339,6 +366,8 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
         _reg = carpeta / "clips" / "google" / "_buscados.json"
         _busc = json.loads(_reg.read_text(encoding="utf-8")) if _reg.exists() else {}
         _nb = _busc.get(str(round(_ini))) if _ini < REPETIR_DESDE else None
+        if _nb and _filtrado(carpeta, _nb):
+            _nb = None
         _forz = None
         if _nb and (carpeta / "clips" / "google" / _nb).exists():
             if tipo in ("collage", "fotograma"):
@@ -376,7 +405,7 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
                 recientes.append(foto)
                 continue
             tipo = "collage" if len(orden) % 2 else "yt"  # sin repetir aún: el turno pasa a clips YT
-        j = len(orden)
+        j, tipo_pedido = len(orden), tipo
         if tipo == "yt" and web and j in web:  # clip que no encaja: imagen buscada en la web
             orden.append(web[j])
             if tipos_out is not None:
@@ -393,16 +422,28 @@ def repartir(carpeta, yt, grandes, chicas, largo, puntajes=None, web=None, colla
             clip = colas["yt"].pop(0)
         if medidas and j < len(medidas) and not (_forz and tipo in ("collage", "fotograma")):
             # Desde el min 15 solo material suyo: 1 de cada 3 huecos lleva una foto y el resto clips; nunca video genérico de internet.
-            # En todo el video, si el arco no es de riqueza, del referente solo se usan tramos con gente (nada de carros, relojes ni yates).
+            # Antes, 1 de cada 3 clips es un lugar o una cosa del referente, para no gastar los del protagonista al principio. Solo se quita
+            # lo que el usuario escribió en la casilla «Filtrar clips que contengan».
             nuevo = foto_a_medida(carpeta, n_foto, inicios[j], medidas[j]) if inicios[j] >= REPETIR_DESDE and j % 3 == 0 else None
             if not nuevo:
-                nuevo = gente_a_medida(carpeta, inicios[j], medidas[j]) if solo_gente else a_medida(carpeta, j, inicios[j], medidas[j])
+                nuevo = gente_a_medida(carpeta, inicios[j], medidas[j], primero="otro" if j % 3 == 2 else "el", forma=tipo) if solo_gente else a_medida(carpeta, j, inicios[j], medidas[j])
             if not nuevo:
                 nuevo = foto_a_medida(carpeta, n_foto, inicios[j], medidas[j])
             clip = nuevo or a_medida(carpeta, j, inicios[j], medidas[j]) or clip
             if clip.startswith("medida_foto_"):      # la foto siempre va en marco, con otro fondo y color cada vez
                 n_foto += 1
                 tipo = "collage"
+        if collage and medidas:
+            # el fotograma animado sale SOLO de clips que ya son una foto; el video de verdad se queda como video y el turno pasa al próximo clip-foto
+            import tramos_protagonista
+            if otra := tramos_protagonista.forma_repetida(carpeta, clip):      # ya salió antes: ahora va en la forma que le falta
+                debe, tipo = debe + (tipo_pedido == "fotograma" and otra != "fotograma"), otra
+            elif tipo_pedido == "fotograma" and not _para_fotograma(carpeta, clip):
+                debe, tipo = debe + 1, "collage"
+            elif debe and tipo in ("yt", "collage") and _para_fotograma(carpeta, clip):
+                debe, tipo = debe - 1, "fotograma"
+            if clip.startswith(("medida_gente_", "buscado_")) and not otra:
+                tramos_protagonista.anotar_forma(carpeta, clip, tipo)
         if tipo == "collage":
             k += 1
             if collage:
@@ -456,6 +497,18 @@ def _lamina(carpeta, k):
         print(f"  ⚠ no se pudo dibujar la lámina del collage: {r.stderr[-300:]}")
         return None
     return png, *margenes
+
+
+def _para_fotograma(carpeta, nombre):
+    """¿Ese clip de YouTube es una foto (quieta o con zoom) y es la primera vez que sale? Solo de esos se saca un fotograma animado."""
+    import clip_movimiento, tramos_protagonista
+    if nombre.startswith(("medida_foto_", "foto_", "collage_", "web_")):
+        return False
+    ruta = next((p for p in (carpeta / "clips" / nombre, carpeta / "clips" / "google" / nombre) if p.exists()), None)
+    u = tramos_protagonista.usados(carpeta)
+    if not ruta or nombre in u and sum(abs(d - u[nombre][0]) < 0.1 for d, _ in u.values()) > 1:
+        return False
+    return clip_movimiento.es_foto(ruta) is True
 
 
 def _fotograma(carpeta, clip):
@@ -649,7 +702,10 @@ def alternar(carpeta):
     animar_estaticos(carpeta, orden)
     import variantes_foto
     variantes_foto.asegurar(carpeta, orden)
-    meta.update(clips_order=orden)
+    usado = " ".join(str(meta.get("filtrar_clips") or "").split())
+    if meta_p.exists():      # llenar tarda: lo que se guardó mientras tanto (p. ej. la casilla del filtro) no se pisa
+        meta = json.loads(meta_p.read_text(encoding="utf-8"))
+    meta.update(clips_order=orden, filtro_usado=usado)
     meta.setdefault("deleted_yt_clips", {})
     meta.setdefault("rejected_yt_clips", {})
     meta_p.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -690,7 +746,7 @@ def aplicar_buscados(carpeta, orden, tipos, inicios):
     m = json.loads(reg.read_text(encoding="utf-8"))
     for j, a in enumerate(inicios or []):
         n = m.get(str(round(a)))
-        if n and j < len(orden) and j < len(tipos) and tipos[j] == "yt" and (pathlib.Path(carpeta) / "clips" / "google" / n).exists():
+        if n and not _filtrado(carpeta, n) and j < len(orden) and j < len(tipos) and tipos[j] == "yt" and (pathlib.Path(carpeta) / "clips" / "google" / n).exists():
             orden[j] = n
     return orden
 
@@ -791,4 +847,9 @@ if __name__ == "__main__":
         descripciones_cards.describir(c, o)
     except Exception as e:
         print(f"  ⚠ cards sin describir: {str(e)[:120]}")
+    try:      # de qué habla la voz en cada card, para comparar con lo que se ve
+        import frases_cards
+        frases_cards.resumir(c, frases_cards.de_un_video(c))
+    except Exception as e:
+        print(f"  ⚠ cards sin su frase: {str(e)[:120]}")
     print(f"Relleno: {len(o)} clips en huecos ({sum(n.startswith('foto_') for n in o)} fotos)")

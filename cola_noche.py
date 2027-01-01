@@ -468,6 +468,9 @@ def ya_armado(c):
     ultimo = texto.split("▶ Armar\n")[-1] if "▶ Armar\n" in texto else ""
     if "✓ Armar\n" not in ultimo or "✓ PROCESADO" in ultimo or not est.exists() or armar_todo.linea_pendiente(c):
         return False
+    m = json.loads((c / "metadata.json").read_text(encoding="utf-8")) if (c / "metadata.json").exists() else {}
+    if (m.get("filtrar_clips") or "") != m.get("filtro_usado", ""):      # cambió la casilla «Filtrar clips que contengan» después de armar
+        return False
     e = json.loads(est.read_text(encoding="utf-8"))
     entradas = [*c.glob("*.mp3"), c / f"{c.name}.srt", c / f"{c.name}.txt"]      # si cambió la voz o el guion, se arma otra vez
     return (not e.get("corriendo") and not e.get("fallos") and e.get("hechos") == e.get("total")

@@ -12,6 +12,7 @@ from pathlib import Path
 AQUI = Path(__file__).resolve().parent
 POR_MINUTO = 4
 MAX_DIARIO = 4
+from no_noticia import no_es_noticia
 NOTICIA = r"peri[óo]dico|prensa|noticia|titular|anunci|report|public[óo]|medios|declar|periodista|entrevista|\bdiarios?\b"
 MINIMO, MAXIMO, CADA, AIRE = 5.0, 10.0, 60.0 / POR_MINUTO, 4.0
 # estilos que ya tienen plantilla aprobada
@@ -139,7 +140,7 @@ def elegir(atlas, texto, usados, recientes, forzado=None, previos=(), video=""):
             p += 4.0          # estilos Atlas poco usados (#07 #09 #11 #12 #19): si el texto los pide, ganan a los genéricos
         if aid == "V02" and re.search(ANIO, texto) and re.search(r"naci[óo]|nacimiento|\bde (?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre) de", texto, re.I):
             p += 6.0
-        if aid == "#26" and re.search(NOTICIA, texto, re.I):
+        if aid == "#26" and re.search(NOTICIA, texto, re.I) and not no_es_noticia(texto):
             p += 6.0
         # elenco por video: lo que salió en el anterior baja, y cada video desempata distinto
         p += -1.5 * (aid in previos) + zlib.crc32(f"{video}{aid}".encode()) % 100 / 100
@@ -148,7 +149,7 @@ def elegir(atlas, texto, usados, recientes, forzado=None, previos=(), video=""):
     def permitido(aid):
         # montos, años y premios piden su estilo aunque se haya usado hace poco
         pide = ((aid == "V02" and gigante(texto)) or (aid in ("#15", "#13") and re.search(PREMIOS, texto, re.I))
-                or (aid == "#26" and re.search(NOTICIA, texto, re.I)))
+                or (aid == "#26" and re.search(NOTICIA, texto, re.I) and not no_es_noticia(texto)))
         if aid not in CON_PLANTILLA or aid in recientes[-((1 if aid == "V02" else 6) if pide else DISTANCIA):]:
             return False
         if aid in ("V04", "#07"):     # viajes sin repetir: un solo mapa de dos puntos por video, y nada de lo que ya cuenta el V07
@@ -175,7 +176,7 @@ def elegir(atlas, texto, usados, recientes, forzado=None, previos=(), video=""):
         if aid == "V03" and not re.search(CIFRA, texto, re.I):
             return False        # sin año o sin cifra no hay qué mostrar
         if aid == "#26":        # el diario solo para noticias de verdad y con tope
-            return bool(re.search(NOTICIA, texto, re.I)) and usados[aid] < MAX_DIARIO
+            return bool(re.search(NOTICIA, texto, re.I)) and not no_es_noticia(texto) and usados[aid] < MAX_DIARIO
         return True
 
     # REGLA DURA: en un mismo video no se repite el estilo. Solo si no queda ninguno sin usar se permite repetir.
@@ -432,7 +433,7 @@ def agregar(carpeta, segmentos, hasta=None):
     noticias = []
     for f in sorted([s for s in base if s.get("type") != "plano_animado"], key=lambda s: s["start_seconds"]):
         ini, fin = f["start_seconds"], f["end_seconds"]
-        if (ini < hasta and fin - ini >= 4.0 and re.search(NOTICIA, f.get("covers_text", ""), re.I)
+        if (ini < hasta and fin - ini >= 4.0 and re.search(NOTICIA, f.get("covers_text", ""), re.I) and not no_es_noticia(f.get("covers_text", ""))
                 and len(noticias) < 3 and (not noticias or ini - noticias[-1][0] >= 90)):
             base.remove(f)
             a, b = ventana_noticia(atlas, entradas, ini, fin)

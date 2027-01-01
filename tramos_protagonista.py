@@ -17,6 +17,10 @@ PROMPT = """Los fotogramas numerados son de un video documental. Clasifica cada 
 Si dudas, es "o". Aparte, di en cuáles se ve ALGUNA letra o número escrito en la imagen, aunque sea manuscrito, cortado, pequeño o de un logo o cartel
 (no cuentes el número amarillo de la esquina).
 Responde SOLO un JSON: {"p": [números que son "p"], "letras": [números con algo escrito]}"""
+PROMPT_FILTRO = """Los fotogramas numerados son de un video documental. El editor NO quiere clips que contengan esto: «{texto}».
+Di en cuáles se ve claramente alguna de esas cosas como parte importante de la imagen. No cuentes lo que apenas se adivina al fondo
+detrás de una persona.
+Responde SOLO un JSON: {{"si": [números]}}"""
 
 
 def _referencia(carpeta):
@@ -47,6 +51,58 @@ def _laminas(ref, tmp):
     return out
 
 
+def _preguntar(ref, prompt, claves):
+    """Pasa las láminas del video al juez de imágenes. -> una lista por lámina ([segundos] por cada clave; None si esa lámina falló)."""
+    import juez_vision
+    clave = juez_vision.clave()
+
+    def mirar(lamina):
+        img, primero, cuantos = lamina
+        for _ in range(2):
+            try:
+                r = juez_vision.juzgar_api(img, prompt, clave) if clave else juez_vision.juzgar_cli(img, prompt)
+                return [[(primero + int(n) - 0.5) * PASO for n in r[k] if 1 <= int(n) <= cuantos] for k in claves]
+            except (Exception, SystemExit) as e:
+                error = str(e)[:120]
+        print(f"  ⚠ una lámina sin revisar ({error})", flush=True)
+        return None
+    with tempfile.TemporaryDirectory(prefix="protagonista_") as tmp:
+        with ThreadPoolExecutor(6) as ex:
+            return list(ex.map(mirar, _laminas(ref, tmp)))
+
+
+def filtro(carpeta):
+    """Lo que el usuario escribió en la casilla «Filtrar clips que contengan» del paso 10 (metadata.json → filtrar_clips). "" = no se filtra nada."""
+    f = pathlib.Path(carpeta) / "metadata.json"
+    return " ".join(str(json.loads(f.read_text(encoding="utf-8")).get("filtrar_clips") or "").split()) if f.exists() else ""
+
+
+_fallidos = {}
+
+
+def filtrados(carpeta):
+    """Segundos del video de referencia donde se ve algo de lo que el usuario pidió filtrar. Se mira una vez por video y texto: 05-montaje/clips_filtrados.json."""
+    c = pathlib.Path(carpeta).resolve()
+    ref, texto = _referencia(c), filtro(c)
+    if not ref or not texto:
+        return []
+    f, huella = c / "05-montaje" / "clips_filtrados.json", [ref.stat().st_size, int(ref.stat().st_mtime), texto.lower()]
+    if f.exists() and (d := json.loads(f.read_text(encoding="utf-8"))).get("huella") == huella:
+        return d["segundos"]
+    if (str(c), *huella) in _fallidos:
+        return _fallidos[(str(c), *huella)]
+    partes = _preguntar(ref, PROMPT_FILTRO.format(texto=texto), ("si",))
+    s = sorted(t for p in partes if p for t in p[0])
+    if None in partes:      # no se guarda: el próximo armado lo vuelve a mirar
+        print("  ⚠ el filtro de clips quedó incompleto: puede colarse alguno", flush=True)
+        _fallidos[(str(c), *huella)] = s
+    else:
+        f.parent.mkdir(exist_ok=True)
+        f.write_text(json.dumps({"huella": huella, "segundos": s}, ensure_ascii=False), encoding="utf-8")
+    print(f"  Filtrar clips que contengan «{texto}»: {len(s) * PASO:.0f} s del video de referencia fuera", flush=True)
+    return s
+
+
 def segundos(carpeta):
     """Segundos (centro de cada fotograma mirado) en que lo principal es gente. [] si no hay video de referencia."""
     return mirado(carpeta).get("segundos", [])
@@ -54,7 +110,6 @@ def segundos(carpeta):
 
 def mirado(carpeta):
     """{"segundos": los de gente, "letras": los que tienen algo escrito}"""
-    import juez_vision
     c = pathlib.Path(carpeta).resolve()
     ref, cache = _referencia(c), c / "05-montaje" / "tramos_protagonista.json"
     if not ref:
@@ -62,27 +117,12 @@ def mirado(carpeta):
     huella = [ref.stat().st_size, int(ref.stat().st_mtime)]
     if cache.exists() and (d := json.loads(cache.read_text(encoding="utf-8"))).get("huella") == huella and "letras" in d:
         return _con_caras(c, ref, d, cache)
-    clave = juez_vision.clave()
-
-    def mirar(lamina):
-        img, primero, cuantos = lamina
-        for _ in range(2):
-            try:
-                r = juez_vision.juzgar_api(img, PROMPT, clave) if clave else juez_vision.juzgar_cli(img, PROMPT)
-                return [[(primero + int(n) - 0.5) * PASO for n in r[k] if 1 <= int(n) <= cuantos] for k in ("p", "letras")]
-            except (Exception, SystemExit) as e:
-                error = str(e)[:120]
-        print(f"  ⚠ una lámina sin revisar ({error}): esos segundos no se usan", flush=True)
-        return None
-    with tempfile.TemporaryDirectory(prefix="protagonista_") as tmp:
-        laminas = _laminas(ref, tmp)
-        with ThreadPoolExecutor(6) as ex:
-            partes = list(ex.map(mirar, laminas))
+    partes = _preguntar(ref, PROMPT, ("p", "letras"))
     s, letras = (sorted(t for p in partes if p for t in p[k]) for k in (0, 1))
     if None not in partes:      # si falló alguna, la próxima vez se mira de nuevo
         cache.parent.mkdir(exist_ok=True)
         cache.write_text(json.dumps({"huella": huella, "segundos": s, "letras": letras}), encoding="utf-8")
-    print(f"  Tramos con gente en el video de referencia: {len(s) * PASO:.0f} s; carros, objetos y paisajes fuera", flush=True)
+    print(f"  Tramos con gente en el video de referencia: {len(s) * PASO:.0f} s", flush=True)
     return _con_caras(c, ref, {"huella": huella, "segundos": s, "letras": letras}, cache if None not in partes else None)
 
 
@@ -116,6 +156,21 @@ def sale(d, desde, hasta):
     ts = [t for t in (k * PASO + PASO / 2 for k in range(int(desde // PASO), int(hasta // PASO) + 1)) if desde - 0.5 <= t <= hasta + 0.5]
     x = [d["caras"].get(str(t)) for t in ts]
     return bool(x) and sum(v is not None and v >= d["limite"] for v in x) > len(x) / 2 and not any(v is not None and v < d["limite"] - 0.05 for v in x)
+
+
+def clase(d, fuera, desde, hasta):
+    """Qué es ese tramo para el relleno: "el" = sale el protagonista (vale de lado, con gafas, de joven o de lejos); "otro" = un lugar, una cosa o
+    gente sin cara clara; None = no se usa: la cara principal es claramente de otra persona o tiene algo de lo que el usuario pidió filtrar."""
+    if any(desde - PASO / 2 <= t <= hasta + PASO / 2 for t in fuera):
+        return None
+    ts = [t for t in (k * PASO + PASO / 2 for k in range(int(desde // PASO), int(hasta // PASO) + 1)) if desde - 0.5 <= t <= hasta + 0.5]
+    gente = bool(ts) and all(t in d.get("segundos", []) for t in ts)
+    if not d.get("limite"):      # sin fotos suyas no se puede comparar: vale la gente
+        return "el" if gente else "otro"
+    x = [d["caras"].get(str(t)) for t in ts]
+    if any(v is not None and v < d["limite"] - 0.05 for v in x):
+        return None
+    return "el" if gente and any(v is not None for v in x) else "otro"
 
 
 def con_letras(clip):
@@ -188,23 +243,103 @@ def _buscados(carpeta, ref):
     return [x for vid, xs in por_video.items() if (v := pathlib.Path(carpeta) / "yt_busqueda" / f"{vid}_720.mp4").exists() and abs(largo(v) - suyo) <= 2 for x in xs]
 
 
-def tramo(carpeta, dur, semilla):
-    """Un inicio (s) en el que hay gente durante `dur` s seguidos y que no se haya usado; None si ya no queda."""
+def tramo(carpeta, dur, semilla, cual="el"):
+    """Un inicio (s) sin usar de un tramo de esa clase (ver `clase`) durante `dur` s seguidos; None si ya no queda."""
     import letreros, tele_referencia
     c = pathlib.Path(carpeta).resolve()
     ref = _referencia(c)
-    ya = list(usados(c).values()) + (_buscados(c, ref) if ref else [])
-    escrito = letreros.segundos(ref, c) if ref else []      # «¡Adiós al Puma!» y otros letreros del video ajeno: esos tramos no se cortan
-    tele = tele_referencia.segundos(ref, c) if ref else []
-    libres, d0 = [], mirado(c)
-    for a, b in rachas(d0.get("segundos", [])):
-        d = a - 0.4
-        while d + dur <= b + 0.6:
-            if d >= 0 and not any(d < x + n and d + dur > x for x, n in ya) and not tele_referencia.hay(tele, d, d + dur) and not letreros.hay(escrito, d, d + dur) and sale(d0, d, d + dur) is not False:
+    if not ref:
+        return None
+    ya = list(usados(c).values()) + _buscados(c, ref)
+    escrito = letreros.segundos(ref, c)      # «¡Adiós al Puma!» y otros letreros del video ajeno: esos tramos no se cortan
+    tele = tele_referencia.segundos(ref, c)
+    d0, fuera = mirado(c), filtrados(c)
+    gente, fin = d0.get("segundos", []), letreros.largo(ref)
+    if cual == "otro":      # todo el video menos lo que es de gente, más la gente sin cara clara
+        gente = [k * PASO + PASO / 2 for k in range(int(fin // PASO))]
+    libres = []
+    for a, b in rachas(gente):
+        d = max(a - 0.4, 0)
+        while d + dur <= min(b + 0.6, fin - 0.3):
+            if not any(d < x + n and d + dur > x for x, n in ya) and not tele_referencia.hay(tele, d, d + dur) and not letreros.hay(escrito, d, d + dur) and clase(d0, fuera, d, d + dur) == cual:
                 libres.append(d)
-                break      # el primero que cabe en cada racha: así entran más clips (100 en vez de 91 en la prueba)
+                if cual == "el":
+                    break      # el primero que cabe en cada racha: así entran más clips (100 en vez de 91 en la prueba)
+                d += dur
             d += 0.5
     return random.Random(semilla).choice(libres) if libres else None
+
+
+LEJOS = 300      # s: un tramo repetido vuelve a salir como mínimo 5 minutos después (o antes) de la otra vez
+
+
+def _cuando(carpeta, nombre):
+    """Segundo de NUESTRO video en que sale ese clip. Los reemplazos llevan un número que no es su segundo: se anota aparte."""
+    f = pathlib.Path(carpeta) / "clips" / "_tramos_cuando.json"
+    d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    m = re.match(r"medida_gente_(\d+)_", nombre)
+    return d.get(nombre, int(m[1]) / 10 if m and int(m[1]) < 900000 else None)
+
+
+def anotar_cuando(carpeta, nombre, cuando):
+    f = pathlib.Path(carpeta) / "clips" / "_tramos_cuando.json"
+    d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    f.write_text(json.dumps({**d, nombre: cuando}), encoding="utf-8")
+
+
+FORMAS = ("collage", "yt", "fotograma")      # de un mismo clip salen hasta 3 planos distintos: en su marco, normal y una foto suya animada
+
+
+def _formas(carpeta):
+    f = pathlib.Path(carpeta) / "clips" / "_tramos_formas.json"
+    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
+def anotar_forma(carpeta, nombre, forma, repetido=False):
+    f = pathlib.Path(carpeta) / "clips" / "_tramos_formas.json"
+    f.write_text(json.dumps({**_formas(carpeta), nombre: [forma, repetido]}), encoding="utf-8")
+
+
+def forma_repetida(carpeta, nombre):
+    """La forma en que tiene que salir un clip repetido (la que aún no se usó), o None si el clip es nuevo."""
+    forma, rep = _formas(carpeta).get(nombre, (None, False))
+    return forma if rep else None
+
+
+def _usos(c):
+    """{inicio en el video de referencia: [(largo, segundo de nuestro video, forma)]} de todo lo ya cortado, también los clips buscados por la frase."""
+    import letreros
+    formas, out = _formas(c), {}
+    for n, (desde, largo) in usados(c).items():
+        out.setdefault(round(desde, 1), []).append((largo, _cuando(c, n), formas.get(n, ("collage", False))[0]))
+    f = c / "clips" / "google" / "_buscados.json"
+    for cuando, n in (json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}).items():
+        ruta = c / "clips" / "google" / n
+        if n in formas and ruta.exists() and (o := origen(ruta))[0]:      # en formas = de verdad salió en el relleno
+            out.setdefault(round(o[1], 1), []).append((letreros.largo(ruta), float(cuando), formas[n][0]))
+    return out
+
+
+def repetido(carpeta, dur, cuando, semilla, forma="collage", solo=False):
+    """Cuando no quedan tramos nuevos: uno del protagonista que ya salió, a 5 minutos o más de cada vez y en una forma que no se haya usado
+    (máximo 3 veces: collage, normal y foto animada; la foto, la última). Primero los que menos han salido. Si su primera salida fue una foto
+    animada, no se usa más. solo=True: únicamente en esa forma (botón «Rechazar»). -> (inicio, forma) o None."""
+    c = pathlib.Path(carpeta).resolve()
+    d0, fuera, sirven = mirado(c), filtrados(c), []
+    for x, v in _usos(c).items():
+        hechas = {f for _l, _t, f in v}
+        if "fotograma" in hechas or len(v) >= len(FORMAS) or max(l for l, _t, _f in v) < dur - 0.05:
+            continue
+        if any(t is None or abs(t - cuando) < LEJOS for _l, t, _f in v) or clase(d0, fuera, x, x + dur) != "el":
+            continue
+        quedan = [f for f in dict.fromkeys((forma if forma != "fotograma" else "collage", "collage", "yt")) if f not in hechas] or ["fotograma"]
+        if solo and quedan[0] != forma:
+            continue
+        sirven.append((len(v), x, quedan[0]))
+    if not sirven:
+        return None
+    menos = min(n for n, _x, _f in sirven)
+    return random.Random(semilla).choice([(x, f) for n, x, f in sirven if n == menos])
 
 
 if __name__ == "__main__":

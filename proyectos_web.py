@@ -316,6 +316,28 @@ def marco_flow(pid):
     return jsonify(activo=meta.get("marco_flow") is not False, carpeta=True)
 
 
+def filtrar_clips(pid):
+    """Casilla «Filtrar clips que contengan» del paso 10 (metadata.json → filtrar_clips). Vacía por defecto: no se filtra nada."""
+    import motor_web
+    c = motor_web.carpeta_de(pid)
+    if not c:
+        return jsonify(texto="", carpeta=False)
+    f = c / "metadata.json"
+    meta = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    if request.method == "POST":
+        texto = " ".join(str((request.get_json() or {}).get("texto") or "").split())[:300]
+        antes = meta.pop("filtrar_clips", "")
+        if texto:
+            meta["filtrar_clips"] = texto
+        f.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+        if texto and texto != antes:      # se va mirando el video ya; armar (a mano o en la cola) lo encuentra hecho
+            (RAIZ / "logs").mkdir(exist_ok=True)
+            with open(RAIZ / "logs" / f"filtro_{c.name}.log", "w") as salida:
+                subprocess.Popen([sys.executable, str(RAIZ / "armar_todo.py"), "analizar", str(c)], cwd=RAIZ, stdout=salida, stderr=subprocess.STDOUT, start_new_session=True)
+    texto = meta.get("filtrar_clips", "")
+    return jsonify(texto=texto, carpeta=True, rearmar="clips_order" in meta and texto != meta.get("filtro_usado", ""))
+
+
 def _aprobacion_abierta():
     """La página de aprobación que ocupa el puerto 5099: {pid, video, propia} o None."""
     pids = subprocess.run(["lsof", "-t", "-iTCP:5099", "-sTCP:LISTEN"], capture_output=True, text=True).stdout.split()

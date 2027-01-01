@@ -631,6 +631,16 @@ def detalles_rojos(g):
     return dup, sin_abrir, molde
 
 
+def freno_emocion(c, e):
+    """Demasiados videos sensibles seguidos en el canal: avisa, no frena."""
+    try:
+        codigo, salida = _run(["freno_emocion.py", "--canal", __import__("nombres").nicho(c), "--canal-yt", e.get("canal", ""), "--arco", str(e.get("arco", "")).split(" ")[0], "--titulo", e.get("titulo", "")])
+        linea = next((l.strip() for l in salida.splitlines() if "BLOQUEADO" in l), "")
+        return ("⚠️", "Aviso (no bloquea): freno de emoción, " + linea.split("BLOQUEADO", 1)[1].strip()) if codigo and linea else None
+    except Exception:
+        return None
+
+
 def estado_final(c, e):
     """El semáforo remata lo pendiente: largo, validación de hechos y check list; lo que falte aparece primero y en claro."""
     guion = e.get("borrador", "").strip()
@@ -656,6 +666,8 @@ def estado_final(c, e):
         filas.append(("⚠️", "Aviso (no bloquea): sin aporte propio (la opinión está apagada). Activar «Opinión / mi aporte» ayuda contra el contenido en serie"))
     if (fc := reglas_gancho.cierre_fila(e.get("arco"), guion)):
         filas.append(fc)
+    if (fe := freno_emocion(c, e)):
+        filas.append(fe)
     filas += viral(guion, e.get("arco"))
     bien, mal = [t for m, t in filas if m == "✅"], [t for m, t in filas if m == "❌"]
     avisos = [t for m, t in filas if m == "⚠️"]

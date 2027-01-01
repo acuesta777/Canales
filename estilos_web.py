@@ -176,6 +176,7 @@ import voz_prueba
 app.add_url_rule("/voz-prueba/<pid>", "voz_prueba", view_func=voz_prueba.prueba, methods=["GET", "POST"])
 app.add_url_rule("/voz-cinco/<pid>", "voz_cinco", view_func=voz_prueba.cinco_ruta, methods=["GET", "POST"])
 app.add_url_rule("/marco-flow/<pid>", "marco_flow", view_func=proyectos_web.marco_flow, methods=["GET", "POST"])
+app.add_url_rule("/filtrar-clips/<pid>", "filtrar_clips", view_func=proyectos_web.filtrar_clips, methods=["GET", "POST"])
 app.add_url_rule("/voz-cinco-usar/<pid>", "voz_cinco_usar", view_func=voz_prueba.usar_cinco, methods=["POST"])
 app.add_url_rule("/voz-cinco-salir/<pid>", "voz_cinco_salir", view_func=voz_prueba.salir_cinco, methods=["POST"])
 app.add_url_rule("/voz-prueba-audio/<pid>", "voz_prueba_audio", view_func=voz_prueba.prueba_audio)

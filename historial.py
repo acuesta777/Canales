@@ -193,8 +193,36 @@ def guardar(data):
         pass  # iCloud no disponible — continuar sin error
 
 
+def _persona(nombre):
+    import estructuras
+    t = unicodedata.normalize("NFKD", str(nombre)).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "", estructuras.persona(re.sub(r"[^a-z0-9/]+", "_", t).strip("_")))
+
+
+def con_los_de_la_app(data):
+    """Los videos registrados a mano + los hechos en la app, que solo dejaban su orden de bloques en «estructuras»:
+    sin esto, gancho, orden, título, datos y pregunta de un video de la app no se comparaban con los siguientes."""
+    videos = list(data.get("videos", []))
+    ya = {(_persona(v.get("personaje") or ""), v.get("fecha")) for v in videos}
+    for e in data.get("estructuras", []):
+        rel = e.get("video", "")
+        f = BASE / rel / "metadata.json"
+        try:
+            m = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+        except ValueError:
+            m = {}
+        m = {**m, **{k: v for k, v in (e.get("formula") or {}).items() if v}}
+        if not m.get("arco") or (_persona(rel), e.get("fecha")) in ya:
+            continue
+        videos.append({"fecha": e.get("fecha"), "canal": e.get("nicho") or m.get("nicho") or rel.split("/")[0], "canal_yt": e.get("canal"),
+                       "personaje": m.get("personaje") or rel.split("/")[-1], "arco": str(m["arco"]), "hook_tipo": m.get("hook") or m.get("hook_tipo"),
+                       "variante_orden": m.get("variante_orden"), "variante_arco8": e.get("variante_arco8"), "titulo_formula": e.get("titulo_formula") or m.get("titulo_formula"),
+                       "datos_clave": m.get("datos_clave") or [], "pregunta_unica": m.get("pregunta"), "video": rel})
+    return sorted(videos, key=lambda v: str(v.get("fecha") or ""))
+
+
 def videos_del_canal(data, canal):
-    return [v for v in data.get("videos", []) if v.get("canal") == canal]
+    return [v for v in con_los_de_la_app(data) if v.get("canal") == canal]
 
 
 def siguiente_rotacion(usados_recientes, opciones):
@@ -573,12 +601,12 @@ def cmd_target_chars(args):
     def largo(v):
         if v.get("char_count"):
             return v["char_count"]
-        f = guiones.get(clave(v.get("personaje", "")))
+        f = guiones.get(clave((v.get("video") or v.get("personaje") or "").split("/")[-1]))
         return len(f.read_text(encoding="utf-8", errors="ignore")) if f else None
 
     videos = videos_del_canal(data, args.canal)
     if args.canal_yt:  # por canal de YouTube, aunque el video sea de otro nicho
-        videos = [v for v in data.get("videos", []) if clave(v.get("canal_yt") or "") == clave(args.canal_yt)]
+        videos = [v for v in con_los_de_la_app(data) if clave(v.get("canal_yt") or "") == clave(args.canal_yt)]
     previos = [n for n in map(largo, videos) if n and n > 8000]
     ultimos_5 = previos[-5:]
 
@@ -749,9 +777,11 @@ def _hecho_repetido(h, otros):
     return bool(t) and any(len(t & _tokens(o)) / len(t) >= 0.5 for o in otros)
 
 
-def _texto_guion(canal, personaje):
+def _texto_guion(canal, personaje, video=None):
     """Guion de un video ya hecho: <canal>/<carpeta>/<carpeta>.txt (o el .txt más grande de la carpeta)."""
     raiz = Path(__file__).resolve().parent
+    if video and (propio := raiz / video / f"{video.split('/')[-1]}.txt").exists():      # hecho en la app: se sabe su carpeta exacta
+        return propio.read_text(errors="ignore")
     slug = personaje.lower().replace(" ", "_")
     for c in sorted(raiz.glob("*/" + slug + "*"), key=lambda p: p.name):
         if c.is_dir() and __import__('nombres').nicho(c) == canal:
@@ -791,7 +821,8 @@ def cmd_similitud(args):
     previos = videos_del_canal(data, args.canal)
     if getattr(args, "carpeta", None):   # el video ya registrado no se compara consigo mismo
         _yo = Path(args.carpeta).name.lower()
-        previos = [v for v in previos if (v.get("personaje") or "").lower().replace(" ", "_") != _yo]
+        _rel = f"{Path(args.carpeta).resolve().parent.name}/{Path(args.carpeta).resolve().name.removesuffix('_cola')}"
+        previos = [v for v in previos if (v.get("personaje") or "").lower().replace(" ", "_") != _yo and v.get("video") != _rel]
     nuevo = {"arco": args.arco, "hook_tipo": args.hook, "variante_orden": args.variante, "titulo_formula": args.titulo,
              "datos_clave": [d.strip() for d in (args.datos_clave or "").split("|") if d.strip()]}
     racha = 0
@@ -839,7 +870,7 @@ def cmd_similitud(args):
                     nuevo_t = " ".join(l for l in nuevo_t.splitlines() if l.strip() and not l.strip().isdigit() and "-->" not in l)
                 fn = _frases5(nuevo_t)
                 for v in serie:
-                    t = _texto_guion(args.canal, v.get("personaje") or "")
+                    t = _texto_guion(args.canal, v.get("personaje") or "", v.get("video"))
                     if not t or not fn:
                         continue
                     com = len(fn & _frases5(t)) / len(fn)
@@ -849,8 +880,8 @@ def cmd_similitud(args):
             if args.carpeta:
                 f_n, t_n = _recursos(args.carpeta)
                 for v in serie:
-                    base = Path(__file__).resolve().parent / args.canal
-                    for c in sorted(base.glob((v.get("personaje") or "x").lower().replace(" ", "_") + "*")):
+                    raiz = Path(__file__).resolve().parent
+                    for c in [raiz / v["video"]] if v.get("video") else sorted((raiz / args.canal).glob((v.get("personaje") or "x").lower().replace(" ", "_") + "*")):
                         if c.is_dir() and c.resolve() != Path(args.carpeta).resolve():
                             f_p, t_p = _recursos(c)
                             ff, tt = f_n & f_p, t_n & t_p

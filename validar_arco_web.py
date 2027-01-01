@@ -94,7 +94,12 @@ def datos():
     est = _estado.get(n, {"ocupado": False, "log": ""})
     arch = ARCHIVOS_ARCO / f"arco_{n}.md"
     nu = _nuestro(n) if n in arcos() else {}
-    return jsonify(ocupado=est["ocupado"], log=est["log"], fuentes=d.get("fuentes", []), cuantos=d.get("cuantos", 8), informe=d.get("informe"),
+    import checklist_arco
+    try:
+        cl, cada = (checklist_arco.revisar(n) if n in arcos() else []), checklist_arco.EN_CADA_VIDEO
+    except Exception as ex:
+        cl, cada = [("Error", "No se pudo revisar", "❌", str(ex)[:200], "")], []
+    return jsonify(checklist=cl, cada_video=cada, ocupado=est["ocupado"], log=est["log"], fuentes=d.get("fuentes", []), cuantos=d.get("cuantos", 8), informe=d.get("informe"),
                    ficha=arcos_fichas.de(n), nuestro=nu, archivo_existe=arch.exists(),
                    archivo=arch.read_text(encoding="utf-8") if arch.exists() else "", borrador=d.get("borrador", ""))
 
@@ -204,6 +209,7 @@ pre{background:#0f1424;padding:10px;border-radius:8px;white-space:pre-wrap;max-h
 <label>Videos por canal: <select id=cuantos><option>5</option><option selected>8</option><option>10</option><option>12</option></select></label>
 <button id=bgo>🔎 Analizar referencias</button> <small>Tarda unos minutos: baja los subtítulos con pausas de 6 s para que YouTube no bloquee.</small>
 <div id=msg></div><pre id=log style="display:none"></pre></div>
+<div id=checklist></div>
 <div id=informe></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -215,13 +221,19 @@ async function lista(sel){const d=await api('/validar-arco/lista');const a=$('ar
  for(const [k,v] of Object.entries(d.arcos))a.add(new Option(`Arco ${k} — ${v}`+(d.fichas[k]&&d.fichas[k].tipo_gancho?' ✓ medido':''),k));
  a.add(new Option('➕ Crear arco nuevo…','nuevo'));if(sel)a.value=sel;cargar()}
 async function cargar(){const n=$('arco').value;$('nombre').style.display=n=='nuevo'?'':'none';
- if(n=='nuevo'){$('fuentes').value='';$('informe').innerHTML='';$('log').style.display='none';return}
+ if(n=='nuevo'){$('fuentes').value='';$('informe').innerHTML='';$('checklist').innerHTML='<div class=sec><p class=m>Al crearlo aparece aquí su check list con lo que le falta.</p></div>';$('log').style.display='none';return}
  const d=await api('/validar-arco/datos?arco='+encodeURIComponent(n));
  if(!$('fuentes').dataset.n||$('fuentes').dataset.n!=n){$('fuentes').value=(d.fuentes||[]).join('\\n');$('fuentes').dataset.n=n}
  $('cuantos').value=d.cuantos||8;$('bgo').disabled=d.ocupado;
+ pintarLista(n,d);
  $('log').style.display=d.log?'':'none';$('log').textContent=d.log;$('log').scrollTop=1e9;
  if(d.ocupado){clearTimeout(tmr);tmr=setTimeout(cargar,4000);return}
  informe(n,d)}
+function pintarLista(n,d){const l=d.checklist||[],mal=l.filter(x=>x[2]=='❌').length,av=l.filter(x=>x[2]=='⚠️').length;let g='';
+ let h=`<div class=sec><h3>✅ Check list del arco ${esc(n)}</h3><p class="${mal?'e':'a'}">${mal?`Faltan ${mal} puntos obligatorios.`:'Completo: se puede producir.'}${av?` Hay ${av} avisos.`:''}</p><table>`;
+ for(const x of l){if(x[0]!=g){g=x[0];h+=`<tr><th colspan=3>${esc(g)}</tr>`}h+=`<tr><td>${x[2]} ${esc(x[1])}<td>${esc(x[3])}<td class=m>${esc(x[4])}</tr>`}
+ h+='</table></div><div class=sec><h3>Lo que la app revisa en cada video</h3><table>'+(d.cada_video||[]).map(x=>`<tr><td>${esc(x[0])}<td>${esc(x[1])}</tr>`).join('')+'</table></div>';
+ $('checklist').innerHTML=h}
 function informe(n,d){const i=d.informe;if(!i){$('informe').innerHTML='';return}
  const r=i.resumen,p=i.propuesta,c=p.cambios||{};
  let h=`<div class=sec><h3>2. Ellos vs. nosotros <small>(${r.videos} videos medidos, ${esc(i.fecha)})</small></h3><table><tr><th>Qué se mide<th>Referentes<th>Nuestro hoy<th></tr>`;

@@ -50,6 +50,13 @@ def afirmativas(arco):
 
 def cierre_fila(arco, guion):
     """Fila extra del semáforo: el cierre de los guiones con promesas afirmativas invita a comentar o compartir (no pide like ni suscripción)."""
+    if tipo(arco) == "pregunta_explicaciones":      # arco 14: la pregunta vuelve, se responde y se le pregunta al público
+        fin, cola = guion[-max(1800, len(guion) * 15 // 100):], guion[-1300:]
+        vuelve = bool(re.search(r"¿[^?]*por qu[eé]\b", fin, re.I))
+        publico = bool(re.search(r"¿[^?]+\?", cola)) and bool(re.search(r"\b(t[úu]|usted|ustedes|tu|su lugar|habr[ií]as|hubieras|comentarios|cu[eé]ntame|escr[ií]be\w*)\b", cola, re.I))
+        rinde = re.search(r"(nunca|jam[aá]s) (?:lo )?(?:sabremos|vamos a saber)|no tiene respuesta|quedar[aá] sin respuesta", fin, re.I)
+        return ("✅" if vuelve and publico and not rinde else "❌",
+                f"Cierre (pregunta y respuesta): vuelve la pregunta «¿Por qué…?» {'sí' if vuelve else 'NO'}, pregunta a quien escucha {'sí' if publico else 'NO'}" + (f", y se rinde con «{rinde.group(0)}»: el arco siempre responde" if rinde else ""))
     if not afirmativas(arco):
         return None
     ok = bool(re.search(CIERRE, guion[-900:], re.I))

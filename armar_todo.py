@@ -86,6 +86,8 @@ def clips_base(carpeta):
     d = carpeta / "clips"
     if not SIMULAR:
         otra_referencia(carpeta)
+        with open(carpeta / ".analisis.lock", "w") as espera:      # si aún se está mirando el video (o aplicando la casilla del filtro), se espera y se encuentra hecho
+            fcntl.flock(espera, fcntl.LOCK_EX)
     if _hay_clips(d) or SIMULAR:
         return True
     d.mkdir(exist_ok=True)
@@ -132,6 +134,23 @@ def _cortar(carpeta, d, total):
     if all(hechos):
         (d / "_referencias.json").write_text(json.dumps(sorted(locales + urls), ensure_ascii=False), encoding="utf-8")
     return all(hechos)
+
+
+def analizar_video(carpeta):
+    """Adelanta, mientras se hace el guion, lo que el relleno mira del video de referencia: dónde sale el protagonista, letreros, televisores y lo que
+    el usuario escribió en «Filtrar clips que contengan». Si falla, no pasa nada: se mira al armar. El filtro se aplica siempre en «Llenar huecos»."""
+    import armar_relleno, letreros, tele_referencia, tramos_protagonista
+    with open(carpeta / ".analisis.lock", "w") as candado:
+        fcntl.flock(candado, fcntl.LOCK_EX)
+        ref = tramos_protagonista._referencia(carpeta)
+        if not ref or not armar_relleno.clips_elegidos(carpeta):
+            return
+        for mirar in (lambda: tramos_protagonista.filtrados(carpeta), lambda: tramos_protagonista.mirado(carpeta),
+                      lambda: letreros.segundos(ref, carpeta), lambda: tele_referencia.segundos(ref, carpeta)):
+            try:
+                mirar()
+            except (Exception, SystemExit) as e:
+                print(f"  ⚠ análisis adelantado: {str(e)[:120]}; se hará al armar", flush=True)
 
 
 def otra_referencia(carpeta):
@@ -551,12 +570,18 @@ if __name__ == "__main__":
         _ok = False
         try:
             _ok = clips_base(_c)
+            if _ok:
+                estado(_c, "corte", corriendo=True, paso="Mirando qué sale en el video de referencia")
+                analizar_video(_c)
             if _ok and (RAIZ / ".venv_clip").exists() and (os.environ.get("RELLENO_SEMANTICO") == "1" or meta(_c).get("relleno_semantico") is True):     # también deja listo el análisis de los clips (lo que más tarda en «Calcular huecos»)
                 estado(_c, "corte", corriendo=True, paso="Analizando los clips")
                 subprocess.run([str(RAIZ / ".venv_clip" / "bin" / "python"), str(RAIZ / "clip_semantico.py"), "indexar", str(_c)], cwd=RAIZ)
         finally:
             estado(_c, "corte", corriendo=False, paso="Terminado" if _ok else "Falló (se reintenta al armar)", ok=bool(_ok))
         sys.exit(0 if _ok else 1)
+    if sys.argv[1] == "analizar":      # el usuario guardó la casilla «Filtrar clips que contengan»
+        analizar_video(pathlib.Path(sys.argv[2]).resolve())
+        sys.exit(0)
     if sys.argv[1] == "linea":
         sys.exit(0 if solo_linea(pathlib.Path(sys.argv[2]).resolve()) else 1)
     main(sys.argv[1], sys.argv[2])     # todo = botón «Aprobar y armar»: armar + imágenes de Flow en una sola lista

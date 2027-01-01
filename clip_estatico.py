@@ -57,7 +57,10 @@ def parece_zoom(clip):
 def es_estatico(clip):
     """Foto quieta = casi sin movimiento Y el fotograma final es el inicial con zoom/paneo. Un video con poco movimiento (entrevista, cámara fija) NO cuenta."""
     try:
-        return movimiento(clip) < MINIMO and parece_zoom(clip) < 4.6
+        if movimiento(clip) >= MINIMO or parece_zoom(clip) >= 4.6:
+            return False
+        import clip_movimiento
+        return clip_movimiento.es_foto(clip) is not False      # alguien se mueve, aunque sea poco: es video y no se congela
     except Exception:
         return False
 

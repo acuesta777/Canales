@@ -877,8 +877,8 @@ def nuevo_collage(personaje):
     import descripciones_cards
     rechazado = descripciones_cards.ruta(carpeta, descripciones_cards.base(viejo + ".mp4"))
     propio = None
-    if rechazado and rechazado.name.startswith(("medida_", "buscado_")) and not armar_relleno.es_de_riqueza(carpeta):
-        propio = armar_relleno.reemplazo_a_medida(carpeta, rechazado, body.get("t"))
+    if rechazado and rechazado.name.startswith(("medida_", "buscado_")) and armar_relleno.clips_elegidos(carpeta):
+        propio = armar_relleno.reemplazo_a_medida(carpeta, rechazado, body.get("t"), "collage" if viejo.startswith("collage_") else "yt")
 
     def listo(nombre):
         try:
@@ -899,10 +899,12 @@ def nuevo_collage(personaje):
         marca = {}
     # collage con fotos a los lados (lámina): el reemplazo también lleva fotos. Sin .json de diseño = lámina (los marcos siempre lo escriben).
     if marca.get("fotograma"):
+        import clip_movimiento      # solo de un clip que ya es una foto; si el nuevo es video de verdad, va como video en su marco
         src = random.choice(libres)
-        nombre = armar_relleno._fotograma(carpeta, src)
+        nombre = armar_relleno._fotograma(carpeta, src) if not src.name.startswith("medida_foto_") and clip_movimiento.es_foto(src) else None
         if nombre:
             return listo(nombre)
+        libres = [src]
     es_lamina = "lamina" in marca or (not marca and (carpeta / "05-montaje" / "tramos.json").exists() and not side.exists())
     src = random.choice(libres)
     salida = fotos / f"collage_{src.stem}.mp4"
@@ -1509,7 +1511,16 @@ def render_preview_api(personaje):
                     dur_e = min(5.0, _MAX_T - cursor_t)
                     segments.append(_yt_seg(ef, cursor_t, dur_e, is_recycled))
                     cursor_t += dur_e
-        return jsonify({"segments": segments, "recycled_count": recycled_count_ia, "recycled_names": [], "clips_order_saved": bool(json.loads((carpeta / "metadata.json").read_text(encoding="utf-8")).get("clips_order")) if (carpeta / "metadata.json").exists() else False, "audio_dur": round(_audio_dur, 1)})
+        _faltan_frases = False
+        try:      # de qué habla la voz en cada card
+            import frases_cards
+            _frases = frases_cards.frases(carpeta, [(s["t_start"], s["t_end"]) for s in segments])
+            _faltan_frases, _res = frases_cards.al_dia(carpeta, _frases), frases_cards.leer(carpeta)
+            for s, t in zip(segments, _frases):
+                s["frase"], s["dice"] = t, _res.get(t, "")
+        except Exception as e:
+            print(f"⚠ cards sin su frase: {str(e)[:150]}", flush=True)
+        return jsonify({"segments": segments, "faltan_frases": _faltan_frases, "recycled_count": recycled_count_ia, "recycled_names": [], "clips_order_saved": bool(json.loads((carpeta / "metadata.json").read_text(encoding="utf-8")).get("clips_order")) if (carpeta / "metadata.json").exists() else False, "audio_dur": round(_audio_dur, 1)})
 
     import re as _re
     def _clip_index(f):
@@ -2328,6 +2339,9 @@ def footage_page(personaje):
   .card-body {{ padding: 10px; }}
   .card-id {{ font-size: 11px; color: #666; margin-bottom: 4px; display:flex; align-items:center; gap:8px; }}
   .card-dur {{ background:#1e2a1e; color:#66bb6a; font-size:11px; font-weight:700; padding:1px 7px; border-radius:4px; border:1px solid #2e4a2e; }}
+  .card-dice {{ font-size: 13px; color: #fde047; font-weight: 600; line-height: 1.35; margin: 4px 0 6px; cursor: help; }}
+  .card-dice .frase {{ display: none; font-size: 11px; color: #cbd5e1; font-weight: 400; margin-top: 3px; }}
+  .card-dice.abierta .frase {{ display: block; }}
   .card-desc-es {{ font-size: 13px; color: #fff; font-weight:600; margin-bottom: 5px; line-height: 1.4; }}
   .card-desc {{ font-size: 11px; color: #666; margin-bottom: 8px; line-height: 1.4; font-style:italic; }}
   .card-fuente {{ font-size: 11px; color: #888; margin-bottom: 8px; }}
@@ -2654,6 +2668,27 @@ function fmtTime(s) {{
   return `${{m}}:${{sec.toString().padStart(2,'0')}}`;
 }}
 
+// ── De qué habla la voz en cada card: el resumen; al tocarlo se ve la frase exacta ──
+function _esc(t) {{ return (t || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }}
+function fraseCard(seg) {{
+  if (!seg.frase && !seg.dice) return `<div class="card-dice">🎙 <i>sin voz en este momento</i></div>`;
+  return `<div class="card-dice" title="${{_esc(seg.frase)}}" onclick="event.stopPropagation();this.classList.toggle('abierta')">🎙 ${{_esc(seg.dice || seg.frase)}}<div class="frase">«${{_esc(seg.frase)}}»</div></div>`;
+}}
+let _vueltasFrases = 0;
+async function refrescarFrases() {{      // pone los resúmenes que faltaban, y los tiempos y frases nuevos después de mover una card
+  const d = await (await fetch(`/api/render_preview/${{PERSONAJE}}`)).json(), vistos = {{}};
+  (d.segments || []).forEach(seg => {{
+    const id = (seg.type === 'flow' ? 'card-' : seg.type === 'plano_animado' ? 'animado-' : 'ytrow-') + seg.clip;
+    const k = vistos[id] = (vistos[id] ?? -1) + 1;
+    const card = document.querySelectorAll(`[id="${{id}}"]`)[k];
+    if (!card) return;
+    const el = card.querySelector('.card-dice'), t = card.querySelector('.card-tiempo');
+    if (el && !el.classList.contains('abierta')) el.outerHTML = fraseCard(seg);
+    if (t) t.textContent = `⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end)}}`;
+  }});
+  if (d.faltan_frases && _vueltasFrases++ < 20) setTimeout(refrescarFrases, 15000);
+}}
+
 function buildFlowCard(seg, footage, num) {{
   const clip = seg.clip;
   const info = footage[clip] || {{}};
@@ -2696,6 +2731,7 @@ function buildFlowCard(seg, footage, num) {{
         <div style="font-size:12px;color:#fff;background:${{seg.web ? "#0f2e2b" : "#2a1a3e"}};border:1px solid ${{color}};border-radius:5px;padding:4px 8px;margin-bottom:6px;font-family:monospace;font-weight:700">
           ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end !== undefined ? seg.t_end : seg.t_start + seg.duration)}} &nbsp;<span style="color:#ce93d8">(${{seg.duration}}s)</span>
         </div>
+        ${{fraseCard(seg)}}
         ${{descEs ? `<div class="card-desc-es">${{descEs}}</div>` : ""}}
         <textarea id="${{promptId}}" rows="2" disabled style="width:100%;margin:4px 0;font-size:10px;background:#1a1a1a;color:#666;border:1px solid #333;border-radius:4px;padding:4px;resize:vertical;font-family:monospace;cursor:not-allowed">${{iaPrompt.replace(/</g,'&lt;')}}</textarea>
         <div class="card-fuente">Fuente: <span class="${{fuenteColor(fuente)}}">${{fuente.toUpperCase()}}</span>
@@ -2728,6 +2764,7 @@ function buildAnimadoCard(seg, num) {{
         <div style="font-size:12px;color:#bbf7d0;background:#052e16;border:1px solid #166534;border-radius:5px;padding:4px 8px;margin-bottom:6px;font-family:monospace;font-weight:700">
           ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end)}} &nbsp;<span style="color:#4ade80">(${{seg.duration}}s)</span>
         </div>
+        ${{fraseCard(seg)}}
         ${{descEs ? `<div class="card-desc-es">${{descEs}}</div>` : ""}}
         ${{beats ? `<div style="font-size:10px;color:#86efac;padding:3px 6px;background:#0f2a1a;border-radius:4px;font-family:monospace;margin-top:2px">${{beats}}</div>` : ""}}
         <div class="card-fuente" style="margin-top:6px">Fuente: <span style="color:#22c55e;font-weight:700">REMOTION</span> &nbsp;·&nbsp;<span class="badge badge-aprobado">aprobado</span></div>
@@ -2876,7 +2913,7 @@ function buildYTCard(seg, segIdx, num) {{
   const isCollage = name.startsWith('collage_');
   const isBanco = name.startsWith('medida_banco_');   // Pexels / Pixabay
   const borderColor = isRecycled ? "#ff9800" : isBanco ? "#16a34a" : isCollage ? "#d4a017" : (isFotoProta ? "#00bcd4" : (isZoompan ? "#0ea5e9" : "#ff6b35"));
-  const tipoLabel   = isBanco ? "🏦 VIDEO DE BANCO" : isCollage ? (name.startsWith("collage_fotograma_") ? "🎞 FOTOGRAMA ANIMADO" : "🧩 YT EN COLLAGE") : isFotoProta ? "📸 FOTO" : (isZoompan ? "🖼 ZOOMPAN" : "🎬 YT");
+  const tipoLabel   = isBanco ? "🏦 VIDEO DE BANCO" : isCollage ? (name.startsWith("collage_fotograma_") ? "🎞 FOTOGRAMA ANIMADO" : name.startsWith("collage_medida_foto_") ? "📸 FOTO EN COLLAGE" : "🧩 YT EN COLLAGE") : isFotoProta ? "📸 FOTO" : (isZoompan ? "🖼 ZOOMPAN" : "🎬 YT");
   const tipoColor   = isBanco ? "#16a34a" : isCollage ? "#d4a017" : isFotoProta ? "#00bcd4" : (isZoompan ? "#0ea5e9" : "#ff6b35");
   const recycledGlow = isRecycled ? "box-shadow:0 0 0 1px #ff9800 inset;" : "";
   return `
@@ -2895,10 +2932,11 @@ function buildYTCard(seg, segIdx, num) {{
           <span class="clip-label" style="color:${{tipoColor}};font-weight:700;font-size:11px">${{name}}</span>
           <span class="card-dur">${{seg.duration}}s</span>
         </div>
-        <div style="font-size:11px;color:#9c9;background:#0d1f0d;border:1px solid #2a4a2a;border-radius:4px;padding:2px 7px;margin:3px 0;font-family:monospace;font-weight:700">
+        <div class="card-tiempo" style="font-size:11px;color:#9c9;background:#0d1f0d;border:1px solid #2a4a2a;border-radius:4px;padding:2px 7px;margin:3px 0;font-family:monospace;font-weight:700">
           ⏱ ${{fmtTime(seg.t_start)}} → ${{fmtTime(seg.t_end !== undefined ? seg.t_end : seg.t_start + seg.duration)}}
         </div>
-        ${{isCollage ? `<div style="font-size:12px;color:#fde68a;font-weight:700;margin:2px 0">${{name.startsWith('collage_fotograma_') ? 'Fotograma animado' : 'YT en collage'}}</div>` : ''}}
+        ${{fraseCard(seg)}}
+        ${{isCollage ? `<div style="font-size:12px;color:#fde68a;font-weight:700;margin:2px 0">${{name.startsWith('collage_fotograma_') ? 'Fotograma animado' : name.startsWith('collage_medida_foto_') ? 'Foto en collage' : 'YT en collage'}}</div>` : ''}}
         ${{seg.description ? `<div class="card-desc-es" style="${{seg.description.startsWith('⚠') ? 'color:#fbbf24' : ''}}">${{seg.description}}</div>` : ''}}
         ${{isRecycled ? `<div style="background:#7c2d00;color:#fed7aa;font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px;margin:2px 0;text-align:center;letter-spacing:0.5px">♻ CLIP REPETIDO</div>` : ''}}
         <div class="card-btns" style="margin-top:6px;display:flex;gap:4px">
@@ -2961,7 +2999,7 @@ function _addDragEvents(container) {{
         method: "POST",
         headers: {{"Content-Type":"application/json"}},
         body: JSON.stringify({{order, force: true}})
-      }});
+      }}).then(refrescarFrases);
     }});
   }});
 }}
@@ -3623,6 +3661,7 @@ async function cargar() {{
   renderUnified(_timelineSegments, _footageData, _ytAllClips);
   updateClipCounter();
   setTimeout(observeVideos, 150);
+  if (previewData.faltan_frases) setTimeout(refrescarFrases, 15000);
   // Congelar orden del grid si aún no está guardado en el servidor
   if (!previewData.clips_order_saved) {{
     const clips_order = _currentYTOrder();

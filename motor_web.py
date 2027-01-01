@@ -94,13 +94,16 @@ def estructura(pid):
         if all(m):
             arco = str((proyectos_web.leer(pid).get("estado") or {}).get("arco", "")).split(" ")[0]
             codigo, salida = pasos_web._run(["historial.py", "similitud", "--canal", __import__('nombres').nicho(c), "--arco", arco, "--hook", m[0][1],
-                                             "--variante", m[1][1], "--titulo", m[2][1], "--datos-clave", "|".join(meta["datos_clave"])])
+                                             "--variante", m[1][1], "--titulo", m[2][1], "--datos-clave", "|".join(meta["datos_clave"]), "--carpeta", str(c)])
             if codigo:
                 return jsonify(error="Se parece demasiado a los últimos del canal, cambia hook/variante/título:\n" + salida[-600:])
         pasos_web.marcar(c, "4.1")
         return jsonify(error="")
     try:
         proyectos_web.guardar(pid, "estado", d["estado"])
+        import checklist_arco
+        if (falta := checklist_arco.freno(d["estado"].get("arco"))):      # un arco nuevo a medias no empieza a escribir
+            return jsonify(error=falta)
         c = RAIZ / proyectos_web.carpeta(pid)
         e = d["estado"]
         pasos_web.datos_iniciales(c, e)
